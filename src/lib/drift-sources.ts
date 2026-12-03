@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, lstatSync, rmSync, statSync, readlinkSync, realpathSync, utimesSync, type Dirent } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { scanDirSync, filterConventions } from './scanner.js';
 import { createProjectFileSelector } from './project-files.js';
 import { inventoryFileSource } from './project-files-adapters.js';
@@ -1074,6 +1075,7 @@ export function collectKnowledgeSize(
  *  stores its target, a tree (040000) or a gitlink (160000) is not a file at all —
  *  `cat-file --filters` would print the tree or the commit object, not the content. */
 const REGULAR_BLOB_MODES: ReadonlySet<string> = new Set(['100644', '100755']);
+const CHECKOUT_CONVERSION_ATTRIBUTES = new Set(['crlf', 'ident', 'filter', 'eol', 'text', 'working-tree-encoding']);
 
 /** Validate the unvalidated `knowledge.size_ratchet` value (the schema accepts any
  *  shape so a typo cannot fail every command that loads the config). */
@@ -1117,16 +1119,17 @@ function symlinkOnPath(cwd: string, rel: string): boolean {
   return false;
 }
 
-/** `ls-tree -z` records as path → mode. Only exact paths are looked up afterwards: for a
+/** Only exact paths are looked up afterwards: for a
  *  directory pathspec git may print its children instead of the directory itself. */
-function treeModes(listing: string): Map<string, string> {
-  const modes = new Map<string, string>();
+function ratchetTreeEntries(listing: string): Map<string, RecordedEntry> {
+  const entries = new Map<string, RecordedEntry>();
   for (const record of listing.split('\0')) {
-    const tab = record.indexOf('\t');
-    if (tab < 0) continue;
-    modes.set(record.slice(tab + 1), record.slice(0, record.indexOf(' ')));
+    if (record === '') continue;
+    const entry = /^(\d{6}) (?:blob|tree|commit) ([a-f0-9]+)\t([\s\S]+)$/.exec(record);
+    if (!entry) throw new Error('invalid Git tree record');
+    entries.set(entry[3]!, { mode: entry[1]!, oid: entry[2]! });
   }
-  return modes;
+  return entries;
 }
 
 /**
@@ -1134,18 +1137,20 @@ function treeModes(listing: string): Map<string, string> {
  * `core.ignorecase` is true: the working tree's spelling (a directory renamed only in
  * case) is not the tree's, and `ls-tree` matches pathspecs case-sensitively. One
  * case-insensitive index match is the path; more than one cannot be resolved; none
- * (untracked) keeps the working-tree path. Returns null when the index read fails.
+ * (untracked) keeps the working-tree path.
  */
-function indexPathsIgnoringCase(cwd: string, paths: string[]): Map<string, string | { ambiguous: true }> | null {
-  // listPathspecs reads through readIndexEntries, which clears only the pathspec-mode
+function indexPathsIgnoringCase(cwd: string, paths: string[], limits: RatchetGitLimits): Map<string, string | { ambiguous: true }> {
+  // readIndexEntries clears only the pathspec-mode
   // variables (GIT_*_PATHSPECS would silently reinterpret the magic) and keeps the caller's
   // repository selection (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE) like every other ratchet read.
-  const records = listPathspecs(cwd, paths.map((p) => `:(icase,literal)${p}`));
-  if (records === null) return null;
+  const records = readIndexEntries(cwd, {
+    ...limits, decoding: 'strict', pathspecs: paths.map((p) => `:(icase,literal)${p}`),
+  });
   const byFolded = new Map<string, Set<string>>();
   for (const record of records) {
-    const folded = record.toLowerCase();
-    byFolded.set(folded, (byFolded.get(folded) ?? new Set()).add(record));
+    const file = parseIndexRecord(record).file;
+    const folded = file.toLowerCase();
+    byFolded.set(folded, (byFolded.get(folded) ?? new Set()).add(file));
   }
   const resolved = new Map<string, string | { ambiguous: true }>();
   for (const p of paths) {
@@ -1155,6 +1160,48 @@ function indexPathsIgnoringCase(cwd: string, paths: string[]): Map<string, strin
     else resolved.set(p, { ambiguous: true });
   }
   return resolved;
+}
+
+type RatchetGitLimits = { timeout: number; killSignal: NodeJS.Signals };
+type RatchetBlob = { item: KnowledgeSizeItem; lookup: string; oid: string };
+
+function conversionPaths(output: Buffer, paths: ReadonlySet<string>): string[] {
+  if (output.length === 0) return [];
+  const fields = output.toString('utf8').split('\0');
+  if (fields.pop() !== '' || fields.length % 3 !== 0) throw new Error('incomplete Git attribute record');
+  const filtered: string[] = [];
+  for (let i = 0; i < fields.length; i += 3) {
+    const file = fields[i]!;
+    const attribute = fields[i + 1]!;
+    if (!paths.has(file) || !attribute) throw new Error('invalid Git attribute record');
+    if (CHECKOUT_CONVERSION_ATTRIBUTES.has(attribute)) filtered.push(file);
+  }
+  return filtered;
+}
+
+function ratchetBlobSize(blob: Buffer): KnowledgeSizeItemRatchet {
+  const lf = blob.toString('utf8').replace(/\r/g, '');
+  return { base: { tokens: estimateTokens(lf), lines: countLines(lf) } };
+}
+
+function measureRatchetBatch(
+  output: Buffer,
+  blobs: readonly RatchetBlob[],
+  measured: Map<KnowledgeSizeItem, KnowledgeSizeItemRatchet>,
+): boolean {
+  let offset = 0;
+  for (const { item, oid } of blobs) {
+    const headerEnd = output.indexOf(0, offset);
+    if (headerEnd < 0) return false;
+    const header = /^([a-f0-9]+) blob (\d+)$/.exec(output.toString('utf8', offset, headerEnd));
+    if (!header || header[1] !== oid) return false;
+    const size = Number(header[2]);
+    const end = headerEnd + 1 + size;
+    if (!Number.isSafeInteger(size) || output[end] !== 0) return false;
+    measured.set(item, ratchetBlobSize(output.subarray(headerEnd + 1, end)));
+    offset = end + 1;
+  }
+  return offset === output.length;
 }
 
 /** Every proper ancestor of a project-relative path, outermost first. */
@@ -1198,14 +1245,35 @@ function applySizeRatchet(
     base_ref,
     reason,
   });
+  const timeoutError = new Error('the shared 30-second Git deadline expired');
   try {
     if (!inWorkTree) return unresolvable('environment', 'not a git work tree');
-    // gitCapture drops an inherited GIT_LITERAL_PATHSPECS=1, which would read the `:(literal)`
-    // prefix below as part of the file name: every lookup would match nothing and fail unchanged files.
-    // Every ratchet git read is bounded by git-read's timeout: `cat-file --filters` runs
-    // smudge drivers (git-lfs can reach the network), and a hung read must fail the check
-    // closed rather than hang it.
-    const capture = (args: string[]): string | null => gitCapture(cwd, args, GIT_READ_TIMEOUT_MS);
+    const deadline = performance.now() + GIT_READ_TIMEOUT_MS;
+    const remaining = () => {
+      const timeout = Math.ceil(deadline - performance.now());
+      if (timeout <= 0) throw timeoutError;
+      return timeout;
+    };
+    const read = <T>(operation: (limits: RatchetGitLimits) => T): T | null => {
+      const timeout = remaining();
+      try {
+        const result = operation({ timeout, killSignal: 'SIGKILL' });
+        remaining();
+        return result;
+      } catch (error) {
+        if (error === timeoutError || (error as NodeJS.ErrnoException | null)?.code === 'ETIMEDOUT') throw timeoutError;
+        remaining();
+        return null;
+      }
+    };
+    const captureBytes = (args: string[], input?: string, env?: NodeJS.ProcessEnv) =>
+      read((limits) => gitCaptureBytes(cwd, args, { ...limits, input, env }));
+    const capture = (args: string[]) => captureBytes(args)?.toString('utf8') ?? null;
+    let projectPrefix: string | null | undefined;
+    const getProjectPrefix = () => {
+      if (projectPrefix === undefined) projectPrefix = read((limits) => readGitProjectPrefix(cwd, limits));
+      return projectPrefix;
+    };
     // Unlike collectGitTimestamps' best-effort probe, a failed probe is not "not
     // shallow" here: a gate cannot assume the history it compares against.
     const shallow = capture(['rev-parse', '--is-shallow-repository'])?.trim();
@@ -1236,7 +1304,7 @@ function applySizeRatchet(
       }
       const canonical =
         ignoreCase === 'true' && measurable.length > 0
-          ? indexPathsIgnoringCase(cwd, measurable.map((i) => i.source_path))
+          ? read((limits) => indexPathsIgnoringCase(cwd, measurable.map((i) => i.source_path), limits))
           : undefined;
       if (canonical === null) return unresolvable('environment', `could not read the index paths for a case-insensitive lookup ${at}`);
       for (const item of measurable) {
@@ -1249,67 +1317,93 @@ function applySizeRatchet(
       const literal = (paths: Iterable<string>): string[] => [...paths].map((p) => `:(literal)${p}`);
       const listing = lookups.size > 0 ? capture(['ls-tree', '-z', mergeBase, '--', ...literal(lookups.values())]) : '';
       if (listing === null) return unresolvable('environment', `could not list the knowledge files ${at}`);
-      const modes = treeModes(listing);
-      const missing = [...lookups].filter(([, lookup]) => !modes.has(lookup));
-      let ancestorModes = new Map<string, string>();
+      const entries = ratchetTreeEntries(listing);
+      const missing = [...lookups].filter(([, lookup]) => !entries.has(lookup));
+      let ancestorEntries = new Map<string, RecordedEntry>();
       // The project directory and the repository directories above it, repository-relative:
       // a link there hides every knowledge file, yet no project-relative ancestor names it.
       let projectDirs: string[] = [];
-      let projectDirModes = new Map<string, string>();
+      let projectDirEntries = new Map<string, RecordedEntry>();
       if (missing.length > 0) {
         const ancestors = [...new Set(missing.flatMap(([, lookup]) => ancestorPaths(lookup)))];
         const ancestorListing = ancestors.length > 0 ? capture(['ls-tree', '-z', mergeBase, '--', ...literal(ancestors)]) : '';
         if (ancestorListing === null) return unresolvable('environment', `could not list the ancestor directories ${at}`);
-        ancestorModes = treeModes(ancestorListing);
-        let prefix: string;
-        try {
-          prefix = gitProjectPrefix(cwd, { timeout: GIT_READ_TIMEOUT_MS }).replace(/\/$/, '');
-        } catch {
-          return unresolvable('environment', 'the project prefix probe (`git rev-parse --show-prefix`) failed');
-        }
-        if (prefix !== '') {
-          projectDirs = [...ancestorPaths(prefix), prefix];
+        ancestorEntries = ratchetTreeEntries(ancestorListing);
+        const prefix = getProjectPrefix();
+        if (prefix === null) return unresolvable('environment', 'the project prefix probe (`git rev-parse --show-prefix`) failed');
+        const projectDir = prefix.replace(/\/$/, '');
+        if (projectDir !== '') {
+          projectDirs = [...ancestorPaths(projectDir), projectDir];
           // --full-tree reads the pathspecs and prints the paths from the repository root.
           const projectListing = capture(['ls-tree', '-z', '--full-tree', mergeBase, '--', ...literal(projectDirs)]);
           if (projectListing === null) return unresolvable('environment', `could not list the project directory ${at}`);
-          projectDirModes = treeModes(projectListing);
+          projectDirEntries = ratchetTreeEntries(projectListing);
         }
       }
       const isLink = (mode: string | undefined): boolean => mode === '160000' || mode === '120000';
-      const projectLink = projectDirs.find((d) => isLink(projectDirModes.get(d)));
+      const projectLink = projectDirs.find((d) => isLink(projectDirEntries.get(d)?.mode));
 
+      const blobs: RatchetBlob[] = [];
       for (const [item, lookup] of lookups) {
-        const mode = modes.get(lookup);
-        if (mode === undefined) {
-          const inner = ancestorPaths(lookup).find((a) => isLink(ancestorModes.get(a)));
+        const entry = entries.get(lookup);
+        if (entry === undefined) {
+          const inner = ancestorPaths(lookup).find((a) => isLink(ancestorEntries.get(a)?.mode));
           const [link, linkMode] =
-            projectLink !== undefined ? [projectLink, projectDirModes.get(projectLink)] : [inner, inner && ancestorModes.get(inner)];
+            projectLink !== undefined
+              ? [projectLink, projectDirEntries.get(projectLink)?.mode]
+              : [inner, inner && ancestorEntries.get(inner)?.mode];
           measured.set(
             item,
             link === undefined
               ? { base: null }
               : { skipped: `${link} is a ${linkMode === '160000' ? 'gitlink' : 'symlink'} at the merge-base` },
           );
-        } else if (mode === '120000') {
+        } else if (entry.mode === '120000') {
           measured.set(item, { skipped: 'symlink at the merge-base' });
-        } else if (!REGULAR_BLOB_MODES.has(mode)) {
-          measured.set(item, { skipped: `not a regular file at the merge-base (mode ${mode})` });
+        } else if (!REGULAR_BLOB_MODES.has(entry.mode)) {
+          measured.set(item, { skipped: `not a regular file at the merge-base (mode ${entry.mode})` });
         } else {
-          // --filters applies a checkout's smudge conversion (git-lfs and the like); carriage
-          // returns are then removed on both sides, so neither core.autocrlf direction reads
-          // an unchanged file as grown or hides real growth behind its line endings.
-          const blob = capture(['cat-file', '--filters', `${mergeBase}:./${lookup}`]);
-          if (blob === null) {
-            return unresolvable('environment', `could not read ${item.source_path} ${at} (failed or timed out)`);
+          blobs.push({ item, lookup, oid: entry.oid });
+        }
+      }
+
+      if (blobs.length > 0) {
+        const paths = new Set(blobs.map(({ lookup }) => lookup));
+        const attributeArgs = ['check-attr', '--all', '-z', '--stdin'];
+        const input = [...paths].map((lookup) => `${lookup}\0`).join('');
+        const indexedAttrs = captureBytes(attributeArgs, input);
+        if (indexedAttrs === null) return unresolvable('environment', `could not read the knowledge file attributes ${at}`);
+        // cat-file may consult worktree attributes without loading the index;
+        // an indexed !attribute could hide a lower-precedence conversion.
+        const worktreeAttrs = captureBytes(attributeArgs, input, { ...process.env, GIT_INDEX_FILE: '' });
+        if (worktreeAttrs === null) return unresolvable('environment', `could not read the knowledge file attributes ${at}`);
+        const filtered = new Set([...conversionPaths(indexedAttrs, paths), ...conversionPaths(worktreeAttrs, paths)]);
+        const candidates = blobs.filter(({ lookup }) => !filtered.has(lookup));
+        const prefix = candidates.length > 0 ? getProjectPrefix() : '';
+        if (prefix === null) return unresolvable('environment', 'the project prefix probe (`git rev-parse --show-prefix`) failed');
+        // Batch's length describes the original object. A conversion can change that
+        // length, and the stdin format strips leading spaces or tabs from the path.
+        const batch = candidates.filter(({ lookup }) => !/^[ \t]/.test(prefix + lookup));
+        if (batch.length > 0) {
+          const batchInput = batch.map(({ lookup, oid }) => `${oid} ${prefix}${lookup}\0`).join('');
+          const output = captureBytes(['-c', 'core.autocrlf=false', 'cat-file', '--batch', '--filters', '-Z'], batchInput);
+          if (output === null || !measureRatchetBatch(output, batch, measured)) {
+            return unresolvable('environment', `could not read the knowledge blob batch ${at} (failed or incomplete)`);
           }
-          const lf = blob.replace(/\r/g, '');
-          measured.set(item, { base: { tokens: estimateTokens(lf), lines: countLines(lf) } });
+        }
+        for (const { item, lookup } of blobs) {
+          if (measured.has(item)) continue;
+          const blob = captureBytes(['cat-file', '--filters', `${mergeBase}:./${lookup}`]);
+          if (blob === null) return unresolvable('environment', `could not read ${item.source_path} ${at} (failed or timed out)`);
+          measured.set(item, ratchetBlobSize(blob));
         }
       }
     }
+    remaining();
     for (const [item, ratchet] of measured) item.ratchet = ratchet;
     return { status: 'resolved', base_ref, merge_base: mergeBase };
   } catch (err) {
+    if (err === timeoutError) return unresolvable('environment', timeoutError.message);
     return unresolvable('environment', `unexpected error: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
@@ -1913,22 +2007,23 @@ const GIT_CAPTURE_MAX_BUFFER = 256 * 1024 * 1024;
 
 /** Run git and capture stdout — null on failure, '' on empty success (the two
  *  must stay distinct: an empty diff is a valid state, a git failure is not). */
-function gitCapture(cwd: string, args: string[], timeout?: number): string | null {
-  // The pathspecs prospec builds carry their own magic; these variables would reread them.
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const name of PATHSPEC_ENV) delete env[name];
+function gitCapture(cwd: string, args: string[]): string | null {
   try {
-    return execFileSync('git', args, {
-      cwd,
-      env,
-      stdio: 'pipe',
-      encoding: 'utf-8',
-      maxBuffer: GIT_CAPTURE_MAX_BUFFER,
-      ...(timeout === undefined ? {} : { timeout }),
-    });
+    return gitCaptureBytes(cwd, args).toString('utf8');
   } catch {
     return null;
   }
+}
+
+function gitCaptureBytes(
+  cwd: string,
+  args: string[],
+  options: Pick<ExecFileSyncOptions, 'env' | 'input' | 'timeout' | 'killSignal'> = {},
+): Buffer {
+  // The pathspecs prospec builds carry their own magic; these variables would reread them.
+  const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
+  for (const name of PATHSPEC_ENV) delete env[name];
+  return execFileSync('git', args, { ...options, cwd, env, stdio: 'pipe', maxBuffer: GIT_CAPTURE_MAX_BUFFER });
 }
 
 type RecordedEntry = { mode: string; oid: string };
@@ -2280,14 +2375,18 @@ function firstUnrepresented(dir: string, represented: ReadonlySet<string>): stri
 /** Porcelain v1 always emits repository-root paths; ls-files is cwd-relative.
  * Ordinary root projects need no extra subprocess. Nested/external-worktree
  * setups ask Git for the exact prefix, preserving embedded whitespace bytes.
- * `options.timeout` bounds that probe; only the knowledge-size ratchet passes one.
  */
-export function gitProjectPrefix(cwd: string, options: { timeout?: number } = {}): string {
+export function gitProjectPrefix(cwd: string, options: Pick<ExecFileSyncOptions, 'timeout' | 'killSignal'> = {}): string {
   if (existsSync(path.join(cwd, '.git')) && !process.env.GIT_DIR && !process.env.GIT_WORK_TREE) return '';
+  return readGitProjectPrefix(cwd, options);
+}
+
+function readGitProjectPrefix(cwd: string, options: Pick<ExecFileSyncOptions, 'timeout' | 'killSignal'>): string {
+  // Git can resolve a parent repository even when cwd contains an invalid .git directory.
   const raw = execFileSync('git', ['rev-parse', '--show-prefix'], {
     cwd,
     stdio: 'pipe',
-    ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+    ...options,
   });
   const text = raw.toString('utf8');
   if (!Buffer.from(text).equals(raw) || !text.endsWith('\n')) throw new Error('Git project prefix cannot be represented losslessly');

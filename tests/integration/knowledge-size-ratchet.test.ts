@@ -418,6 +418,72 @@ describe('collectKnowledgeSize — size ratchet on a real repository', () => {
     const src = collect({ base: 'base' }, project, false);
     expect(src.ratchet).toMatchObject({ status: 'unresolvable', reason: expect.stringContaining('git') });
   });
+
+  it('keeps every item unratcheted when a global conversion setting is invalid', () => {
+    write('prospec/ai-knowledge/modules/y/README.md', `${'B'.repeat(499)}\n`);
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'second over-budget blob');
+    git(root, 'config', 'filter.unused.required', 'invalid');
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'unresolvable', cause: 'environment' });
+    expect(src.items.every((item) => item.ratchet === undefined)).toBe(true);
+    expect(evaluateKnowledgeSize(src).findings).toContainEqual(expect.objectContaining({
+      source_path: '.prospec.yaml', severity: 'fail',
+    }));
+  });
+});
+
+describe('collectKnowledgeSize — filtered blobs in a nested project', () => {
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const measureTwoBlobs = (subdir: string): void => {
+    initRepo(subdir);
+    const otherReadme = 'prospec/ai-knowledge/modules/y/README.md';
+    const text = `${'知🧪'.repeat(100)}\u0000\nsecond line\n`;
+    write(README, text);
+    write(otherReadme, `${'B'.repeat(499)}\n`);
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'distinct blobs including UTF-8 and NUL');
+    git(root, 'config', 'core.autocrlf', 'true');
+
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'resolved' });
+    expect(itemAt(src, README).ratchet).toEqual({ base: { tokens: Math.ceil(text.length / 4), lines: 2 } });
+    expect(itemAt(src, otherReadme).ratchet).toEqual({ base: { tokens: 125, lines: 1 } });
+    expect(findingAt(src, README)).toMatchObject({ severity: 'warn' });
+    expect(findingAt(src, otherReadme)).toMatchObject({ severity: 'warn' });
+  };
+
+  it('measures both blobs with spaces in the project prefix', () => {
+    measureTwoBlobs('outer/project with spaces');
+  });
+
+  it.skipIf(process.platform === 'win32')('measures both blobs with a newline in the project prefix', () => {
+    measureTwoBlobs('outer/project\nwith spaces');
+  });
+
+  it('keeps a length-changing smudge filter that an index attribute masks', () => {
+    initRepo('sub');
+    const otherReadme = 'prospec/ai-knowledge/modules/y/README.md';
+    const smudged = 'S'.repeat(799);
+    writeFileSync(path.join(root, '.gitattributes'), `sub/${README} filter=expand\n`);
+    write('.gitattributes', `${README} !filter\n`);
+    write(otherReadme, `${'B'.repeat(499)}\n`);
+    git(root, 'add', '.');
+    git(root, 'commit', '-qm', 'root filter masked by the project attributes');
+    unlinkSync(path.join(project, '.gitattributes'));
+    git(root, 'config', 'filter.expand.smudge', `cat >/dev/null && printf '%s\\n' '${smudged}'`);
+    git(root, 'config', 'filter.expand.required', 'true');
+    write(README, `${smudged}\n`);
+
+    expect(git(project, 'check-attr', 'filter', '--', README)).toBe(`${README}: filter: unspecified`);
+    expect(git(project, 'cat-file', '--filters', `HEAD:./${README}`)).toBe(smudged);
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'resolved' });
+    expect(itemAt(src, README).ratchet).toEqual({ base: { tokens: 200, lines: 1 } });
+    expect(itemAt(src, otherReadme).ratchet).toEqual({ base: { tokens: 125, lines: 1 } });
+    expect(findingAt(src, README)).toMatchObject({ severity: 'warn' });
+  });
 });
 
 describe('collectKnowledgeSize — project below the repository root', () => {
@@ -425,10 +491,20 @@ describe('collectKnowledgeSize — project below the repository root', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   it('reads the merge-base path relative to the project, not the repository root', () => {
+    mkdirSync(path.join(project, '.git'));
+    writeFileSync(path.join(root, '.gitattributes'), `${README} filter=linefeed\n`);
+    git(root, 'config', 'filter.linefeed.smudge', "tr A '\\n'");
+    git(root, 'config', 'filter.linefeed.required', 'true');
+    expect(git(project, 'rev-parse', '--show-prefix')).toBe('sub/');
     write(README, `${'A'.repeat(399)}\n${'B'.repeat(40)}\n`);
     const src = collect({ base: 'base' });
     expect(itemAt(src, README).ratchet).toEqual({ base: { tokens: 100, lines: 1 } });
     expect(findingAt(src, README)).toMatchObject({ severity: 'fail' });
+
+    write(README, '\n'.repeat(200));
+    expect(evaluateKnowledgeSize(collect({ base: 'base' })).findings.find(
+      (finding) => finding.source_path === README && finding.knowledge_size?.unit === 'lines',
+    )).toMatchObject({ severity: 'fail', knowledge_size: { base_actual: 1 } });
   });
 
   // The project directory is a real directory at the merge-base, so a

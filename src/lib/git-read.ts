@@ -160,6 +160,8 @@ export interface IndexReadOptions {
   includeUntracked?: boolean;
   env?: NodeJS.ProcessEnv;
   noOptionalLocks?: boolean;
+  timeout?: number;
+  killSignal?: NodeJS.Signals;
 }
 
 /** Inherits process.env when env is omitted; removes only PATHSPEC_ENV from the
@@ -173,7 +175,10 @@ export function readIndexEntries(cwd: string, options: IndexReadOptions): string
     'ls-files', '-z', '-t', '--stage', '--cached',
     ...(options.includeUntracked ? ['--others', '--exclude-standard'] : []),
     ...(options.pathspecs === undefined ? [] : ['--', ...options.pathspecs]),
-  ], { cwd, env, stdio: 'pipe', timeout: GIT_READ_TIMEOUT_MS, maxBuffer: GIT_READ_MAX_BUFFER });
+  ], {
+    cwd, env, stdio: 'pipe', timeout: options.timeout ?? GIT_READ_TIMEOUT_MS, maxBuffer: GIT_READ_MAX_BUFFER,
+    ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }),
+  });
   if (raw.length > 0 && raw[raw.length - 1] !== 0) throw new Error('Incomplete NUL Git capture');
   const entries: string[] = [];
   let start = 0;

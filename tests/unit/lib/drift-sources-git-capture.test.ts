@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
 import {
   collectGitTimestamps,
   collectKnowledgeSize,
@@ -30,8 +31,11 @@ const state = vi.hoisted(() => ({
   failGlobListing: false,
   failShallowProbe: false,
   timeoutCatFile: false,
-  catFileTimeouts: [] as unknown[],
-  showPrefixTimeouts: [] as unknown[],
+  timeoutMergeBase: false,
+  batchFault: '' as '' | 'missing' | 'trailing' | 'unsupported',
+  elapsed: 0,
+  elapsedPerRead: 0,
+  timedReads: [] as { args: string[]; timeout: number; killSignal?: string }[],
   failLsTree: false,
   failAncestorLsTree: false,
   failIgnoreCaseProbe: false,
@@ -46,7 +50,12 @@ vi.mock('node:child_process', async (importOriginal) => {
   return {
     ...actual,
     execFileSync: ((file: string, args: readonly string[], opts: unknown) => {
+      const options = opts as { timeout?: number; killSignal?: string; input?: string } | undefined;
       if (file === 'git' && Array.isArray(args)) state.gitCalls.push([...args]);
+      if (file === 'git' && options?.timeout !== undefined) {
+        state.timedReads.push({ args: [...args], timeout: options.timeout, killSignal: options.killSignal });
+        state.elapsed += state.elapsedPerRead;
+      }
       if (Array.isArray(args) && args[0] === 'ls-tree') {
         state.lsTreeCalls += 1;
         // the ratchet's first ls-tree lists the targets; a second one lists the ancestors
@@ -55,7 +64,6 @@ vi.mock('node:child_process', async (importOriginal) => {
         if (state.failFullTreeLsTree && args.includes('--full-tree')) throw new Error('simulated project-directory ls-tree failure');
       }
       if (Array.isArray(args) && args.includes('--show-prefix')) {
-        state.showPrefixTimeouts.push((opts as { timeout?: unknown } | undefined)?.timeout);
         if (state.failShowPrefix) throw new Error('simulated show-prefix failure');
       }
       if (state.failIgnoreCaseProbe && Array.isArray(args) && args.includes('core.ignorecase')) {
@@ -65,9 +73,25 @@ vi.mock('node:child_process', async (importOriginal) => {
       if (state.failShallowProbe && args.includes('--is-shallow-repository')) {
         throw new Error('simulated shallow-probe failure');
       }
-      if (Array.isArray(args) && args[0] === 'cat-file') {
-        state.catFileTimeouts.push((opts as { timeout?: unknown } | undefined)?.timeout);
-        if (state.timeoutCatFile) throw Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' });
+      if (state.timeoutMergeBase && args[0] === 'merge-base') {
+        throw Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' });
+      }
+      if (state.timeoutCatFile && args.includes('cat-file')) {
+        throw Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' });
+      }
+      if (args.includes('--batch') && args.includes('cat-file') && state.batchFault) {
+        if (state.batchFault === 'unsupported') throw new Error("error: unknown switch `Z'");
+        if (state.batchFault === 'trailing') {
+          const output = (actual.execFileSync as (...a: unknown[]) => Buffer)(file, args, opts);
+          return Buffer.concat([output, Buffer.from('trailing bytes')]);
+        }
+        const entries = options!.input!.slice(0, -1).split('\0');
+        const missing = entries.pop()!.split(' ')[0];
+        const earlier = (actual.execFileSync as (...a: unknown[]) => Buffer)(file, args, {
+          ...options,
+          input: entries.map((entry) => `${entry}\0`).join(''),
+        });
+        return Buffer.concat([earlier, Buffer.from(`${missing} missing\0`)]);
       }
       if (state.failLsFiles && Array.isArray(args) && args.includes('ls-files')) {
         throw new Error('simulated ls-files capture failure');
@@ -217,8 +241,11 @@ describe('collectKnowledgeSize ratchet under selective git-capture failure', () 
     tmpDir = mkdtempSync(path.join(os.tmpdir(), 'size-ratchet-capture-'));
     state.failShallowProbe = false;
     state.timeoutCatFile = false;
-    state.catFileTimeouts = [];
-    state.showPrefixTimeouts = [];
+    state.timeoutMergeBase = false;
+    state.batchFault = '';
+    state.elapsed = 0;
+    state.elapsedPerRead = 0;
+    state.timedReads = [];
     state.failLsFiles = false;
     state.failLsTree = false;
     state.failAncestorLsTree = false;
@@ -243,9 +270,31 @@ describe('collectKnowledgeSize ratchet under selective git-capture failure', () 
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('sanity: resolves and reads the base with the 30-second git timeout', () => {
+  const addSecondBlob = () => {
+    writeFileSync(path.join(tmpDir, 'prospec/ai-knowledge/modules/x/SECOND.md'), 'A'.repeat(400));
+    git('add', '.');
+    git('commit', '-q', '-m', 'second blob');
+  };
+
+  it('reads two eligible paths with one batch even when both name the same blob', () => {
+    addSecondBlob();
+    state.gitCalls = [];
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'resolved' });
+    expect(state.gitCalls.filter((args) => args.includes('cat-file'))).toEqual([
+      expect.arrayContaining(['--batch', '--filters', '-Z']),
+    ]);
+    expect(src.items.filter((item) => item.ratchet)).toHaveLength(2);
+  });
+
+  it('spends no Git read when the ratchet is off and no batch on paths absent at the base', () => {
+    state.gitCalls = [];
+    expect(collect(undefined).ratchet).toBeUndefined();
+    expect(state.gitCalls).toEqual([]);
+    writeFileSync(path.join(tmpDir, 'prospec/ai-knowledge/modules/x/README.md'), 'small');
+    writeFileSync(path.join(tmpDir, 'prospec/ai-knowledge/modules/x/NEW.md'), 'B'.repeat(400));
     expect(collect({ base: 'HEAD' }).ratchet).toMatchObject({ status: 'resolved' });
-    expect(state.catFileTimeouts).toEqual([30_000]);
+    expect(state.gitCalls.some((args) => args.includes('cat-file') || args.includes('check-attr'))).toBe(false);
   });
 
   it.each([
@@ -319,9 +368,36 @@ describe('collectKnowledgeSize ratchet under selective git-capture failure', () 
     expect(src.items.every((i) => i.ratchet === undefined)).toBe(true);
   });
 
-  it('bounds the project prefix probe by the same 30-second git timeout', () => {
-    expect(collectBelowRoot().ratchet).toMatchObject({ status: 'resolved' });
-    expect(state.showPrefixTimeouts).toEqual([30_000]);
+  it('passes only the remaining time to each Git read, including index, prefix and batch', () => {
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => state.elapsed);
+    state.elapsedPerRead = 1_000;
+    try {
+      expect(collectBelowRoot().ratchet).toMatchObject({ status: 'resolved' });
+      expect(state.timedReads.map(({ timeout }) => timeout)).toEqual(
+        state.timedReads.map((_, index) => 30_000 - index * 1_000),
+      );
+      for (const arg of ['merge-base', 'ls-files', '--show-prefix', 'check-attr', '--batch']) {
+        expect(state.timedReads.find(({ args }) => args.includes(arg))).toMatchObject({ killSignal: 'SIGKILL' });
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('stops before the next Git call when the first read spends the whole deadline', () => {
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => state.elapsed);
+    state.elapsedPerRead = 30_000;
+    state.gitCalls = [];
+    try {
+      expect(collect({ base: 'HEAD' }).ratchet).toMatchObject({
+        status: 'unresolvable',
+        cause: 'environment',
+        reason: expect.stringContaining('deadline'),
+      });
+      expect(state.gitCalls).toEqual([['rev-parse', '--is-shallow-repository']]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   // The collector's cause decides the fix the evaluator names; a cause test built by hand
@@ -355,6 +431,23 @@ describe('collectKnowledgeSize ratchet under selective git-capture failure', () 
     expect(detail).toContain('re-run');
   });
 
+  it('files a timed-out merge-base under environment with the existing Git remedy', () => {
+    state.timeoutMergeBase = true;
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'unresolvable', cause: 'environment' });
+    expect(fixFor(src)).toContain('git work tree');
+    expect(fixFor(src)).not.toContain('fetch-depth');
+  });
+
+  it.each(['missing', 'trailing', 'unsupported'] as const)('refuses the entire batch when its result is %s', (fault) => {
+    addSecondBlob();
+    state.batchFault = fault;
+    const src = collect({ base: 'HEAD' });
+    expect(src.ratchet).toMatchObject({ status: 'unresolvable', cause: 'environment' });
+    expect(src.items.every((item) => item.ratchet === undefined)).toBe(true);
+    expect(fixFor(src)).toContain('git work tree');
+  });
+
   it('does not probe core.ignorecase when no item is over budget', () => {
     writeFileSync(path.join(tmpDir, 'prospec/ai-knowledge/modules/x/README.md'), 'small\n');
     state.gitCalls = [];
@@ -365,7 +458,7 @@ describe('collectKnowledgeSize ratchet under selective git-capture failure', () 
   it('is unresolvable when a blob read times out, keeping every item', () => {
     state.timeoutCatFile = true;
     const src = collect({ base: 'HEAD' });
-    expect(src.ratchet).toMatchObject({ status: 'unresolvable', cause: 'environment', reason: expect.stringContaining('README.md') });
+    expect(src.ratchet).toMatchObject({ status: 'unresolvable', cause: 'environment', reason: expect.stringContaining('deadline') });
     expect(src.items.find((i) => i.source_path.endsWith('modules/x/README.md'))!.ratchet).toBeUndefined();
   });
 });
