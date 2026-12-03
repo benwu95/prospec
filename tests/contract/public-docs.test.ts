@@ -228,6 +228,24 @@ describe('public docs git prerequisite', () => {
   });
 });
 
+describe('public docs knowledge-size ratchet', () => {
+  it.each([
+    ['docs/reference/configuration.md', 'a shared 30-second', 're-run inside a readable git work tree'],
+    ['docs/reference/configuration.zh-TW.md', '共用 30 秒', '在可讀取的 git 工作樹內重跑'],
+  ])('%s documents the timeout, batch requirement and environment remedy in the ratchet guidance', (page, deadline, remedy) => {
+    const paragraphs = read(page).split(/\n\s*\n/);
+    const anchor = paragraphs.findIndex((paragraph) => paragraph.includes('| `knowledge.size_ratchet.base` |'));
+    expect(anchor).toBeGreaterThanOrEqual(0);
+    const nextHeading = paragraphs.findIndex((paragraph, index) => index > anchor && /^#{1,6} /.test(paragraph));
+    expect(nextHeading).toBeGreaterThan(anchor);
+    const settings = paragraphs.slice(anchor + 1, nextHeading);
+    expect(settings.some((paragraph) => paragraph.includes(remedy))).toBe(true);
+    expect(settings.filter((paragraph) => paragraph.includes(deadline))).toEqual([
+      expect.stringMatching(/`-Z`[^.]*Git 2\.42/),
+    ]);
+  });
+});
+
 describe('public docs artifact path range', () => {
   it.each([
     ['docs/reference/cli-reference.md', /^- \*\*`prospec upgrade \[--cwd <dir>\]`\*\*/, 'reported for deletion'],

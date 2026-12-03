@@ -90,7 +90,7 @@
 - [Drift Engine](./drift-engine.md) — the zero-LLM collectors + evaluators, index-member deletion and symlink integrity, provenance fingerprints, and the check-authoring recipe
 - [Spec Reading](./spec-reading.md) — the REQ heading rule, fence-aware section locator, spec index, and shared REQ-scoped read
 - [Station Engines](./station-engines.md) — the table/evidence/merge/grade/ledger/validator engines the cli-first stations delegate to
-- [Knowledge Size](./knowledge-size.md) — the size collector and its merge-base ratchet: skips, fail-closed causes, fixes
+- [Knowledge Size](./knowledge-size.md) — merge-base ratchet, filtered batch, deadline and failure causes
 - [Test Queue](./test-queue.md) — the test queue and process-tree runner
 
 <!-- prospec:auto-end -->

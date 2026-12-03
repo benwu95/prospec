@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-11-24T16:54:15.187Z
-    source_digest: source-v1:6d65a216e84073dc33bc54a04fe6aacffca226029451d1a9a0996a068978a5bb
+    last_verified: 2026-12-03T16:43:32.736Z
+    source_digest: source-v1:041303ddf81ba5ddeec8e5752e6aa04e3708aab6c80678e3b6bba1f4deebcdc5
   - name: services
     description: Business logic — one `execute()` service per command — including
       shared-output agent invocation-guidance rendering — init / quickstart /
@@ -312,15 +312,15 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-11-24T17:24:56.295Z
+    last_verified: 2026-12-03T16:22:02.099Z
     source_digest: source-v1:7e92331434f1e1397c160b5792def21a5481c0ef8d698840e78ea665e963a991
   - name: tests
-    description: 4-layer test suite — 368 files, 9,993 tests (unit 7161 + contract
-      2229 + integration 328 + e2e 275). Validates every module — format and
-      public-document contracts, the cli-first probe + station-command
-      contracts, the drift engine, retained workflow/startup guards, and the MCP
-      protocol over in-memory transport. Real-worktree history fixtures cover
-      publication faults, origin isolation and retained bundle inventories.
+    description: 4-layer test suite — 368 files, 10,005 tests (unit 7167 + contract
+      2231 + integration 332 + e2e 275). Covers format and public-document
+      contracts, the cli-first probe + station-command contracts, the drift
+      engine, retained workflow/startup guards, and the MCP protocol over
+      in-memory transport. Real-worktree history fixtures cover publication
+      faults, origin isolation and retained bundle inventories.
     paths:
       - tests
     keywords:
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-11-24T23:51:13.523Z
-    source_digest: source-v1:33f3285e72bb3739f4d4f7dbc8d751ce4f8580485189864d400b35053d9a80db
+    last_verified: 2026-12-03T16:59:49.956Z
+    source_digest: source-v1:69bdbd59ef7a3dca788982e6d554fa9e8939265fbb7cf8cb551f931c2fad659a
