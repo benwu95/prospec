@@ -274,6 +274,13 @@ export const KnowledgeSizeFindingSchema = z.object({
   ratchet_skipped: z.string().min(1).optional(),
 });
 
+const KnowledgeSizeRatchetCauseSchema = z.enum(['config', 'history', 'ref', 'environment']);
+
+/** Why a configured ratchet could not be resolved: `config` for a malformed setting,
+ * `history` for a shallow clone, `ref` for a missing merge-base or a non-timeout
+ * merge-base read failure, and `environment` for a Git timeout or other Git failure. */
+export type KnowledgeSizeRatchetCause = z.infer<typeof KnowledgeSizeRatchetCauseSchema>;
+
 export const DriftFindingSchema = z.object({
   check: z.enum(DRIFT_CHECK_IDS),
   severity: z.enum(DRIFT_FINDING_SEVERITIES),
@@ -282,6 +289,7 @@ export const DriftFindingSchema = z.object({
   detail: z.string().min(1),
   /** knowledge-size findings only — structured facts behind `detail` (additive, optional). */
   knowledge_size: KnowledgeSizeFindingSchema.optional(),
+  ratchet_unresolvable: z.object({ cause: KnowledgeSizeRatchetCauseSchema }).optional(),
 });
 
 export const DriftCheckResultSchema = z

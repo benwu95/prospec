@@ -16,6 +16,7 @@ import {
   type KnowledgeFreshness,
   type KnowledgeHealth,
   type KnowledgeSizeFinding,
+  type KnowledgeSizeRatchetCause,
 } from '../types/drift-report.js';
 import { DriftReportInvalid } from '../types/errors.js';
 import type { ModuleMap } from '../types/module-map.js';
@@ -27,7 +28,6 @@ import type {
   ModuleTimestamps,
   ImportEdgeSource,
   KnowledgeSizeItem,
-  KnowledgeSizeRatchetCause,
   KnowledgeSizeSource,
   LinkSource,
   McpReadmeCountSource,
@@ -788,6 +788,7 @@ export function evaluateKnowledgeSize(src: KnowledgeSizeSource): CheckOutcome {
       severity: 'fail',
       source_path: '.prospec.yaml',
       detail: `knowledge.size_ratchet${base} cannot be resolved: ${ratchet.reason} — ${RATCHET_REMEDY[ratchet.cause]}`,
+      ratchet_unresolvable: { cause: ratchet.cause },
     });
   }
   const overUnit = (

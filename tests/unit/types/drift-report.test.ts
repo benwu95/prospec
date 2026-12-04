@@ -477,6 +477,35 @@ describe('knowledge_size structured finding field (REQ-TYPES-083)', () => {
   });
 });
 
+describe('ratchet_unresolvable structured finding field', () => {
+  const finding = {
+    check: 'knowledge-size',
+    severity: 'fail',
+    source_path: '.prospec.yaml',
+    detail: 'knowledge.size_ratchet cannot be resolved',
+  };
+  const reportWith = (entry: object) => ({
+    ...baseReport,
+    structural: { ...baseReport.structural, findings: [entry] },
+    summary: { ...baseReport.summary, fail_count: 1 },
+  });
+
+  it('preserves the structured cause on a report round trip', () => {
+    const report = reportWith({ ...finding, ratchet_unresolvable: { cause: 'history' } });
+    expect(DriftReportSchema.parse(JSON.parse(JSON.stringify(report)))).toEqual(report);
+  });
+
+  it('still accepts an older failure without the optional object', () => {
+    const report = reportWith(finding);
+    expect(DriftReportSchema.parse(report)).toEqual(report);
+  });
+
+  it('rejects an unknown cause', () => {
+    const report = reportWith({ ...finding, ratchet_unresolvable: { cause: 'unknown' } });
+    expect(DriftReportSchema.safeParse(report).success).toBe(false);
+  });
+});
+
 describe('DriftReportInvalid', () => {
   it('carries code and an actionable suggestion', () => {
     const err = new DriftReportInvalid('prospec-report.json', 'semantic.status invalid');
