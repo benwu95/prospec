@@ -39,6 +39,18 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 > - **舊版檔案清理**：若從早於 1.0 的舊版 Prospec 升級，完成升級同步後可手動清理不再使用的舊版檔案與目錄：`GEMINI.md`、`.gemini/skills/`、`.codex/skills/`、`.github/copilot-instructions.md` 與 `.github/instructions/`。
 > - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。新增 Skill 後若想單獨檢查或在地化觸發詞，只需直接執行 `prospec agent sync`，系統會明確列出缺少的條目供填補，完全無需重新建立設定檔。
 
+## 升級至 2.12.0
+
+先更新 binary，再執行 `prospec upgrade`：同步後的 Skills 要求 CLI 2.12.0 以上，支援 repository 測試佇列與 `prospec exclusive`。
+
+同一個 repository 的完整測試現在跨所有 worktree 輪流執行。`prospec check --record-tests` 會等候執行權；更新後的測試執行指引要求 agent 以 `prospec exclusive -- <command>` 執行其他完整測試。佇列持續忙碌時，入口以 exit code 75 結束，不執行任何東西，也不寫入 `metadata.yaml`；請重新執行同一個指令。兩個選用設定鍵可調整等待：`tech_stack.test_queue_wait_ms`（預設 60 秒）與 `tech_stack.test_queue_lease_ms`（預設 5 分鐘）。仍使用舊版 CLI 的 worktree 不會排隊。中斷執行與平台限制見[測試佇列](../reference/cli-reference.zh-TW.md#測試佇列)。
+
+新增選用設定 `knowledge.size_ratchet`。設定 `size_ratchet.base`（例如 `origin/main`）後，超出預算且比 merge-base 時更大的 L1/L2 Knowledge 檔會讓 `knowledge-size` FAIL，`prospec check --strict` 因此以非零值結束。未設定的專案行為不變。ratchet 需要完整的 git 歷史，CI 請以 `fetch-depth: 0` checkout。詳見[設定參考](../reference/configuration.zh-TW.md#knowledge-預算)。
+
+`prospec check --init-ci` 現在產生兩個 workflow：`prospec-check.yml` 以唯讀權限執行並上傳報告，`prospec-check-comment.yml` 在 `workflow_run` 時張貼 sticky PR 留言，因此從 fork 開的 pull request 也能收到。既有檔案一律不覆寫；已產生過的專案若要改用新流程，請刪除 `prospec-check.yml` 後重新執行 `prospec check --init-ci`。
+
+升級後執行 `prospec status` 與 `prospec check --strict`。
+
 ## 升級至 2.11.0
 
 先更新 binary，再執行 `prospec upgrade`：同步後的 Skills 要求 CLI 2.11.0 以上，支援以 git index 決定 evidence 成員，以及移除 design station 後的流程。

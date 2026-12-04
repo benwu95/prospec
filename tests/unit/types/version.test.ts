@@ -30,10 +30,10 @@ describe('PROSPEC_VERSION', () => {
 });
 
 describe('MINIMUM_CLI_VERSION', () => {
-  it('requires the CLI version that ships index-membership evidence and retires the design station', async () => {
+  it('requires the CLI version that ships the repository test queue and prospec exclusive', async () => {
     vi.resetModules();
     const { MINIMUM_CLI_VERSION } = await import('../../../src/types/version.js');
-    expect(MINIMUM_CLI_VERSION).toBe('2.11.0');
+    expect(MINIMUM_CLI_VERSION).toBe('2.12.0');
   });
 
   it('is a plain three-part semver literal (the probe floor skills render)', async () => {

@@ -39,6 +39,18 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
 > - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. If you ever need to localize triggers after adding a skill, simply run `prospec agent sync` — it explicitly reports missing `skill_triggers` entries so you fill only the gaps.
 
+## Upgrade to 2.12.0
+
+Update the binary before running `prospec upgrade`: the synced Skills require CLI 2.12.0 or later for the repository test queue and `prospec exclusive`.
+
+Full-suite test runs of one repository now take turns across all its worktrees. `prospec check --record-tests` waits for its turn, and the refreshed test-runner guidance has agents run any other full suite through `prospec exclusive -- <command>`. When the queue stays busy, the entry exits 75 without running anything or writing `metadata.yaml`; re-run the same command. Two optional keys tune the wait: `tech_stack.test_queue_wait_ms` (default 60 seconds) and `tech_stack.test_queue_lease_ms` (default 5 minutes). Worktrees still running an older CLI do not queue. See [Test queue](../reference/cli-reference.md#test-queue) for interrupted runs and platform limits.
+
+`knowledge.size_ratchet` is a new opt-in setting. With `size_ratchet.base` set, for example to `origin/main`, an over-budget L1/L2 Knowledge file that grew past its merge-base size fails `knowledge-size`, so `prospec check --strict` exits non-zero. Projects that leave it unset see no change. The ratchet needs full git history, so check out with `fetch-depth: 0` in CI. See the [Configuration Reference](../reference/configuration.md#knowledge-budgets).
+
+`prospec check --init-ci` now scaffolds two workflows: `prospec-check.yml` runs read-only and uploads the report, and `prospec-check-comment.yml` posts the sticky PR comment on `workflow_run`, so pull requests from forks receive it too. Existing files are never overwritten; to switch an already scaffolded project, delete `prospec-check.yml` and re-run `prospec check --init-ci`.
+
+Run `prospec status` and `prospec check --strict` after upgrading.
+
 ## Upgrade to 2.11.0
 
 Update the binary before running `prospec upgrade`: the synced Skills require CLI 2.11.0 or later for git-index evidence membership and the workflow without a design station.

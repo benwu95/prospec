@@ -64,8 +64,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-04T02:59:31.647Z
-    source_digest: source-v1:aba2d9147edc704d1edb57a8ae295cdc74a1d5b32b0a1c954306ea509e7b3a7d
+    last_verified: 2026-12-04T03:52:33.567Z
+    source_digest: source-v1:20c2ddb011a279ab61c0179404b0d23fa14be18f8adba7a892a99224e442546a
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the zero-LLM
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-04T02:46:09.751Z
-    source_digest: source-v1:6bee0c66355783e2bc26f8175d16d27d109d19ce78a5457657c4c5056952c0a3
+    last_verified: 2026-12-04T03:52:33.567Z
+    source_digest: source-v1:2e1df2bad0cbf503c5a57f7dc6d6a94e9f61bdfd20841748e2d47be0ae288d0c
