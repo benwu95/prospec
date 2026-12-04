@@ -174,8 +174,8 @@ A contract test parses every PR-comment workflow — the repository's own and th
 ---
 
 #### REQ-TYPES-083: knowledge-size structured finding field
-The Drift Report schema's `DriftFinding` carries an OPTIONAL `knowledge_size` object — `{ surface, budget_key, budget, actual, unit, tier, remedy?, base_commit?, base_actual?, ratchet_actual?, ratchet_skipped? }` — populated only for `knowledge-size` findings; it is additive and optional, so a report without it still validates and existing consumers are unaffected.
-- WHEN a `knowledge-size` finding is serialized, THEN it carries a `knowledge_size` object whose `surface` is the load-surface label, `budget_key`/`budget` name the threshold, `actual`/`unit` (`tokens`|`lines`) the measurement, `tier` (`over`|`headroom`) the band, and `remedy` the convergence hint (absent for the headroom band)
+The Drift Report schema's `DriftFinding` carries an OPTIONAL `knowledge_size` object — `{ surface, budget_key, budget, actual, unit, tier, remedy?, base_commit?, base_actual?, ratchet_actual?, ratchet_skipped? }` — populated for `knowledge-size` findings that measure a file; it is additive and optional, so a report without it still validates and existing consumers are unaffected.
+- WHEN a `knowledge-size` finding measuring a file is serialized, THEN it carries a `knowledge_size` object whose `surface` is the load-surface label, `budget_key`/`budget` name the threshold, `actual`/`unit` (`tokens`|`lines`) the measurement, `tier` (`over`|`headroom`) the band, and `remedy` the convergence hint (absent for the headroom band)
 - WHEN any other check's finding is serialized, THEN `knowledge_size` is absent and the finding validates unchanged
 - WHEN an older report without `knowledge_size` is parsed, THEN it still validates because the field is optional
 - WHEN the REQ-LIB-111 ratchet is resolved and a finding is over-tier for a ratchet-governed item, THEN `knowledge_size` also carries `base_commit` and either `base_actual` (the merge-base value of the same unit, or `null` when the file was absent there) or `ratchet_skipped`; every other finding omits all three
@@ -226,7 +226,7 @@ The auto-draft service turns drift findings into change scaffolds without owning
 - WHEN a finding's `source_path` is attributed, THEN it resolves through `module-map.yaml` and the configured `paths.base_dir`; a path under the configured feature-spec root groups under that feature's name, and a path matching neither groups under `general` — never under an arbitrary file basename, which produced one bogus subject per file
 - WHEN a group has no module attribution, THEN it is reported with the existing `action: 'failed'` outcome and a remedy for the agent to determine scope and create the change explicitly; no creator call or scaffold write occurs for that group, and other groups continue
 - WHEN a knowledge-tree path yields a directory segment, THEN it is claimed as a module only when `module-map.yaml` declares that name: the segment is raw report text, and an undeclared one would be refused at the metadata write after `proposal.md` was already on disk
-- WHEN a finding carries the `headroom` knowledge-size tier, or its `source_path` lies under `.prospec/`, THEN it is not draftable: the first reports budget pressure rather than a violation, and the second is an SDD process gate ON a change, so drafting it would create a change whose job is another change's paperwork — and which trips the same gates the moment it exists. Nothing else is dropped or capped
+- WHEN a finding carries the `headroom` knowledge-size tier, or its `source_path` lies under `.prospec/`, THEN it is not draftable: the first reports budget pressure rather than a violation, and the second is an SDD process gate ON a change, so drafting it would create a change whose job is another change's paperwork — and which trips the same gates the moment it exists.
 - WHEN one group's scaffold cannot be written, THEN that group is reported with `action: 'failed'` and the remaining groups still run — throwing would discard the result and leave directories on disk that nothing names
 - WHEN an unattributed group fails, THEN it is not claimed as a created proposal; the original report remains available and the remedy directs the caller to explicit scope declaration
 - WHEN no drift source is given at all, THEN the service throws `PrerequisiteError` instead of returning an empty, clean-looking result
@@ -234,6 +234,8 @@ The auto-draft service turns drift findings into change scaffolds without owning
 - WHEN an explicit `--target` is given, THEN that name is used verbatim instead of being re-derived by path attribution, and combining it with a report source is refused rather than silently ignoring one of them
 - WHEN the report cannot be used, THEN absent-or-empty, invalid JSON, and off-schema are reported as three different sentences naming the offending fields, never as a raw validator dump
 - WHEN a group has a known module attribution, THEN it supplies that module as an explicit non-empty list to the shared creator rather than relying on a missing-scope default
+- WHEN a finding carries `ratchet_unresolvable.cause` of `history` or `environment`, THEN the shared predicate excludes it from auto-draft and the status count; `config`, `ref`, and a missing cause remain subject to the other draftability rules.
+- WHEN a finding meets none of the draftability exclusions listed here, THEN it remains eligible for grouping without a cap on the number of retained findings.
 
 ---
 

@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { collectKnowledgeSize, type KnowledgeSizeSource } from '../../src/lib/drift-sources.js';
 import { evaluateKnowledgeSize } from '../../src/lib/drift-checker.js';
 import { execute as check } from '../../src/services/check.service.js';
 import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, type KnowledgeSizeBudget } from '../../src/types/config.js';
+import { DRIFT_REPORT_FILENAME, DriftReportSchema } from '../../src/types/drift-report.js';
+import { runCliInProcess } from '../e2e/helpers/run-cli.js';
 import { gitIn } from '../helpers/git-fixture.js';
 
 // Real git per test — the house timeout for git-bound suites (PB-010).
@@ -670,5 +673,58 @@ describe('prospec check wires the configured ratchet through (REQ-SERVICES-065, 
     expect(await sizeStatus()).toEqual({ status: 'fail', hasFail: true });
     write(README, `${'A'.repeat(399)}\n`);
     expect((await sizeStatus()).status).toBe('warn');
+  });
+
+  it('keeps the shallow-clone failure in the report and out of status and auto-draft', async () => {
+    const cwd = path.join(root, 'shallow');
+    git(root, 'clone', '-q', '--depth', '1', pathToFileURL(root).href, cwd);
+    expect(git(cwd, 'rev-parse', '--is-shallow-repository')).toBe('true');
+    writeFileSync(path.join(cwd, '.prospec.yaml'), [
+      'version: "1.0"',
+      'project:',
+      '  name: fixture',
+      'knowledge:',
+      '  size_ratchet:',
+      '    base: HEAD',
+      '',
+    ].join('\n'));
+    writeFileSync(path.join(cwd, 'prospec/CONSTITUTION.md'), '## Principles\n\n### Fixture principle\n\nKeep changes focused.\n');
+
+    const checked = await runCliInProcess(['check', '--json', '--strict'], { cwd });
+    expect(checked.exitCode).toBe(1);
+    const reportPath = path.join(cwd, DRIFT_REPORT_FILENAME);
+    const report = DriftReportSchema.parse(JSON.parse(readFileSync(reportPath, 'utf8')));
+    expect(report.structural.findings).toHaveLength(2);
+    expect(report.structural.findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        check: 'knowledge-size',
+        severity: 'fail',
+        source_path: '.prospec.yaml',
+        detail: expect.stringContaining('shallow git clone'),
+        ratchet_unresolvable: { cause: 'history' },
+      }),
+      expect.objectContaining({ check: 'constitution-severity', severity: 'warn' }),
+    ]));
+
+    const status = await runCliInProcess(['status'], { cwd });
+    expect(status.stdout).toContain('1 drift finding(s) in the current report');
+    const drafted = await runCliInProcess(['check', '--auto-draft', '--strict'], { cwd });
+    expect(drafted.exitCode).toBe(1);
+    expect(drafted.stdout).toContain('fix-general-constitution-severity');
+    expect(drafted.stdout).not.toContain('fix-general-knowledge-size');
+    const fromReport = await runCliInProcess(['change', 'auto-draft', '--from-report'], { cwd });
+    expect(fromReport.stdout).toContain('fix-general-constitution-severity');
+    expect(fromReport.stdout).not.toContain('fix-general-knowledge-size');
+    expect(existsSync(path.join(cwd, '.prospec/changes/fix-general-knowledge-size'))).toBe(false);
+
+    const failure = report.structural.findings.find((f) => f.check === 'knowledge-size')!;
+    delete failure.ratchet_unresolvable;
+    writeFileSync(reportPath, JSON.stringify(report));
+    const stale = await runCliInProcess(['status'], { cwd });
+    expect(stale.stdout).toContain('differs from current content or workflow facts');
+    const legacyDraft = await runCliInProcess(['change', 'auto-draft', '--from-report'], { cwd });
+    expect(legacyDraft.stdout).toContain('fix-general-knowledge-size');
+    await runCliInProcess(['check', '--json'], { cwd });
+    expect((await runCliInProcess(['status'], { cwd })).stdout).toContain('1 drift finding(s) in the current report');
   });
 });

@@ -61,7 +61,7 @@ import {
   type ModulePathSpec,
 } from './knowledge-reader.js';
 import { estimateTokens } from './token-accounting.js';
-import { DRIFT_REPORT_FILENAME, type ConstitutionRuleEntry } from '../types/drift-report.js';
+import { DRIFT_REPORT_FILENAME, type ConstitutionRuleEntry, type KnowledgeSizeRatchetCause } from '../types/drift-report.js';
 import type { ModuleMap } from '../types/module-map.js';
 import type { FeatureMap } from '../types/feature-map.js';
 import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, type TestEvidenceIdentity, type TestPolicy } from '../types/change.js';
@@ -216,12 +216,6 @@ export interface KnowledgeSizeItem {
    *  line endings never decide growth; `tokens`/`lines` stay the reported measurement. */
   lf_measure?: { tokens: number; lines: number };
 }
-
-/** Why a configured ratchet could not be resolved — the evaluator picks the fix from it:
- *  `config` a malformed `size_ratchet` value, `history` a shallow clone, `ref` no
- *  merge-base (an unknown ref, no common ancestor, or a merge-base read that failed —
- *  indistinguishable here), `environment` any other unreadable git fact. */
-export type KnowledgeSizeRatchetCause = 'config' | 'history' | 'ref' | 'environment';
 
 /** `knowledge.size_ratchet` as the collector resolved it (REQ-LIB-111); absent = not configured. */
 export type KnowledgeSizeRatchet =

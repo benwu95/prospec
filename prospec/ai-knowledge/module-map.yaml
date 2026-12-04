@@ -64,8 +64,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-11-23T14:22:57.957Z
-    source_digest: source-v1:ca6c4b2e7c981036c0fd85c8aa05069a794673ff6ac8fc99016b38c45b6d0ceb
+    last_verified: 2026-12-04T02:59:31.647Z
+    source_digest: source-v1:aba2d9147edc704d1edb57a8ae295cdc74a1d5b32b0a1c954306ea509e7b3a7d
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the zero-LLM
@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-03T16:43:32.736Z
-    source_digest: source-v1:041303ddf81ba5ddeec8e5752e6aa04e3708aab6c80678e3b6bba1f4deebcdc5
+    last_verified: 2026-12-04T02:59:31.647Z
+    source_digest: source-v1:8257c1216e6c9f2a91917a7ddecbdc44e537e1ae11976194deab2d00cb8b1cf2
   - name: services
     description: Business logic — one `execute()` service per command — including
       shared-output agent invocation-guidance rendering — init / quickstart /
@@ -208,7 +208,7 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-11-24T17:24:56.295Z
+    last_verified: 2026-12-04T02:46:09.751Z
     source_digest: source-v1:76f0700bea8146c54ef65f68f27b272cb38ecf2138f66948fd3f4200b4f3e6d2
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
@@ -315,8 +315,8 @@ modules:
     last_verified: 2026-12-03T16:22:02.099Z
     source_digest: source-v1:7e92331434f1e1397c160b5792def21a5481c0ef8d698840e78ea665e963a991
   - name: tests
-    description: 4-layer test suite — 368 files, 10,005 tests (unit 7167 + contract
-      2231 + integration 332 + e2e 275). Covers format and public-document
+    description: 4-layer test suite — 369 files, 10,014 tests (unit 7175 + contract
+      2231 + integration 333 + e2e 275). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
       in-memory transport. Real-worktree history fixtures cover publication
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-03T16:59:49.956Z
-    source_digest: source-v1:69bdbd59ef7a3dca788982e6d554fa9e8939265fbb7cf8cb551f931c2fad659a
+    last_verified: 2026-12-04T02:46:09.751Z
+    source_digest: source-v1:6bee0c66355783e2bc26f8175d16d27d109d19ce78a5457657c4c5056952c0a3

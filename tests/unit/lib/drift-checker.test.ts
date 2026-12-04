@@ -589,11 +589,14 @@ describe('evaluateKnowledgeSize — size ratchet (REQ-LIB-111)', () => {
   // mistyped base is never sent to CI's fetch-depth and a shallow clone is never
   // told to edit `.prospec.yaml`.
   describe('the fix an unresolvable ratchet names', () => {
-    const fixFor = (cause: 'config' | 'history' | 'ref' | 'environment'): string =>
-      evaluateKnowledgeSize({
+    const fixFor = (cause: 'config' | 'history' | 'ref' | 'environment'): string => {
+      const finding = evaluateKnowledgeSize({
         ...sizeSrc([{ source_path: INDEX, kind: 'l1', tokens: 2715, lines: 60 }]),
         ratchet: { status: 'unresolvable', cause, base_ref: 'origin/main', reason: 'the reason' },
-      }).findings.find((f) => f.source_path === '.prospec.yaml')!.detail;
+      }).findings.find((f) => f.source_path === '.prospec.yaml')!;
+      expect(finding).toMatchObject({ severity: 'fail', ratchet_unresolvable: { cause } });
+      return finding.detail;
+    };
 
     it('names knowledge.size_ratchet.base, not fetch-depth, for a malformed value', () => {
       const detail = fixFor('config');

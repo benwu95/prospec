@@ -6,7 +6,7 @@
 
 | File | Purpose |
 |------|---------|
-| `drift-sources.ts` | `collectKnowledgeSize` (six surfaces) and the private `applySizeRatchet` with `ratchetBaseRef`, `symlinkOnPath`, `indexPathsIgnoringCase`, `ratchetTreeEntries`; `KnowledgeSizeRatchet` / `KnowledgeSizeRatchetCause` — the collector→evaluator contract, declared here, not in `types` |
+| `drift-sources.ts` | `collectKnowledgeSize` (six surfaces) and the private `applySizeRatchet` with `ratchetBaseRef`, `symlinkOnPath`, `indexPathsIgnoringCase`, `ratchetTreeEntries`; `KnowledgeSizeRatchet` is the collector→evaluator contract; its cause type comes from `types/drift-report.ts` |
 | `drift-checker.ts` | `evaluateKnowledgeSize` + `ratchetGrade` (per unit: tokens, and lines where the rule has a `lineKey`) and `RATCHET_REMEDY` (cause → the fix an unresolvable ratchet names) |
 | `types/config.ts` | `overBudgetUnits` — the one over-budget predicate: the ratchet picks its targets with it and the evaluator grades with it |
 
@@ -33,7 +33,7 @@
 ## Pitfalls
 
 - `collectKnowledgeSize` measures SIX surfaces (`l1`/`l2`/`spec`/`demand-knowledge`/`skill`/`reference`), each graded through `KNOWLEDGE_SIZE_RULES`. Its l1+demand halves come from ONE `filterConventions` split — the same rule the index writers use, `additional_core_conventions` included, so a promoted convention is graded L1 as its own index.md declares. Skill/reference are collected only in authoring mode (the project holds `src/templates/skills/`), deduped by skill NAME across agent paths (two names = two skills, even via symlink).
-- The ratchet reads only over-budget items of a ratchet-governed kind and annotates them only after every read succeeded: any failed read makes the whole ratchet unresolvable — one `fail` on `.prospec.yaml` with no `knowledge_size`, every item a plain warn (PB-013).
+- The ratchet reads only over-budget items of a ratchet-governed kind and annotates them only after every read succeeded: any failed read makes the whole ratchet unresolvable — one `fail` on `.prospec.yaml` with `ratchet_unresolvable.cause` instead of a measurement, every item a plain warn (PB-013). `isDraftableFinding` excludes `history` and `environment` from drafting; the report retains the fail.
 - A path missing from the merge-base tree is absent (new debt, FAIL) unless an ancestor is a gitlink (160000) or symlink (120000) there — `ls-tree` cannot list what lies behind a link. Ancestors include the project directory and the repository directories above it (`gitProjectPrefix`, listed with `ls-tree --full-tree`); every `ls-tree` pathspec is `:(literal)`, so a directory named `:x` is a path, not magic. Ancestors match by exact path: for a directory pathspec `ls-tree` may print its children instead of itself. A knowledge base wholly inside a submodule is therefore never ratcheted.
 - Only modes 100644/100755 supply blob content. For regular blobs, compare both Git attribute views before batching. Attributes that can transform content or leading path whitespace select the single-file read. The batch-local CRLF override preserves normalized sizes; parse its NUL frames by byte length and publish only after every read succeeds.
 - With `core.ignorecase=true`, `readIndexEntries` supplies the single case-insensitive match, using the selected repository and index with pathspec-mode variables cleared. Several matches skip the item; none keeps its working-tree path.
