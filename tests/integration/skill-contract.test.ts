@@ -34,16 +34,14 @@ import { AGENT_CONFIGS, SKILL_DEFINITIONS } from '../../src/types/skill.js';
 // explicit named set, not a bare count: a skill that gains or drops the
 // reference makes the rendered set differ from this one (RED), and the intent
 // is self-documenting — replacing verify-skills.sh's fragile "referenced by N
-// skills" integer (REQ-TESTS-039).
+// skills" integer (REQ-TESTS-039). Each member points at the document from its
+// own body; the shared Next-Step Handoff routes through `prospec status` and
+// contributes no reference.
 const EXPECTED_STATUS_LIFECYCLE_SKILLS = [
   'prospec-archive',
-  'prospec-ff',
   'prospec-implement',
-  'prospec-knowledge-update',
   'prospec-new-story',
   'prospec-plan',
-  'prospec-promote-backfill',
-  'prospec-review',
   'prospec-tasks',
   'prospec-verify',
 ].sort();

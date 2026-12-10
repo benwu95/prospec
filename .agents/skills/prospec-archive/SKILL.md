@@ -248,12 +248,12 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 
 ## Next-Step Handoff
 
-After the Output Summary, recommend the next step in the SDD workflow order
-(`story → plan → tasks → implement → knowledge-update → review → verify → archive`, then periodic `learn`) — read
-`metadata.yaml` status and `prospec/ai-knowledge/_status-lifecycle.md` (review and learn own no
-status transition, so follow this order, not status alone). Provide the direct, actionable Skill
-identity or CLI command for the next step (e.g. `prospec-plan`), allowing smooth continuation
-without blocking on a separate confirmation turn. If the stage is terminal (`archived`), the linear
-flow is complete — point to periodic `prospec-learn` rather than a workflow successor. If the result
-does not advance (e.g. verify grade B/C/D), say so and point to the corrective step instead of
-offering the next skill.
+A decision that exists only in this conversation — a clarification, a rejected option, a deferred
+item — goes into a change artifact the next station loads, keeping recorded evidence valid where
+that is possible; frozen acceptance scenarios change only through `--amend-scenarios`; with none,
+write nothing. After the Output Summary, run `prospec status` and recommend the step it names,
+directly, not as a blocking question. When it names another station, that is a context boundary:
+the station starts from `prospec status` and the change's artifacts, so recommend a new context;
+continuing here stays allowed. At a terminal stage (`archived`) point to periodic `prospec-learn`;
+when the result does not advance (e.g. verify grade B/C/D), say so and point to the corrective
+step.

@@ -317,3 +317,47 @@ describe('public docs artifact path range', () => {
     expect(steps[3]).toContain('`prospec upgrade`');
   });
 });
+
+// REQ-DOCS-003: both CLI references describe the status `context:` line and the routes that print it.
+describe('public docs status context line', () => {
+  const statusEntry = (page: string): string[] => {
+    const lines = read(page).split('\n');
+    const start = lines.findIndex((l) => l === '- **`prospec status`**');
+    expect(start, `${page} prospec status entry`).toBeGreaterThanOrEqual(0);
+    const end = lines.findIndex((l, i) => i > start && /^- \*\*`prospec /.test(l));
+    expect(end, `${page} end of the prospec status entry`).toBeGreaterThan(start);
+    return lines.slice(start + 1, end).filter((l) => /^\s+- /.test(l));
+  };
+  /** The bullet whose first inline code span is the output label it documents. */
+  const bulletIndex = (bullets: string[], label: string): number => {
+    const found = bullets.flatMap((bullet, index) => (/`([^`]+)`/.exec(bullet)?.[1] === label ? [index] : []));
+    expect(found, `one bullet documents ${label}`).toHaveLength(1);
+    return found[0]!;
+  };
+  const expectStatements = (bullet: string, statements: RegExp[]): void => {
+    for (const statement of statements) expect(bullet, `${statement}`).toMatch(statement);
+  };
+
+  it.each([
+    [
+      'docs/reference/cli-reference.md',
+      [/`next` is not null/, /starts from the status output and the change's artifacts/, /a new context is preferred when moving on from another station/, /Absent when `next` is null/, /`--json` carries no field for it/],
+    ],
+    [
+      'docs/reference/cli-reference.zh-TW.md',
+      [/`next` 不為 null/, /從 status 輸出與變更的 artifacts 開始/, /從另一站過來時建議在新的 context 進行/, /`next` 為 null[^。]*時不輸出/, /`--json` 沒有對應欄位/],
+    ],
+  ])('%s describes the context: line between the fallback: and read: bullets', (page, statements) => {
+    const bullets = statusEntry(page);
+    const context = bulletIndex(bullets, 'context:');
+    expect(context).toBeGreaterThan(bulletIndex(bullets, 'fallback:'));
+    expect(context).toBeLessThan(bulletIndex(bullets, 'read:'));
+    const bullet = bullets[context]!;
+    expectStatements(bullet, statements);
+    for (const statement of statements) {
+      const mutated = bullet.replace(statement, '');
+      expect(mutated, `${page}: removing ${statement} must apply`).not.toBe(bullet);
+      expect(() => expectStatements(mutated, statements)).toThrow();
+    }
+  });
+});

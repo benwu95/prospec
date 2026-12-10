@@ -271,6 +271,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - 於 `warn:` 列出各變更未解的 `quality_log` WARN（每個 skill 最後一筆仍為 WARN 者；plan 簽核記錄不算作最後一筆）——讓各站的 Entry Gate 不必自行翻閱 log 即可浮現先前的警告。
     - 以 `action:` 指出下一站的 canonical Skill 身分——`invoke skill prospec-<name>`，依執行中 host 載入 skill 的方式載入。身分不依賴部署根目錄，因此即使專案未設定 agent，只要路由指出下一站就會印出。
     - 以 `fallback:` 印出解析後的 skill 檔案路徑——host 沒有 skill 機制、或該機制當下不可用時改讀此檔。`next` 為 null 或未設定 agent 時不輸出，且絕不寫死 skills 目錄。`status` 本身不宣稱任何 host 能力：該走哪一條由各 host 在生成的 entry config「Station Transition Protocol」中宣告。
+    - 以 `context:` 印出一行固定文字，`next` 不為 null 的路由都有，位置在 `action:` 與 `fallback:` 之後：下一步從 status 輸出與變更的 artifacts 開始，從另一站過來時建議在新的 context 進行。`next` 為 null（human halt 或已到終點的變更）時不輸出；`--json` 沒有對應欄位。
     - 以 `read:` 列出下一站的 reference 地圖——該站會抵達的每個載入點、要讀的部署路徑、用途，以及 `status` 無法判斷的條件提示。依變更已知的 scale 過濾，並以 `fallback:` 同一個已設定 host 解析路徑；`next` 為 null 或未設定 agent 時不輸出，未帶 reference 的站則為空集合。站點指令抵達不代表其 references 已抵達。
     - `--json` 將整份 status 報告（含各變更的 `nextSkill`、`unresolvedWarnings` 與 `nextReferenceMap`）輸出至 stdout，供機器讀取。
     - 無任何進行中變更時，讀取 `prospec-report.json` 並回報其**狀態**：`--auto-draft` 會起草的 finding 數量，或該報告無法解析、或是對著不同的程式碼產生的（以 `change_digest` 比對）。無法信任的報告會如實回報，絕不當成「沒有漂移」。

@@ -137,6 +137,19 @@ describe('CLI E2E — station commands', () => {
         expect(human.stdout).toContain('references/tasks-format.md');
       });
 
+      it('prints the context line between the action lines and the map for an in-flight change (REQ-CLI-066)', async () => {
+        await initChange('context-change');
+        const change = await mapOf('context-change');
+        expect(change.next).toBe('plan');
+        const lines = (await runCli(['status'])).stdout.split('\n');
+        const at = (label: string) => lines.findIndex((line) => line.trimStart().startsWith(label));
+        expect(at('context:')).toBeGreaterThan(at('action:'));
+        expect(at('context:')).toBeGreaterThan(at('fallback:'));
+        expect(at('context:')).toBeLessThan(at('read:'));
+        expect(lines.filter((line) => line.trimStart().startsWith('context:'))).toHaveLength(1);
+        expect(Object.keys(change).filter((key) => /context/i.test(key))).toEqual([]);
+      });
+
       it('standard routes through plan and lists its per-phase reads', async () => {
         await initChange('standard-change');
         const change = await mapOf('standard-change');

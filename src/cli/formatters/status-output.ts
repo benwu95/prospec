@@ -14,7 +14,7 @@ import { sanitizeTerminal } from './sanitize.js';
  * 1. Clean state (no in-flight changes), or
  * 2. Per change: name + scale, status/current station, the registered issue
  *    reference (only when one exists), suggested next skill, the actionable skill
- *    identity and its file fallback, blocking gates, reasons
+ *    identity and its file fallback, the context-boundary line, blocking gates, reasons
  * 3. Unroutable records (malformed metadata) — reported, never dropped
  */
 /** Each human halt's `next:` / `action:` lines — a `Record`, so a halt code without lines fails typecheck. */
@@ -36,6 +36,9 @@ const HALT_LINES: Record<HumanHaltCode, { color: (s: string) => string; next: st
     action: 'repair the knowledge-sync input each reason names, then re-run `prospec status`',
   },
 };
+
+const CONTEXT_BOUNDARY_LINE =
+  "the next step starts from this output and the change's artifacts; a new context is preferred when moving on from another station";
 
 export function formatStatusJson(report: StatusReport): void {
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
@@ -111,6 +114,7 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
             ' when that mechanism is unavailable',
         );
       }
+      console.log(`  context: ${CONTEXT_BOUNDARY_LINE}`);
     }
     // The next station's load points, after the action that names that station:
     // an agent regaining context reads the map here instead of re-deriving it.

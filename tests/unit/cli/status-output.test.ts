@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatStatusOutput } from '../../../src/cli/formatters/status-output.js';
+import { formatStatusJson, formatStatusOutput } from '../../../src/cli/formatters/status-output.js';
 import type { StatusReport } from '../../../src/types/status.js';
 
 let logSpy: ReturnType<typeof vi.spyOn>;
@@ -396,6 +396,99 @@ describe('status-output — identity-first action and fallback', () => {
       expect(text, label).toContain(label);
     }
     expect(text).toContain('[REVIEW_PENDING]');
+  });
+});
+
+/**
+ * The context-boundary line (REQ-CLI-066). One fixed line for every route that
+ * names a next step; a human halt or a terminal route names none and prints none.
+ */
+describe('status-output — context boundary line (REQ-CLI-066)', () => {
+  const routed = (overrides: Partial<StatusReport['changes'][number]> = {}): StatusReport => ({
+    ...ROUTED,
+    changes: [{ ...ROUTED.changes[0]!, ...overrides }],
+  });
+  const lineIndex = (lines: string[], label: string): number =>
+    lines.findIndex((line) => line.trimStart().startsWith(label));
+  const contextLines = (): string[] =>
+    output().split('\n').filter((line) => line.trimStart().startsWith('context:'));
+
+  it('prints one context line after the action and fallback lines and before the reference map', () => {
+    formatStatusOutput(
+      routed({
+        nextSkill: 'prospec-review',
+        nextSkillPath: '.claude/skills/prospec-review/SKILL.md',
+        nextReferenceMap: [
+          {
+            phase: 'Startup Loading',
+            referencePath: '.claude/skills/prospec-review/references/review-format.md',
+            purpose: 'the severity contract',
+            loading: 'startup-mandatory',
+          },
+        ],
+      }),
+      'normal',
+    );
+    const lines = output().split('\n');
+    const context = lineIndex(lines, 'context:');
+    expect(contextLines()).toHaveLength(1);
+    expect(lineIndex(lines, 'action:')).toBeGreaterThanOrEqual(0);
+    expect(context).toBeGreaterThan(lineIndex(lines, 'action:'));
+    expect(context).toBeGreaterThan(lineIndex(lines, 'fallback:'));
+    expect(context).toBeLessThan(lineIndex(lines, 'read:'));
+    expect(context).toBeLessThan(lineIndex(lines, 'gate:'));
+  });
+
+  it('prints the line for a routed change that has no deployment-derived lines', () => {
+    formatStatusOutput(ROUTED, 'normal');
+    const lines = output().split('\n');
+    expect(contextLines()).toHaveLength(1);
+    expect(lineIndex(lines, 'context:')).toBeGreaterThan(lineIndex(lines, 'next:'));
+    expect(lineIndex(lines, 'context:')).toBeLessThan(lineIndex(lines, 'gate:'));
+  });
+
+  it('says where the next step starts and when a new context is preferred', () => {
+    formatStatusOutput(routed({ nextSkill: 'prospec-review' }), 'normal');
+    const [line] = contextLines();
+    expect(line).toMatch(/starts from this output and the change's artifacts/);
+    expect(line).toMatch(/from another station/);
+    expect(line).toMatch(/new context is preferred/);
+    for (const vendor of ['Claude', 'Codex', 'Copilot', 'Antigravity']) {
+      expect(line, `vendor name leaked: ${vendor}`).not.toContain(vendor);
+    }
+  });
+
+  it('prints the same line for every routed change, whichever station is next', () => {
+    formatStatusOutput(routed({ nextSkill: 'prospec-review' }), 'normal');
+    const [review] = contextLines();
+    expect(review).toBeDefined();
+    logSpy.mockClear();
+    formatStatusOutput(
+      routed({ status: 'plan', current: 'plan', next: 'plan', code: 'PLAN_VERIFIER_PENDING', nextSkill: 'prospec-plan' }),
+      'normal',
+    );
+    expect(contextLines()).toEqual([review]);
+  });
+
+  it.each(['ESCALATE_TO_HUMAN', 'AWAITING_HUMAN_PLAN_SIGNOFF', 'KNOWLEDGE_INPUT_INVALID', 'TERMINAL'] as const)(
+    'prints no context line when the route names no next station (%s)',
+    (code) => {
+      formatStatusOutput(routed({ next: null, code, blockingGates: [], reasons: ['reason text'] }), 'normal');
+      expect(output()).toContain('next:');
+      expect(contextLines()).toEqual([]);
+    },
+  );
+
+  it('writes the report to --json as given, with no field for the line', () => {
+    const written: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+      written.push(String(chunk));
+      return true;
+    });
+    const report = routed({ nextSkill: 'prospec-review', nextSkillPath: '.claude/skills/prospec-review/SKILL.md' });
+    formatStatusJson(report);
+    expect(JSON.parse(written.join(''))).toEqual(report);
+    expect(written.join('')).not.toContain('context');
   });
 });
 
