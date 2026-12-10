@@ -93,5 +93,7 @@ With Knowledge exclusion enabled, the shared test gate may reuse compatible evid
 
 - Developers may pass `--no-cascade` or invoke individual station skills (e.g. `prospec-plan`, `prospec-review`) at any point to step manually.
 - If execution is interrupted, running `prospec status` indicates the current node and suggested next step for seamless resumption.
+- A cascade runs its stations in the orchestrating context; ending it at a station boundary lets each later station start in its own context. When the developer ends it there, that station closes with its own Next-Step Handoff, and `prospec status` in a new context continues the change. Exploration is the exception: it writes no artifact, so its findings reach `prospec-new-story` in the same context.
+- While a cascade runs, the new-context recommendation of a station's Next-Step Handoff and of the `prospec status` `context:` line applies only after the cascade has ended; a halt the loop resumes from does not end it.
 
 {{> escalation-guidance}}

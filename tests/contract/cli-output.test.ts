@@ -320,6 +320,23 @@ describe('CLI Output Contract', () => {
       }
     });
 
+    it('status help describes the context: line and the routes that print it (REQ-CLI-066)', async () => {
+      const status = await helpOf('status');
+      const returns = status.slice(status.indexOf('Returns:'));
+      const expectContextLine = (text: string) => {
+        expect(text).toMatch(/`context:` line[^.]*`next` is not null/);
+        expect(text).toMatch(/`context:` line[^.]*starts from this output and the change's artifacts/);
+        expect(text).toMatch(/`context:` line[^.]*new context is preferred[^.]*from another station/);
+      };
+      expectContextLine(returns);
+      // listed among the per-change lines, between the fallback line and the gate lines
+      expect(returns.indexOf('`fallback:`')).toBeLessThan(returns.indexOf('`context:`'));
+      expect(returns.indexOf('`context:`')).toBeLessThan(returns.indexOf('`gate:`'));
+      const mutated = returns.replace(/a `context:` line[^,.]*,[^,.]*,/, '');
+      expect(mutated, 'context-line removal must apply').not.toBe(returns);
+      expect(() => expectContextLine(mutated)).toThrow();
+    });
+
     it('status help names the pause override and the halt codes; change log help names the human sign-off (REQ-CLI-056)', async () => {
       const status = await helpOf('status');
       expect(status).toContain('PROSPEC_PAUSE_AT');

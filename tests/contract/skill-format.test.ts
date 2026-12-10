@@ -65,7 +65,7 @@ import {
   PROVENANCE_AUDITED_STATUSES,
   SCALE_FORBIDDEN_ARTIFACTS,
 } from '../../src/types/change.js';
-import { BREAK_GLASS_PREFIX, SDD_STATIONS, STATION_SKILLS, type ChangeRouteFacts, type SddStation } from '../../src/types/status.js';
+import { BREAK_GLASS_PREFIX, HUMAN_HALT_CODES, SDD_STATIONS, STATION_SKILLS, type ChangeRouteFacts, type SddStation } from '../../src/types/status.js';
 import { forbiddenArtifacts } from '../../src/types/change.js';
 import { routeChange } from '../../src/lib/status-router.js';
 import { MCP_RESOURCE_URIS, MCP_TOOL_NAMES } from '../../src/types/mcp.js';
@@ -1885,6 +1885,192 @@ describe('Skill Format Contract', () => {
           }
         }
       });
+
+      // A station boundary is a context boundary: the entry config says so for
+      // every host shape, the explore skill keeps its handoff in its context, and
+      // the cascade protocol says how a cascade relates to the boundary
+      // (REQ-TEMPLATES-194, REQ-TEMPLATES-278, REQ-TEMPLATES-279, REQ-TESTS-152).
+      describe('station boundary as a context boundary', () => {
+        const ENTRY_CONTEXTS: Array<[string, Record<string, unknown>, string | undefined]> = [
+          ['persistent-reattach', groupContext('claude'), AGENT_CONFIGS.claude.skillPath],
+          ['status-then-read', groupContext('codex', 'copilot', 'antigravity'), AGENT_CONFIGS.codex.skillPath],
+          ['no configured agent', {}, undefined],
+        ];
+        const sentencesOf = (text: string): string[] => flat(text).split(/(?<=\.)\s+(?=[A-Z])/);
+        const boundarySentence = (flags: Record<string, unknown>, skillPath: string | undefined): string => {
+          const protocol = protocolOf(
+            sectionOf(
+              renderTemplate('agent-configs/entry.md.hbs', { ...TEMPLATE_CONTEXT, skill_path: skillPath, ...flags }),
+              '## Working with This Project',
+            ),
+          );
+          const transition = protocol.slice(0, protocol.indexOf('**Evidence Recording Order**'));
+          expect(transition.trim().length, 'the transition protocol paragraph is empty').toBeGreaterThan(0);
+          const sentences = sentencesOf(transition.trim());
+          const found = sentences.filter((sentence) => sentence.includes('context boundary'));
+          expect(found, 'exactly one sentence states the context boundary').toHaveLength(1);
+          expect(sentences.at(-1), 'the statement closes the transition protocol').toBe(found[0]);
+          return found[0]!;
+        };
+        const expectEntryStatement = (sentence: string): void => {
+          expect(sentence).toMatch(/^A station boundary is a context boundary/);
+          expect(sentence).toMatch(/the station starts from `prospec status` and the change's artifacts/);
+          expect(sentence).toMatch(/outside a cascade, entering it in a new context is preferred/);
+          expect(sentence).toMatch(/after exploration, the next step stays in the same context, because exploration writes no artifact/);
+        };
+
+        it.each(ENTRY_CONTEXTS)('the entry config states it at the end of the transition protocol (%s)', (_label, flags, skillPath) => {
+          expectEntryStatement(boundarySentence(flags, skillPath));
+        });
+
+        it('the entry config states it in the same words for every host shape, naming no host', () => {
+          const sentences = ENTRY_CONTEXTS.map(([, flags, skillPath]) => boundarySentence(flags, skillPath));
+          expect(new Set(sentences).size).toBe(1);
+          expect(sentences[0]).not.toMatch(/\.claude|\.agents|skills\/|Claude|Codex|Copilot|Antigravity|GPT|Gemini/);
+          for (const t of [...HARNESS_TOOLS, ...PLUGIN_AGENTS]) expect(sentences[0]).not.toContain(t);
+        });
+
+        it('the entry statement turns red when the cascade exemption, the exploration exception or the starting point is removed (mutation check)', () => {
+          const sentence = boundarySentence(groupContext('claude'), AGENT_CONFIGS.claude.skillPath);
+          for (const mutated of [
+            sentence.replace('outside a cascade, ', ''),
+            sentence.replace(/; after exploration[^.]*/, ''),
+            sentence.replace('the next step stays in the same context', 'the next step starts in a new context'),
+            sentence.replace(', because exploration writes no artifact', ''),
+            sentence.replace("the station starts from `prospec status` and the change's artifacts", 'stations are independent'),
+            sentence.replace('A station boundary is a context boundary', 'Stations follow one another'),
+          ]) {
+            expect(mutated, 'the mutation must apply').not.toBe(sentence);
+            expect(() => expectEntryStatement(mutated)).toThrow();
+          }
+        });
+
+        // Exploration writes no artifact, so its handoff is the one that stays in
+        // its context (REQ-TEMPLATES-279).
+        const exploreHandoff = (flags: Record<string, unknown> = {}): string =>
+          flat(
+            sectionOf(
+              renderTemplate('skills/prospec-explore.hbs', { ...TEMPLATE_CONTEXT, ...flags }),
+              '## Premise Check Handoff',
+            ),
+          ).trim();
+        const expectExploreHandoff = (section: string): void => {
+          const sentences = sentencesOf(section);
+          const found = sentences.filter((sentence) => sentence.includes('stays in this context'));
+          expect(found, 'exactly one sentence keeps the handoff in the exploring context').toHaveLength(1);
+          expect(found[0]).toMatch(/exploration writes no artifact, so the findings exist only in the conversation/);
+          const handsOff = sentences.findIndex((sentence) => sentence.startsWith('Hand findings to `prospec-new-story`'));
+          expect(handsOff, 'the section hands the findings to prospec-new-story').toBeGreaterThanOrEqual(0);
+          expect(sentences.indexOf(found[0]!), 'the statement follows the handoff it qualifies').toBe(handsOff + 1);
+        };
+
+        it('the explore skill keeps the handoff of its findings in the exploring context, in the same words for every host', () => {
+          const rendered = [groupContext('claude'), groupContext('codex', 'copilot', 'antigravity'), {}].map((flags) => exploreHandoff(flags));
+          for (const section of rendered) expectExploreHandoff(section);
+          expect(new Set(rendered).size).toBe(1);
+        });
+
+        it('the explore statement turns red when the same-context rule, its reason or its place is removed (mutation check)', () => {
+          const section = exploreHandoff();
+          for (const mutated of [
+            section.replace(/ That handoff stays in this context[^.]*\./, ''),
+            section.replace('stays in this context', 'may move to a new context'),
+            section.replace('exploration writes no artifact, so the findings exist only in the conversation', 'the findings are short'),
+            section.replace(/(Hand findings to `prospec-new-story`[^.]*\.) (That handoff stays in this context[^.]*\.)/, '$2 $1'),
+          ]) {
+            expect(mutated, 'the mutation must apply').not.toBe(section);
+            expect(() => expectExploreHandoff(mutated)).toThrow();
+          }
+        });
+
+        const hatchOf = (flags: Record<string, unknown> = {}): string =>
+          flat(
+            sectionOf(
+              renderTemplate('skills/references/cascade-protocol.hbs', { ...TEMPLATE_CONTEXT, ...flags }),
+              '## Human Escape Hatch',
+            ),
+          );
+        const bulletWith = (flags: Record<string, unknown>, marker: string): string => {
+          const bullets = sectionOf(
+            renderTemplate('skills/references/cascade-protocol.hbs', { ...TEMPLATE_CONTEXT, ...flags }),
+            '## Human Escape Hatch',
+          ).split(/\n(?=- )/).map((bullet) => flat(bullet).trim()).filter((bullet) => bullet.includes(marker));
+          expect(bullets, `exactly one escape-hatch bullet carries "${marker}"`).toHaveLength(1);
+          return bullets[0]!;
+        };
+        const expectRunsBullet = (runs: string): void => {
+          expect(runs).toMatch(/A cascade runs its stations in the orchestrating context/);
+          expect(runs).toMatch(/ending it at a station boundary lets each later station start in its own context/);
+          expect(runs).toMatch(/that station closes with its own Next-Step Handoff/);
+          expect(runs).toMatch(/`prospec status` in a new context continues the change/);
+          expect(runs).toMatch(/Exploration is the exception: it writes no artifact, so its findings reach `prospec-new-story` in the same context/);
+        };
+        const expectCascadeRule = (flags: Record<string, unknown>): void => {
+          expectRunsBullet(bulletWith(flags, 'orchestrating context'));
+          const applies = bulletWith(flags, '`context:` line');
+          expect(applies).toMatch(/While a cascade runs/);
+          expect(applies).toMatch(/new-context recommendation of a station's Next-Step Handoff and of the `prospec status` `context:` line/);
+          expect(applies).toMatch(/applies only after the cascade has ended/);
+          expect(applies).toMatch(/a halt the loop resumes from does not end it/);
+        };
+
+        it('the cascade protocol states where a cascade runs, how it ends at a boundary, and when the recommendation applies', () => {
+          expectCascadeRule({});
+          // stated beside the existing way to step manually
+          const hatch = hatchOf();
+          expect(hatch.indexOf('to step manually')).toBeGreaterThanOrEqual(0);
+          expect(hatch.indexOf('to step manually')).toBeLessThan(hatch.indexOf('orchestrating context'));
+        });
+
+        it('the cascade rule bullet turns red when any of its statements is removed', () => {
+          const runs = bulletWith({}, 'orchestrating context');
+          for (const mutated of [
+            runs.replace(/ Exploration is the exception[^.]*\./, ''),
+            runs.replace('reach `prospec-new-story` in the same context', 'reach `prospec-new-story` in a new context'),
+            runs.replace('A cascade runs its stations in the orchestrating context', 'A cascade runs its stations'),
+            runs.replace('`prospec status` in a new context continues the change', 'the change continues'),
+          ]) {
+            expect(mutated, 'the mutation must apply').not.toBe(runs);
+            expect(() => expectRunsBullet(mutated)).toThrow();
+          }
+        });
+
+        it('the cascade rule is the same for every host and sits outside any capability branch', () => {
+          const rendered = [groupContext('claude'), groupContext('codex'), groupContext('copilot'), groupContext('antigravity'), {}]
+            .map((flags) => [bulletWith(flags, 'orchestrating context'), bulletWith(flags, '`context:` line')].join('\n'));
+          expect(new Set(rendered).size).toBe(1);
+          const source = BUNDLED_TEMPLATES['skills/references/cascade-protocol.hbs'] ?? '';
+          const hatchSource = source.slice(source.indexOf('## Human Escape Hatch'));
+          expect(hatchSource.length).toBeGreaterThan('## Human Escape Hatch'.length);
+          expect(hatchSource).not.toMatch(/\{\{#if /);
+          for (const t of [...HARNESS_TOOLS, ...PLUGIN_AGENTS]) expect(rendered[0]).not.toContain(t);
+          expect(rendered[0]).not.toMatch(/Claude|Codex|Copilot|Antigravity|GPT|Gemini|subagent|worktree/);
+        });
+
+        it('the persist rule keeps its one home: the cascade protocol points at the handoff and does not restate it', () => {
+          const handoff = flat(renderTemplate('skills/_next-step-handoff.hbs', TEMPLATE_CONTEXT));
+          const RULE = 'goes into a change artifact the next station loads';
+          expect(handoff).toContain(RULE);
+          const cascade = flat(renderTemplate('skills/references/cascade-protocol.hbs', TEMPLATE_CONTEXT));
+          expect(cascade).not.toContain(RULE);
+          expect(cascade).not.toMatch(/only in (this|the) conversation/);
+          expect(hatchOf()).toContain('its own Next-Step Handoff');
+        });
+
+        it('leaves the Per-Station Execution Loop as the five steps with the three human-halt exits', () => {
+          for (const flags of [groupContext('claude'), groupContext('codex'), {}]) {
+            const steps = cascadeSection(flags).split('\n').filter((line) => /^\d+\. \*\*Step /.test(line));
+            expect(steps.map((line) => /\*\*(Step \d \[[A-Z]+\])\*\*/.exec(line)?.[1])).toEqual([
+              'Step 1 [LOAD]', 'Step 2 [ENTRY]', 'Step 3 [EXEC]', 'Step 4 [GATE]', 'Step 5 [NEXT]',
+            ]);
+            const next = steps[4]!;
+            expect([...next.matchAll(/`code: ([A-Z_]+)`/g)].map((match) => match[1])).toEqual([...HUMAN_HALT_CODES]);
+            expect(next).toMatch(/Otherwise, return to Step 1\.$/);
+            // the context rule belongs to the escape hatch, not to the loop
+            expect(cascadeSection(flags)).not.toMatch(/new context|context boundary|orchestrating context|Next-Step Handoff/);
+          }
+        });
+      });
     });
 
     it('no skill/reference body names a plugin agent type or a harness tool (D, REQ-TEMPLATES-196, PB-007 sweep)', () => {
@@ -2611,6 +2797,71 @@ describe('Skill Format Contract', () => {
       expect(chineseCascade).toContain('個別 station Skills');
       for (const page of [english, englishDocs]) expect(page).not.toContain('Every stage ends');
       for (const page of [traditionalChinese, chineseDocs]) expect(page).not.toContain('每個階段結束時');
+    });
+
+    // REQ-DOCS-003: both workflow concept pages describe the station boundary as a
+    // context boundary, with equivalent content.
+    describe('station boundary as a context boundary (REQ-DOCS-003)', () => {
+      const PAGES = [
+        {
+          page: 'docs/concepts/workflow.md',
+          heading: '## Cascade and pauses',
+          marker: 'A station boundary is a context boundary',
+          statements: [
+            /When `prospec status` names another station, a station's handoff recommends starting that station in a new context/,
+            /`prospec status` in the new context resumes the in-progress change/,
+            /Continuing in the same context stays allowed/,
+            /A cascade runs its stations in the orchestrating context/,
+            /ending it at a station boundary[^.]*lets each later station start in its own context/,
+            /Exploration is the exception: `prospec-explore` writes no artifact, so its findings are handed to `prospec-new-story` in the same context/,
+          ],
+        },
+        {
+          page: 'docs/concepts/workflow.zh-TW.md',
+          heading: '## Cascade 與暫停',
+          marker: '站別邊界就是 context 邊界',
+          statements: [
+            /`prospec status` 指名另一站時，站別的 handoff 會建議在新的 context 開始那一站/,
+            /在新的 context 執行 `prospec status` 就能接續進行中的變更/,
+            /在同一個 context 繼續仍然可以/,
+            /Cascade 在 orchestrator 的 context 執行各站/,
+            /在站別邊界結束 cascade[^。]*後續每一站都能在自己的 context 開始/,
+            /探索是例外：`prospec-explore` 不寫 artifact，所以探索結果要在同一個 context 交給 `prospec-new-story`/,
+          ],
+        },
+      ];
+      const paragraphsOf = (page: string, heading: string): string[] =>
+        sectionOf(readDoc(page), heading).split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== '');
+      const boundaryParagraph = (page: string, heading: string, marker: string): string => {
+        const found = paragraphsOf(page, heading).filter((paragraph) => paragraph.includes(marker));
+        expect(found, `${page}: exactly one paragraph states the context boundary`).toHaveLength(1);
+        return found[0]!;
+      };
+      const expectStatements = (paragraph: string, statements: RegExp[]): void => {
+        for (const statement of statements) expect(paragraph).toMatch(statement);
+      };
+
+      it.each(PAGES)('$page states the handoff, the resume command, the same-context option, the cascade rule and the exploration exception', ({ page, heading, marker, statements }) => {
+        const paragraph = boundaryParagraph(page, heading, marker);
+        expectStatements(paragraph, statements);
+        // no promised saving: the paragraph carries no figure
+        expect(paragraph).not.toMatch(/\d|%|％/);
+        for (const statement of statements) {
+          const mutated = paragraph.replace(statement, '');
+          expect(mutated, `${page}: removing ${statement} must apply`).not.toBe(paragraph);
+          expect(() => expectStatements(mutated, statements)).toThrow();
+        }
+      });
+
+      it('both pages keep the same paragraph structure in the section', () => {
+        const [english, chinese] = PAGES.map(({ page, heading }) => paragraphsOf(page, heading));
+        expect(english!.length).toBeGreaterThan(1);
+        expect(chinese!.length).toBe(english!.length);
+        const position = PAGES.map(({ page, heading, marker }) =>
+          paragraphsOf(page, heading).findIndex((paragraph) => paragraph.includes(marker)));
+        expect(position[0]).toBeGreaterThan(0);
+        expect(position[1]).toBe(position[0]);
+      });
     });
   });
 
@@ -3592,7 +3843,11 @@ describe('Boilerplate partials single source + generated marker (REQ-TEMPLATES-1
   const src = (name: string) => fs.readFileSync(path.join(skillsDir, `${name}.hbs`), 'utf-8');
   const readPartial = (file: string) => fs.readFileSync(path.join(skillsDir, file), 'utf-8');
   // sentinel strings that live in exactly one place (the partial) post-extraction
-  const HANDOFF = 'recommend the next step in the SDD workflow order';
+  // The handoff sentinel is the partial's own opening body line, so it follows the
+  // partial's wording instead of pinning it.
+  const HANDOFF = readPartial('_next-step-handoff.hbs')
+    .split('\n')
+    .find((line) => line.trim() !== '' && !line.startsWith('#')) ?? '';
   const OUTPUT_NOTE = 'self-assess and emit a concise Output Summary';
 
   it('Next-Step Handoff is a partial single source: users reference it, none holds an inline copy (PB-006)', () => {
@@ -3607,6 +3862,8 @@ describe('Boilerplate partials single source + generated marker (REQ-TEMPLATES-1
       .sort();
 
     expect(users).toEqual(expectedUsers);
+    expect(HANDOFF.length, 'the partial has no body line to use as a sentinel').toBeGreaterThan(40);
+    expect(HANDOFF, 'the sentinel must be literal text, not a template expression').not.toContain('{{');
     // a user that reverts to an inline paste (dropping the include) turns this red
     for (const n of users) expect(src(n)).not.toContain(HANDOFF);
     expect(readPartial('_next-step-handoff.hbs')).toContain(HANDOFF); // single source holds it
@@ -5745,6 +6002,123 @@ describe('US-20: implement progress anchoring', () => {
   });
 });
 
+// The shared handoff presents the boundary to another station as a context boundary
+// and has the station leave its conversation-only decisions in the change's artifacts
+// (REQ-TEMPLATES-277, REQ-TEMPLATES-098, REQ-TESTS-152).
+describe('Next-Step Handoff — station boundary as a context boundary (REQ-TEMPLATES-277, REQ-TEMPLATES-098)', () => {
+  const HEADING = '## Next-Step Handoff';
+  const skillsDir = path.join(__dirname, '../../src/templates/skills');
+  const users = SKILL_DEFINITIONS.map((s) => s.name).filter((name) =>
+    fs.readFileSync(path.join(skillsDir, `${name}.hbs`), 'utf-8').includes('{{> next-step-handoff}}'),
+  );
+  const hosts = Object.keys(AGENT_CONFIGS) as ValidAgent[];
+  const hostContext = (agent: ValidAgent) => ({
+    ...TEMPLATE_CONTEXT,
+    ...renderFlagContext(mergeGroupRenderFlags([AGENT_CONFIGS[agent]])),
+    skill_path: AGENT_CONFIGS[agent].skillPath,
+  });
+  const handoffOf = (name: string, context: Record<string, unknown> = TEMPLATE_CONTEXT): string =>
+    flat(sectionOf(renderTemplate(`skills/${name}.hbs`, context), HEADING)).trim();
+  const sentencesOf = (section: string): string[] => section.split(/(?<=\.)\s+(?=[A-Z])/);
+  const sentenceWith = (section: string, marker: string): string => {
+    const found = sentencesOf(section).filter((sentence) => sentence.includes(marker));
+    expect(found, `exactly one sentence carries "${marker}"`).toHaveLength(1);
+    return found[0]!;
+  };
+
+  const PERSIST = 'exists only in this conversation';
+  const STATUS = 'run `prospec status`';
+  const BOUNDARY = 'names another station';
+
+  /** Each statement of REQ-TEMPLATES-277 and the route source of REQ-TEMPLATES-098, against one section. */
+  const expectHandoffStatements = (section: string): void => {
+    const persist = sentenceWith(section, PERSIST);
+    expect(persist).toMatch(/a clarification, a rejected option, a deferred item/);
+    expect(persist).toMatch(/goes into a change artifact the next station loads/);
+    expect(persist).toMatch(/keeping recorded evidence valid where that is possible/);
+    expect(persist).toMatch(/frozen acceptance scenarios change only through `--amend-scenarios`/);
+    expect(persist).toMatch(/with none, write nothing/);
+
+    const status = sentenceWith(section, STATUS);
+    expect(status).toMatch(/After the Output Summary/);
+    expect(status).toMatch(/recommend the step it names/);
+    expect(section.indexOf(PERSIST), 'the persist statement precedes the status instruction').toBeLessThan(
+      section.indexOf(STATUS),
+    );
+
+    const boundary = sentenceWith(section, BOUNDARY);
+    expect(boundary).toMatch(/^When it names another station, that is a context boundary/);
+    expect(boundary).toMatch(/the station starts from `prospec status` and the change's artifacts/);
+    expect(boundary).toMatch(/recommend a new context/);
+    expect(boundary).toMatch(/continuing here stays allowed/);
+    expect(section.indexOf(STATUS)).toBeLessThan(section.indexOf(BOUNDARY));
+    // The recommendation lives in the conditional sentence only: a result that does
+    // not advance keeps its corrective guidance and recommends no new context.
+    expect(sentencesOf(section).filter((sentence) => sentence.includes('new context'))).toEqual([boundary]);
+
+    const closing = sentenceWith(section, 'does not advance');
+    expect(closing).toMatch(/terminal stage \(`archived`\) point to periodic `prospec-learn`/);
+    expect(closing).toMatch(/say so and point to the corrective step/);
+  };
+
+  it('is rendered by more than one station skill, each with a non-empty section', () => {
+    expect(users.length).toBeGreaterThan(6);
+    for (const name of users) expect(handoffOf(name).length, name).toBeGreaterThan(0);
+  });
+
+  it.each(hosts)('every including skill states the persist rule, the status route and the context boundary (%s)', (agent) => {
+    for (const name of users) expectHandoffStatements(handoffOf(name, hostContext(agent)));
+  });
+
+  it('turns red when any one statement is removed (mutation check)', () => {
+    const section = handoffOf('prospec-plan');
+    expectHandoffStatements(section);
+    const mutations: Array<[string, (text: string) => string]> = [
+      ['landing place', (text) => text.replace('goes into a change artifact the next station loads', 'is noted')],
+      ['evidence condition', (text) => text.replace(', keeping recorded evidence valid where that is possible', '')],
+      ['amend path', (text) => text.replace(/ frozen acceptance scenarios change only through `--amend-scenarios`;/, '')],
+      ['amend flag', (text) => text.replace('`--amend-scenarios`', 'an amendment')],
+      ['nothing to write', (text) => text.replace(/ with none, write nothing/, ' always write a note')],
+      ['route source', (text) => text.replace('run `prospec status` and recommend the step it names', 'recommend the next step')],
+      ['order', (text) => {
+        const [persist, ...rest] = sentencesOf(text);
+        return [rest[0], persist, ...rest.slice(1)].join(' ');
+      }],
+      ['boundary condition', (text) => text.replace('When it names another station, that', 'That')],
+      ['station start', (text) => text.replace("the station starts from `prospec status` and the change's artifacts, so ", '')],
+      ['same context stays allowed', (text) => text.replace('; continuing here stays allowed', '')],
+      ['unconditional recommendation', (text) => text.replace('point to the corrective step', 'recommend a new context')],
+      ['terminal branch', (text) => text.replace(/At a terminal stage \(`archived`\) point to periodic `prospec-learn`; /, '')],
+    ];
+    for (const [label, mutate] of mutations) {
+      const mutated = mutate(section);
+      expect(mutated, `${label}: the mutation must apply`).not.toBe(section);
+      expect(() => expectHandoffStatements(mutated), `${label}: the mutation must turn the check red`).toThrow();
+    }
+  });
+
+  it('renders the same section for every including skill and every configured host', () => {
+    const rendered = hosts.flatMap((agent) => users.map((name) => handoffOf(name, hostContext(agent))));
+    expect(rendered).toHaveLength(hosts.length * users.length);
+    expect(new Set(rendered).size).toBe(1);
+    expect(handoffOf(users[0]!)).toBe(rendered[0]);
+  });
+
+  it('names no host command, harness tool, plugin agent type, vendor or model', () => {
+    const section = handoffOf('prospec-plan');
+    for (const agent of hosts) {
+      const profile = AGENT_CONFIGS[agent].invocation;
+      if (profile.mode === 'sigil') expect(section).not.toContain(`${profile.invocationPrefix}prospec-`);
+      expect(section, `host label leaked: ${profile.label}`).not.toContain(profile.label);
+    }
+    const lower = section.toLowerCase();
+    for (const name of [...FORBIDDEN_MODEL_NAMES, 'claude', 'antigravity']) {
+      expect(lower, `model or vendor name leaked: ${name}`).not.toContain(name);
+    }
+    for (const tool of [...HARNESS_TOOLS, ...PLUGIN_AGENTS]) expect(section).not.toContain(tool);
+  });
+});
+
 // US-19: status-aware handoff (REQ-TEMPLATES-098 / MODIFIED-061) + new-session detection (REQ-TEMPLATES-099).
 describe('US-19: status-aware handoff + session detection', () => {
   const HANDOFF_SKILLS = [
@@ -5760,7 +6134,8 @@ describe('US-19: status-aware handoff + session detection', () => {
       const content = renderTemplate(`skills/${name}.hbs`, TEMPLATE_CONTEXT);
       expect(content).toContain('Next-Step Handoff');
       expect(content).not.toContain('(Y/n)');
-      expect(content).toContain('_status-lifecycle.md');
+      // The next step comes from the router, as an instruction to run it.
+      expect(flat(sectionOf(content, '## Next-Step Handoff'))).toMatch(/run `prospec status` and recommend the step it names/);
     });
   }
 
@@ -8042,10 +8417,11 @@ describe('Action Space Reform — Draft-First Protocol and Silence-Aware Logging
   });
 
   it('next-step handoff provides direct command recommendation without blocking (Y/n)', () => {
-    const content = renderHandoff();
-    expect(content).toContain('recommend the next step in the SDD workflow order');
+    const content = flat(sectionOf(renderHandoff(), '## Next-Step Handoff'));
+    const recommend = content.split(/(?<=\.)\s+(?=[A-Z])/).find((sentence) => sentence.includes('recommend the step it names'));
+    expect(recommend, 'the handoff recommends the step `prospec status` names').toBeDefined();
+    expect(recommend).toMatch(/directly, not as a blocking question/);
     expect(content).not.toContain('(Y/n)');
-    expect(content).toContain('without blocking on a separate confirmation turn');
   });
 
   it('prospec-new-story silences advisory checks to quality_log', () => {
