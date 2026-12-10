@@ -1,7 +1,7 @@
 ---
 feature: agent-integration
 status: active
-last_updated: 2026-11-05
+last_updated: 2026-12-10
 story_count: 26
 req_count: 116
 ---
@@ -46,6 +46,7 @@ The generated entry config states a capability-aware Station Transition Protocol
 - WHEN agent sync renders entry.md.hbs, THEN Working with This Project instructs the agent to run prospec status for the canonical skill identity and current map, invoke or reinvoke through the native skill mechanism for persistent-reattach, and use status-then-file-read for tool-output, unknown or unavailable native loading before station checks.
 - WHEN the protocol identifies a skill file, THEN it uses the resolved deployment path exposed as the separate status fallback field, never a hardcoded installation directory, and names no harness-specific tool or plugin agent type.
 - WHEN prior-context memory is used to guess a station's constraints, THEN the protocol forbids skipping the required reload or reinvocation, entry gates or applicable reference reads.
+- WHEN the protocol describes advancing to a station, THEN it states that a station boundary is a context boundary — the station starts from `prospec status` and the change's artifacts — that, outside a cascade, entering it in a new context is preferred, and that after exploration the next step stays in the same context, because exploration writes no artifact.
 
 ---
 
@@ -182,6 +183,7 @@ The repository's English and Traditional Chinese root READMEs are an equivalent 
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-10 | mark-station-context-boundaries | MODIFIED REQ-TEMPLATES-194 | REQ-TEMPLATES-194 |
 | 2026-11-05 | replace-design-station | MODIFIED REQ-AGNT-013; MODIFIED REQ-SKILL-012; MODIFIED REQ-AGNT-033; MODIFIED REQ-TESTS-053; MODIFIED REQ-TESTS-029; MODIFIED REQ-TYPES-035; MODIFIED REQ-TEMPLATES-147; MODIFIED REQ-TESTS-103; MODIFIED REQ-TEMPLATES-160; MODIFIED REQ-TYPES-099; MODIFIED REQ-TESTS-119 | REQ-AGNT-013, REQ-SKILL-012, REQ-AGNT-033, REQ-TESTS-053, REQ-TESTS-029, REQ-TYPES-035, REQ-TEMPLATES-147, REQ-TESTS-103, REQ-TEMPLATES-160, REQ-TYPES-099, REQ-TESTS-119 |
 | 2026-11-05 | align-setup-diagnostics | MODIFIED REQ-TEMPLATES-233 | REQ-TEMPLATES-233 |
 | 2026-11-02 | backfill-doc-drift-agent-integration | MODIFIED REQ-AGNT-001; MODIFIED REQ-AGNT-006; MODIFIED REQ-AGNT-005; MODIFIED REQ-TEMPLATES-073; MODIFIED REQ-AGNT-020; MODIFIED REQ-TYPES-033; MODIFIED REQ-TEMPLATES-151; MODIFIED REQ-TEMPLATES-160; MODIFIED REQ-TEMPLATES-218 | REQ-AGNT-001, REQ-AGNT-006, REQ-AGNT-005, REQ-TEMPLATES-073, REQ-AGNT-020, REQ-TYPES-033, REQ-TEMPLATES-151, REQ-TEMPLATES-160, REQ-TEMPLATES-218 |

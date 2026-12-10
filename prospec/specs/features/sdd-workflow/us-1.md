@@ -512,3 +512,21 @@ The test suite pins capability-aware station-transition contracts with registry,
 - WHEN generated output is inspected, THEN no named plugin agent type or harness tool name occurs in skill/reference transition instructions, shared output is written once, repeated sync is stable, and user-managed content is preserved.
 
 ---
+
+#### REQ-CLI-066: status output marks the next station as a context boundary
+`prospec status` prints one fixed `context:` line for a routed change whose `next` is not null; the line says that the next step starts from the status output and the change's artifacts and that a new context is preferred when moving on from another station.
+- WHEN a change's route has a non-null `next`, THEN the formatter prints the `context:` line after the action and fallback lines and before the reference-map lines
+- WHEN the route has no next station (`next === null`), THEN no `context:` line is printed and the terminal and human-halt output of REQ-CLI-039 is unchanged
+- WHEN `--json` is used, THEN the `StatusReport` carries no field for this line
+- WHEN `prospec status --help` renders, THEN its Returns text describes the `context:` line
+
+---
+
+#### REQ-TEMPLATES-278: Cascade context rule at station boundaries
+`cascade-protocol.md` states how a cascade relates to the context boundary at a station.
+- WHEN the cascade protocol describes stepping manually, THEN it states that a cascade runs its stations in the orchestrating context, and that ending it at a station boundary lets each later station start in its own context, except that exploration, which writes no artifact, hands its findings to `prospec-new-story` in the same context
+- WHEN the developer ends a cascade at a station boundary, THEN the protocol has that station close with its own Next-Step Handoff and names `prospec status` in a new context as the way to continue
+- WHEN a cascade is running, THEN the protocol states that the new-context recommendation of a station handoff and of the `prospec status` `context:` line applies only after the cascade has ended, and that a halt the loop resumes from does not end it
+- WHEN the rule is rendered for each configured host, THEN the text is the same and depends on no host capability
+
+---

@@ -1,7 +1,7 @@
 ---
 product: prospec
 version: 1.0.0
-last_updated: 2026-12-04
+last_updated: 2026-12-10
 ---
 
 # prospec — Progressive Spec-Driven Development for AI agents
