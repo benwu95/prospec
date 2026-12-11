@@ -136,7 +136,8 @@ A pure requirement-assessment engine compares judgment items with the canonical 
 - WHEN an item id is unknown or duplicated, THEN the input is refused; missing items become explicit not-adjudicated rows
 - WHEN any supplied item or deviation finding FAILs, THEN FAIL remains the floor even with missing inputs; otherwise WARN outranks not-adjudicated, which outranks PASS
 - WHEN the supplied aggregate is less strict than a supplied FAIL/WARN, THEN recording refuses; a legacy aggregate PASS may be normalized to not-adjudicated for missing coverage
-- WHEN requirements, original baseline or grader context are unadjudicated, including a current revision captured or amended after story, THEN S is unreachable and one dimension-level gap warning uses the existing grade-A budget, regardless of the number of missing rows; no new WARN exemption or per-row budget charge is introduced
+- WHEN requirements, original baseline or grader context are unadjudicated, including a current revision whose captured_status is tasks or later, THEN S is unreachable and one dimension-level gap warning uses the existing grade-A budget, regardless of the number of missing rows; no new WARN exemption or per-row budget charge is introduced
+- WHEN the current revision was captured at story or plan, THEN it is a pre-implementation baseline that adds no baseline gap, whatever its recorded origin or amendment reason, so a legacy plan revision recorded as late-capture is graded the same way on a re-run verify without a metadata edit
 - WHEN scale is quick, THEN delta-spec-compliance remains not-applicable, no synthetic REQ set is created, and proposal/scenario/test information is informational
 
 ---
@@ -164,8 +165,8 @@ Verify dimension 2/5 receives the specification, frozen acceptance scenarios and
 
 #### REQ-TESTS-123: Frozen acceptance and per-REQ verification regression suite
 Tests cover acceptance capture, amendment, prepared-context freshness, per-requirement evidence, grade floors and compatibility through the existing test framework.
-- WHEN unit tests run, THEN positive and negative cases cover canonical CRLF parsing, placeholders, duplicate identities, revision chain validation, expected-digest/no-op/terminal-status mutations, story capture followed by an implemented amendment with current-revision late-capture grading, PASS evidence, executable repro and document/architecture exceptions
-- WHEN service/integration tests run, THEN they exercise legacy, quick and backfill, missing items plus FAIL, dimension-level WARN budgeting, marker injection, refusal byte identity, metadata-write failure and evidence-write partial failure
+- WHEN unit tests run, THEN positive and negative cases cover canonical CRLF parsing, placeholders, duplicate identities, revision chain validation, expected-digest/no-op/terminal-status mutations, story capture followed by an implemented amendment with current-revision late-capture grading, the pre-implementation boundary for every change status, amendments differing only in reason, PASS evidence, executable repro and document/architecture exceptions
+- WHEN service/integration tests run, THEN they exercise legacy, quick and backfill, a plan amendment graded S, a tasks amendment graded at most A, a legacy plan revision recorded as late-capture re-verified as pre-implementation, missing items plus FAIL, dimension-level WARN budgeting, marker injection, refusal byte identity, metadata-write failure and evidence-write partial failure
 - WHEN grader-to-record or prewrite inputs change, THEN tests independently mutate baseline, spec, proposal, context, test_attempt and code snapshot and assert stale judgments are refused
 - WHEN e2e runs, THEN a scenario/spec deviation reaches a dated verify report with both references and a finding; fixture graders submit structured judgments and do not claim a live model evaluation
 - WHEN rendered contracts run, THEN they pin the three fixed evidence examples, fixed grader inputs, checklist removal, shared schema ownership and downstream neutrality; targeted mutations are asserted applied before checking they fail

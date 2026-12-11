@@ -71,11 +71,10 @@ Track status via metadata.yaml, with `ai-knowledge/_status-lifecycle.md` as the 
 - WHEN new-story/ff scaffold metadata.yaml, THEN follow the reference's canonical field order and serialization conventions (loaded MANDATORY at new-story Startup Loading / on-demand at ff Phase 2)
 - WHEN a downstream skill (plan/tasks/implement/review/verify/archive) appends a `quality_log` entry or edits `status`, THEN follow the reference's entry shape — `result` stays the gate three-state, the verify grade lives in `grade`, never in `result`
 - WHEN the reference documents field domains, THEN it preserves CLI schema ownership and points readers to public commands/help or the deployed lifecycle document for operations, without requiring Prospec source files or restating the executable schema
-- WHEN documenting acceptance metadata, THEN describe pending, frozen and late-capture states, revision identity and amendment audit fields through the CLI-owned freeze/amend workflow; never teach manual YAML serialization
+- WHEN documenting acceptance metadata, THEN describe pending, frozen and late-capture states, revision identity and amendment audit fields through the CLI-owned freeze/amend workflow, and state that origin records whether capture happened at story while verify treats only a capture or amendment from tasks onward as a late-capture gap; never teach manual YAML serialization
 - WHEN describing quality_log entries, THEN the reference does not impose a one-entry-per-station cardinality
 - WHEN documenting abandonment and retry linkage, THEN the reference names the CLI-owned fields and their schema owner without teaching manual metadata mutation.
 - WHEN documenting related-module scope, THEN the reader reference distinguishes legacy absent scope from explicit `[]`, identifies the public create/correction inputs and points to CLI help; it teaches no manual metadata serialization, correction-history field or scope-confirmation state
-
 - WHEN metadata preservation is documented, THEN the reader guide distinguishes extensible metadata objects, closed retry linkage, raw readable test-policy metadata and closed recognized/new policy descriptors; it separates partial updates from explicitly replaced snapshots, names the modeled-object reserved-key refusal under REQ-TYPES-064, and describes additive defaults without claiming byte-identical YAML serialization.
 
 ---
@@ -86,6 +85,7 @@ Change metadata supports an optional versioned acceptance baseline with a curren
 - WHEN canonical scenario text differs only in LF versus CRLF, THEN its digest is identical; semantic whitespace and order remain significant, while source line numbers and timestamps do not affect the scenario digest
 - WHEN metadata contains an invalid revision chain, digest, duplicate identity, or current pointer, THEN the baseline is refused rather than silently repaired
 - WHEN any revision is created by freeze or amendment, THEN its origin is derived from that invocation's captured_status: story only for story status and late-capture for plan/tasks/implemented, never inherited from an earlier revision; inconsistent origin/status is refused on read, and legacy records without a baseline remain readable
+- WHEN verify grades a baseline, THEN origin is provenance only; whether the current revision limits the grade follows its captured_status as REQ-LIB-085 states
 
 ---
 
@@ -530,3 +530,11 @@ The test suite pins capability-aware station-transition contracts with registry,
 - WHEN the rule is rendered for each configured host, THEN the text is the same and depends on no host capability
 
 ---
+
+#### REQ-DOCS-004: CLI references describe the late-capture gap boundary
+Both CLI references describe, with equivalent content, which acceptance revisions verify treats as a late-capture gap.
+- WHEN a reader looks up `--amend-scenarios` in either CLI reference, THEN it states that verify treats only a capture or amendment from tasks onward as a late-capture gap, and that the recorded origin states only whether capture happened at story
+- WHEN the document contract runs, THEN it pins that statement in both languages with section-scoped assertions and is mutation-verified
+
+---
+
