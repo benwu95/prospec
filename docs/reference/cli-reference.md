@@ -290,7 +290,7 @@ Review preserves artifact→metadata ordering; verify preserves metadata→evide
     - `--issue <ref>`: Register associated Issue / Ticket tracking identifier.
   - **Baseline Management Modes** (mutually exclusive with creation options):
     - `--freeze-scenarios`: Freeze substantive acceptance scenarios from `proposal.md` into `metadata.yaml` `acceptance` baseline (revision 1, origin: `story`). Refuses placeholders, unauthored content, missing `**Acceptance Scenarios:**`, duplicate/invalid IDs, or when combined with create-only flags. Idempotent on identical content; refuses differing content without amendment.
-    - `--amend-scenarios`: Controlled amendment to record a new baseline revision for an already-frozen story. Requires `--reason "<text>"` and `--expected-digest <sha256>`. Audits both previous digest and new revision identity; does not rewrite `proposal.md`. If amended during or after `implemented`, records `origin: late-capture`.
+    - `--amend-scenarios`: Controlled amendment to record a new baseline revision for an already-frozen story. Requires `--reason "<text>"` and `--expected-digest <sha256>`. Audits both previous digest and new revision identity; does not rewrite `proposal.md`. `origin` records only whether capture happened at `story` (any later capture records `origin: late-capture`); verify treats only a capture or amendment from `tasks` onward as a late-capture gap.
     - `--reason <text>`: Justification text explaining the scenario amendment (required with `--amend-scenarios`).
     - `--expected-digest <sha256>`: Expected sha256 digest of the current baseline revision to guard against concurrent or stale overwrites (required with `--amend-scenarios`).
   - **Baseline Gates & Lifecycle Rules**:
@@ -653,8 +653,8 @@ src/
 ├── services/     — Business logic (38 services)
 ├── lib/          — Pure utility functions (config, fs, logger, etc.)
 ├── types/        — Zod schemas + TypeScript types
-└── templates/    — Handlebars templates (77 .hbs files)
-    └── skills/   — 16 Skill templates + 26 reference templates
+└── templates/    — Handlebars templates (78 .hbs files)
+    └── skills/   — 16 Skill templates + 27 reference templates
 ```
 
 ### Tech Stack

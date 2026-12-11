@@ -89,6 +89,11 @@ describe('status projection (REQ-SERVICES-111)', () => {
       .toContain('Entry Gate');
   });
 
+  it('prints the implement scope-change read with its overturn condition', () => {
+    const row = status('prospec-implement').find((r) => r.phase === 'Error Handling');
+    expect(row?.conditionHint).toMatch(/a finding overturns a task, REQ, acceptance scenario or the direction/);
+  });
+
   it('carries runtime conditions the projection cannot decide', () => {
     const row = status('prospec-review').find((r) => r.phase === 'Review Lenses');
     expect(row?.conditionHint).toMatch(/conditional lens/);

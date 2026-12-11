@@ -6,7 +6,9 @@ import {
   decideAmendScenarios,
   checkAcceptanceReadiness,
   checkProposalMismatch,
+  isPreImplementationCapture,
 } from '../../../src/lib/acceptance-baseline.js';
+import { CHANGE_STATUSES } from '../../../src/types/change.js';
 import type { ChangeMetadata } from '../../../src/types/change.js';
 import { PrerequisiteError } from '../../../src/types/errors.js';
 
@@ -361,6 +363,50 @@ As a user...
           expectedDigest: freeze1.newRevision.digest,
         }),
       ).toThrow(PrerequisiteError);
+    });
+
+    it('derives origin from status alone: amendments differing only in reason share it', () => {
+      const freeze1 = decideFreezeScenarios({ metadata: baseMeta, proposalContent: sampleProposal });
+      if (freeze1.kind !== 'freeze') throw new Error('expected freeze');
+      const metaAtPlan: ChangeMetadata = {
+        ...baseMeta,
+        status: 'plan',
+        acceptance: freeze1.updatedAcceptance,
+      };
+      const newProposal = sampleProposal.replace('dashboard is visible', 'dashboard is shown');
+      const amendWith = (reason: string) => {
+        const decision = decideAmendScenarios({
+          metadata: metaAtPlan,
+          proposalContent: newProposal,
+          reason,
+          expectedDigest: freeze1.newRevision.digest,
+        });
+        if (decision.kind !== 'amend') throw new Error('expected amend');
+        return decision.newRevision;
+      };
+
+      const plain = amendWith('wording fix');
+      const claimed = amendWith('pre-implementation clarification, not late-capture');
+      expect(claimed.reason).not.toBe(plain.reason);
+      expect(claimed.origin).toBe(plain.origin);
+      expect(claimed.captured_status).toBe(plain.captured_status);
+    });
+  });
+
+  describe('isPreImplementationCapture', () => {
+    it('treats only story and plan as captured before implementation', () => {
+      const truth = Object.fromEntries(
+        CHANGE_STATUSES.map((status) => [status, isPreImplementationCapture(status)]),
+      );
+      expect(truth).toEqual({
+        story: true,
+        plan: true,
+        tasks: false,
+        implemented: false,
+        verified: false,
+        archived: false,
+        abandoned: false,
+      });
     });
   });
 

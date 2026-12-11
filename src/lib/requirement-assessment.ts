@@ -182,7 +182,7 @@ export function assessRequirementCompliance(
     gaps.push(`unadjudicated requirement judgments: ${unadjudicated.map((item) => item.req_id).join(', ')}`);
   }
   if (baselineStatus === 'late-capture') {
-    gaps.push('acceptance baseline was captured or amended after story stage (late-capture)');
+    gaps.push('acceptance baseline was captured or amended at tasks or later (late-capture)');
   } else if (baselineStatus === 'missing') {
     gaps.push('acceptance baseline is missing');
   }

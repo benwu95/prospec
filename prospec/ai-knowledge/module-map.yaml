@@ -64,8 +64,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-11T04:25:12.375Z
-    source_digest: source-v1:a6ac6de418d16c42430c4793166dd501c078af00155357e84651da49fc5cf06b
+    last_verified: 2026-12-11T10:28:38.921Z
+    source_digest: source-v1:30f1d241ab7dd322e6c41a4d9b44f262002e040518895f0bb68a06c377659b49
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the zero-LLM
@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-11T04:25:12.375Z
-    source_digest: source-v1:8257c1216e6c9f2a91917a7ddecbdc44e537e1ae11976194deab2d00cb8b1cf2
+    last_verified: 2026-12-11T08:59:00.018Z
+    source_digest: source-v1:438efcc67201aedf81bcf198f47e02e926f2b29cbbb15b500ac09dd5b709268d
   - name: services
     description: Business logic — one `execute()` service per command — including
       shared-output agent invocation-guidance rendering — init / quickstart /
@@ -208,8 +208,8 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-11T04:25:12.375Z
-    source_digest: source-v1:76f0700bea8146c54ef65f68f27b272cb38ecf2138f66948fd3f4200b4f3e6d2
+    last_verified: 2026-12-11T08:59:00.018Z
+    source_digest: source-v1:2c40cf28c58b0ce3c96aee44145550b5afc1af0cf96cab28b5b133cfc518d697
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
       formatters that parse → call one service → format output; the cli-first
@@ -254,12 +254,12 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-11T04:25:12.375Z
+    last_verified: 2026-12-11T08:59:00.018Z
     source_digest: source-v1:c63cf8bfa5e9c53360657bd58b93ab3a6136af68057b63faf312c8fd42dc7b72
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
-      entry guidance, 12 shared partials, 26 references, 1 agent-config, 5
-      change, 16 init/knowledge (77 `.hbs` templates) — the source of every
+      entry guidance, 12 shared partials, 27 references, 1 agent-config, 5
+      change, 16 init/knowledge (78 `.hbs` templates) — the source of every
       generated skill, README, and index; every skill delegates its
       deterministic steps to the CLI behind the shared `_cli-probe` partial.
       Terminal-history guidance uses CLI-reported roots and identities with
@@ -312,11 +312,11 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-11T04:42:30.662Z
-    source_digest: source-v1:5dd35fde9eb247495411af481a45456a2079c76a98c22a633d8679ed164cb088
+    last_verified: 2026-12-11T10:28:38.921Z
+    source_digest: source-v1:2d3b55e1fe16cdd44d1bae753f6691c4177eb5ef759d37005e1736cb1a7dafec
   - name: tests
-    description: 4-layer test suite — 369 files, 10,050 tests (unit 7184 + contract
-      2257 + integration 333 + e2e 276). Covers format and public-document
+    description: 4-layer test suite — 369 files, 10,073 tests (unit 7188 + contract
+      2272 + integration 337 + e2e 276). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
       in-memory transport. Real-worktree history fixtures cover publication
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-11T04:42:30.662Z
-    source_digest: source-v1:7e5a28439c000854303bc6b4d69531e1480eadfd0ef02a744998a21f63ee30b2
+    last_verified: 2026-12-11T10:28:38.921Z
+    source_digest: source-v1:233489194c4600d93d7db18d84f9895ccf3d821fa48543db5e6e20d84faea10c

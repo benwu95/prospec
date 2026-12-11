@@ -7,7 +7,7 @@
 
 import { withoutFencedBlocks } from './markdown-fences.js';
 import { stripTrailingCr } from './text-lines.js';
-import { computeAcceptanceDigest } from '../types/change.js';
+import { computeAcceptanceDigest, isStatusBefore } from '../types/change.js';
 export { computeAcceptanceDigest } from '../types/change.js';
 import type {
   AcceptanceBaseline,
@@ -15,6 +15,7 @@ import type {
   AcceptanceRevision,
   AcceptanceScenario,
   ChangeMetadata,
+  ChangeStatus,
 } from '../types/change.js';
 import { PrerequisiteError } from '../types/errors.js';
 
@@ -342,6 +343,11 @@ export function decideAmendScenarios(options: DecideAmendOptions): DecideAmendRe
     newRevision,
     updatedAcceptance,
   };
+}
+
+// Implement runs under `status: tasks`, so only story and plan captures precede code.
+export function isPreImplementationCapture(status: ChangeStatus): boolean {
+  return isStatusBefore(status, 'tasks');
 }
 
 export interface AcceptanceReadinessResult {

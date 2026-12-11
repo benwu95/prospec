@@ -288,7 +288,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - `--issue <ref>`：登記此變更對應的 Issue / Ticket 追蹤編號。
   - **基準管理模式**（與骨架建立選項互斥）：
     - `--freeze-scenarios`：將 `proposal.md` 中已撰寫的實質驗收場景快照凍結進 `metadata.yaml` 的 `acceptance` 基準（revision 1，origin: `story`）。若含有未修改的 placeholder、缺少 `**Acceptance Scenarios:**` 區段、場景 ID 重複／非法，或與建立專用旗標混用時將拒絕執行。相同標準化內容具備冪等性；內容不同且未走修訂程序時拒絕。
-    - `--amend-scenarios`：針對已凍結的變更受控追加新的基準版本。必須同時提供 `--reason "<text>"` 與 `--expected-digest <sha256>`。CLI 會同時稽核前版 digest 與新版身分，但不會主動改寫 `proposal.md`。若於 `implemented` 階段或之後修訂，記錄的 origin 標記為 `late-capture`。
+    - `--amend-scenarios`：針對已凍結的變更受控追加新的基準版本。必須同時提供 `--reason "<text>"` 與 `--expected-digest <sha256>`。CLI 會同時稽核前版 digest 與新版身分，但不會主動改寫 `proposal.md`。`origin` 只記錄是否在 `story` 擷取（之後的擷取都記為 `origin: late-capture`）；verify 只把 `tasks` 起的擷取或修訂視為 late-capture 缺口。
     - `--reason <text>`：說明場景修訂理由的說明文字（`--amend-scenarios` 時必填）。
     - `--expected-digest <sha256>`：當前基準版本的預期 sha256 digest，防止並行或基於過期狀態的改寫（`--amend-scenarios` 時必填）。
   - **基準閘門與生命週期規則**：
@@ -648,8 +648,8 @@ src/
 ├── services/     — 業務邏輯（38 個 service）
 ├── lib/          — 純工具函式（config、fs、logger 等）
 ├── types/        — Zod schema + TypeScript 型別
-└── templates/    — Handlebars 範本（77 個 .hbs 檔案）
-    └── skills/   — 16 個 Skill 範本 + 26 個 reference 範本
+└── templates/    — Handlebars 範本（78 個 .hbs 檔案）
+    └── skills/   — 16 個 Skill 範本 + 27 個 reference 範本
 ```
 
 ### Tech Stack
