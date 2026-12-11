@@ -2,8 +2,8 @@
 feature: sdd-workflow
 status: active
 last_updated: 2026-12-11
-story_count: 57
-req_count: 401
+story_count: 58
+req_count: 403
 ---
 
 # SDD Workflow
@@ -29,6 +29,7 @@ req_count: 401
 - [US-56: Adversarial Loops Converge Because Each Decision Point Carries Its Discipline](./sdd-workflow/us-56.md)
 - [US-57: Stations Cite Graduated Requirements, Hand the CLI Artifact-Language Text and Read Whole Gate Output](./sdd-workflow/us-57.md)
 - [US-58: UI Changes Declare a Design Source and Are Verified Visually](./sdd-workflow/us-58.md)
+- [US-59: Mid-Implement Scope Changes Are Handled by the Lowest Overturned Layer](./sdd-workflow/us-59.md)
 
 - [US-49: Preserve an Abandoned Attempt and Explain a Retry](./sdd-workflow/us-49.md)
 
@@ -108,6 +109,7 @@ req_count: 401
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-11 | handle-midflight-scope-changes | ADDED REQ-TEMPLATES-280; ADDED REQ-DOCS-004; MODIFIED REQ-LIB-085; MODIFIED REQ-TYPES-103; MODIFIED REQ-TEMPLATES-150; MODIFIED REQ-TESTS-123; MODIFIED REQ-TEMPLATES-161 | REQ-TEMPLATES-280, REQ-DOCS-004, REQ-LIB-085, REQ-TYPES-103, REQ-TEMPLATES-150, REQ-TESTS-123, REQ-TEMPLATES-161 |
 | 2026-12-11 | continue-context-by-request-scope | MODIFIED REQ-TEMPLATES-277; MODIFIED REQ-DOCS-003 | REQ-TEMPLATES-277, REQ-DOCS-003 |
 | 2026-12-10 | mark-station-context-boundaries | ADDED REQ-TEMPLATES-277; ADDED REQ-CLI-066; ADDED REQ-TEMPLATES-278; ADDED REQ-DOCS-003; ADDED REQ-TESTS-152; ADDED REQ-TEMPLATES-279; MODIFIED REQ-TEMPLATES-098 | REQ-TEMPLATES-277, REQ-CLI-066, REQ-TEMPLATES-278, REQ-DOCS-003, REQ-TESTS-152, REQ-TEMPLATES-279, REQ-TEMPLATES-098 |
 | 2026-11-24 | reuse-test-report-for-counts | ADDED REQ-TESTS-150; MODIFIED REQ-TESTS-070 | REQ-TESTS-150, REQ-TESTS-070 |

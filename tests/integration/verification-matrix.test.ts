@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { parse as parseYaml } from 'yaml';
 import { execute as check } from '../../src/services/check.service.js';
 import { execute as verifyRecord } from '../../src/services/verify-record.service.js';
 import { execute as verifyContext } from '../../src/services/verify-context.service.js';
@@ -526,11 +527,19 @@ acceptance:
   });
 
   describe('Chained story freeze → implemented amend → prepare → record lifecycle', () => {
-    async function setupChainedChange(chainName: string) {
+    type AmendStation = 'plan' | 'tasks' | 'implemented';
+
+    async function setupChainedChange(
+      chainName: string,
+      amendAt: AmendStation = 'implemented',
+      reason = 'Amending acceptance scenarios during implementation',
+    ) {
       write(`.prospec/changes/${chainName}/proposal.md`, sampleProposal);
       write(`.prospec/changes/${chainName}/delta-spec.md`, sampleDelta);
       write(`.prospec/changes/${chainName}/tasks.md`, sampleTasks);
       write(`.prospec/changes/${chainName}/metadata.yaml`, `name: ${chainName}\ncreated_at: '2026-09-20'\nstatus: story\nscale: standard\n`);
+      // An empty module map lets the knowledge dimension adjudicate, so the baseline is the only grade cap under test.
+      write('prospec/ai-knowledge/module-map.yaml', 'modules: []\n');
 
       git('add', '.');
       git('commit', '-qm', `setup ${chainName}`);
@@ -544,26 +553,36 @@ acceptance:
       expect(freezeRes.revision).toBe(1);
       expect(freezeRes.origin).toBe('story');
 
+      // Amend proposal at the requested station -> rev 2
+      const amend = async () => {
+        const propRel = `.prospec/changes/${chainName}/proposal.md`;
+        write(propRel, sampleProposal + '- WHEN amended scenario, THEN verified.\n');
+        git('add', propRel);
+        git('commit', '-qm', `amend proposal in ${amendAt}`);
+
+        const amendRes = await changeAcceptance({
+          cwd: root,
+          change: chainName,
+          mode: 'amend',
+          reason,
+          expectedDigest: freezeRes.digest,
+        });
+        expect(amendRes.revision).toBe(2);
+        expect(amendRes.origin).toBe('late-capture');
+        expect(amendRes.capturedStatus).toBe(amendAt);
+      };
+
+      if (amendAt !== 'implemented') {
+        await changeStatus({ cwd: root, change: chainName, to: 'plan', quiet: true });
+        if (amendAt === 'plan') await amend();
+        await changeStatus({ cwd: root, change: chainName, to: 'tasks', quiet: true });
+        if (amendAt === 'tasks') await amend();
+      }
+
       // Record tests and advance to implemented
       await check({ cwd: root, change: chainName, recordTests: true });
       await changeStatus({ cwd: root, change: chainName, to: 'implemented', quiet: true });
-
-      // Amend proposal and freeze amend in implemented -> rev 2
-      const propRel = `.prospec/changes/${chainName}/proposal.md`;
-      write(propRel, sampleProposal + '- WHEN amended scenario, THEN verified.\n');
-      git('add', propRel);
-      git('commit', '-qm', 'amend proposal in implemented');
-
-      const amendRes = await changeAcceptance({
-        cwd: root,
-        change: chainName,
-        mode: 'amend',
-        reason: 'Amending acceptance scenarios during implementation',
-        expectedDigest: freezeRes.digest,
-      });
-      expect(amendRes.revision).toBe(2);
-      expect(amendRes.origin).toBe('late-capture');
-      expect(amendRes.capturedStatus).toBe('implemented');
+      if (amendAt === 'implemented') await amend();
 
       // Record review & fresh tests
       await check({ cwd: root, change: chainName, recordReview: true });
@@ -576,6 +595,132 @@ acceptance:
 
       return { prep };
     }
+
+    async function recordAllPass(chainName: string, contextId: string) {
+      const dimsPath = path.join(os.tmpdir(), `dims-${chainName}-${Date.now()}.json`);
+      fs.writeFileSync(
+        dimsPath,
+        JSON.stringify([
+          {
+            name: 'delta-spec-compliance',
+            result: 'PASS',
+            graded_by: 'fresh-subagent',
+            context_id: contextId,
+            items: [
+              { req_id: 'REQ-VM-001', result: 'PASS', evidence_kind: 'document', evidence: 'all criteria satisfied' },
+            ],
+          },
+          { name: 'constitution', result: 'PASS', graded_by: 'fresh-subagent' },
+          { name: 'design', result: 'not-applicable', graded_by: 'fresh-subagent' },
+        ]),
+      );
+      return verifyRecord({ cwd: root, change: chainName, dimensionsPath: dimsPath, warnings: [], quiet: true });
+    }
+
+    it('grades a plan-stage amendment as a pre-implementation baseline, reaching S', async () => {
+      const chainName = 'chain-plan';
+      const { prep } = await setupChainedChange(chainName, 'plan', 'clarify scenario wording during planning');
+
+      // The stored revision has the shape earlier CLI versions wrote for a plan amendment, so this
+      // also covers re-verifying such a record without editing its metadata.
+      const metaContent = read(`.prospec/changes/${chainName}/metadata.yaml`);
+      expect(metaContent).toMatch(/revision: 2[\s\S]*captured_status: plan\n\s+origin: late-capture/);
+
+      const rec = await recordAllPass(chainName, prep.contextId);
+      expect(rec.grade).toBe('S');
+      expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(false);
+    });
+
+    it('re-verifies a hand-written legacy plan revision recorded as late-capture, reaching S', async () => {
+      const chainName = 'chain-legacy';
+      const original = { id: 'US-1.1', story_id: 'US-1', text: 'WHEN action triggered, THEN result expected.', source: 'proposal.md:5' };
+      const amended = { id: 'US-1.2', story_id: 'US-1', text: 'WHEN amended scenario, THEN verified.', source: 'proposal.md:6' };
+      const digest1 = computeAcceptanceDigest([original]);
+      const digest2 = computeAcceptanceDigest([original, amended]);
+      write(`.prospec/changes/${chainName}/proposal.md`, sampleProposal + '- WHEN amended scenario, THEN verified.\n');
+      write(`.prospec/changes/${chainName}/delta-spec.md`, sampleDelta);
+      write(`.prospec/changes/${chainName}/tasks.md`, sampleTasks);
+      write('prospec/ai-knowledge/module-map.yaml', 'modules: []\n');
+      // Fixed bytes in the shape every CLI version has written for a plan-stage amendment.
+      write(`.prospec/changes/${chainName}/metadata.yaml`, `name: ${chainName}
+created_at: '2026-09-20T00:00:00.000Z'
+status: implemented
+scale: standard
+acceptance:
+  version: 1
+  current_revision: 2
+  revisions:
+    - revision: 1
+      digest: ${digest1}
+      captured_at: '2026-09-20T00:00:00.000Z'
+      captured_status: story
+      origin: story
+      reason: initial freeze
+      scenarios:
+        - id: US-1.1
+          story_id: US-1
+          text: 'WHEN action triggered, THEN result expected.'
+          source: proposal.md:5
+    - revision: 2
+      digest: ${digest2}
+      previous_digest: ${digest1}
+      captured_at: '2026-09-21T00:00:00.000Z'
+      captured_status: plan
+      origin: late-capture
+      reason: clarified during planning
+      scenarios:
+        - id: US-1.1
+          story_id: US-1
+          text: 'WHEN action triggered, THEN result expected.'
+          source: proposal.md:5
+        - id: US-1.2
+          story_id: US-1
+          text: 'WHEN amended scenario, THEN verified.'
+          source: proposal.md:6
+`);
+      git('add', '.');
+      git('commit', '-qm', `setup ${chainName}`);
+      await check({ cwd: root, change: chainName, recordReview: true });
+      await check({ cwd: root, change: chainName, recordTests: true });
+      const prep = await verifyContext({ cwd: root, change: chainName, quiet: true });
+
+      const rec = await recordAllPass(chainName, prep.contextId);
+      expect(rec.grade).toBe('S');
+      expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(false);
+    });
+
+    it('keeps a tasks-stage amendment as a late-capture gap, capping all-PASS at A', async () => {
+      const chainName = 'chain-tasks';
+      const { prep } = await setupChainedChange(chainName, 'tasks', 'clarify scenario wording after tasks');
+
+      const rec = await recordAllPass(chainName, prep.contextId);
+      expect(rec.grade).toBe('A');
+      expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(true);
+    });
+
+    it('grades plan amendments that differ only in reason identically', async () => {
+      const plain = await setupChainedChange('chain-reason-a', 'plan', 'wording fix');
+      const claimed = await setupChainedChange(
+        'chain-reason-b',
+        'plan',
+        'pre-implementation clarification, exempt from late-capture',
+      );
+      const revision2 = (name: string) => {
+        const meta = parseYaml(read(`.prospec/changes/${name}/metadata.yaml`)) as {
+          acceptance: { revisions: Array<{ revision: number; origin: string; reason: string }> };
+        };
+        return meta.acceptance.revisions.find((revision) => revision.revision === 2)!;
+      };
+      const [revA, revB] = [revision2('chain-reason-a'), revision2('chain-reason-b')];
+      expect(revB.reason).not.toBe(revA.reason);
+      expect(revA.origin).toBeDefined();
+      expect(revB.origin).toBe(revA.origin);
+
+      const recPlain = await recordAllPass('chain-reason-a', plain.prep.contextId);
+      const recClaimed = await recordAllPass('chain-reason-b', claimed.prep.contextId);
+      expect(recClaimed.grade).toBe(recPlain.grade);
+      expect(recClaimed.warnings).toEqual(recPlain.warnings);
+    });
 
     it('enforces current late-capture revision and caps all-PASS grade at A', async () => {
       const chainName = 'chain-pass';

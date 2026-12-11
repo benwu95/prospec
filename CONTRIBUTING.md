@@ -60,7 +60,7 @@ Never lower it to make a probe pass — that lets an older binary without those 
 # Watch mode (recompile on change)
 pnpm run dev
 
-# Run all tests (10050 total)
+# Run all tests (10073 total)
 pnpm test
 
 # Run tests in watch mode
@@ -99,10 +99,10 @@ pnpm knowledge:check
 
 Passed and skipped counts depend on the host environment; consult the test run or CI report for execution results. Static counts below describe the test inventory.
 
-**Test Coverage**: 10050 total tests across 4 categories:
-- Unit tests (types + lib + services + cli): 7184 tests
-- Contract tests (CLI output + Skill format): 2257 tests
-- Integration tests: 333 tests
+**Test Coverage**: 10073 total tests across 4 categories:
+- Unit tests (types + lib + services + cli): 7188 tests
+- Contract tests (CLI output + Skill format): 2272 tests
+- Integration tests: 337 tests
 - E2E tests: 276 tests
 
 The suite includes a real `init` + `agent sync` generation contract (`tests/integration/skill-contract.test.ts`) asserting agent-specific reference paths, no dangling references, canonical convention docs, `base_dir`-relative spec paths, and `.agents` convergence.

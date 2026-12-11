@@ -984,6 +984,18 @@ describe('AcceptanceBaselineSchema & AcceptanceRevision (REQ-TYPES-103)', () => 
     scenarios: [validScenario],
   };
 
+  it('accepts a legacy plan-stage revision recorded as late-capture', () => {
+    const r = ChangeMetadataSchema.safeParse({
+      ...base,
+      acceptance: {
+        version: 1,
+        current_revision: 2,
+        revisions: [validRevision1, { ...validRevision2, captured_status: 'plan', origin: 'late-capture' }],
+      },
+    });
+    expect(r.success).toBe(true);
+  });
+
   it('accepts metadata without acceptance (backward-compatible legacy)', () => {
     const r = ChangeMetadataSchema.safeParse(base);
     expect(r.success).toBe(true);

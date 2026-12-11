@@ -361,3 +361,39 @@ describe('public docs status context line', () => {
     }
   });
 });
+
+// REQ-DOCS-004: both CLI references describe which acceptance revisions verify treats as a late-capture gap.
+describe('public docs late-capture gap boundary', () => {
+  const amendBullet = (page: string): string => {
+    const lines = read(page).split('\n');
+    const start = lines.findIndex((l) => l.startsWith('- **`prospec change story'));
+    expect(start, `${page} prospec change story entry`).toBeGreaterThanOrEqual(0);
+    const end = lines.findIndex((l, i) => i > start && /^- \*\*`prospec /.test(l));
+    expect(end, `${page} end of the prospec change story entry`).toBeGreaterThan(start);
+    const found = lines.slice(start + 1, end).filter((l) => /^\s+- `--amend-scenarios`/.test(l));
+    expect(found, `${page}: one --amend-scenarios bullet`).toHaveLength(1);
+    return found[0]!;
+  };
+  const expectStatements = (bullet: string, statements: RegExp[]): void => {
+    for (const statement of statements) expect(bullet, `${statement}`).toMatch(statement);
+  };
+
+  it.each([
+    [
+      'docs/reference/cli-reference.md',
+      [/verify treats only a capture or amendment from `tasks` onward as a late-capture gap/, /`origin` records only whether capture happened at `story`/],
+    ],
+    [
+      'docs/reference/cli-reference.zh-TW.md',
+      [/verify 只把 `tasks` 起的擷取或修訂視為 late-capture 缺口/, /`origin` 只記錄是否在 `story` 擷取/],
+    ],
+  ])('%s states the gap boundary and what origin records', (page, statements) => {
+    const bullet = amendBullet(page);
+    expectStatements(bullet, statements);
+    for (const statement of statements) {
+      const mutated = bullet.replace(statement, '');
+      expect(mutated, `${page}: removing ${statement} must apply`).not.toBe(bullet);
+      expect(() => expectStatements(mutated, statements)).toThrow();
+    }
+  });
+});

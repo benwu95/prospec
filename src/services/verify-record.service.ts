@@ -59,6 +59,7 @@ import {
   type RequirementAssessmentResult,
 } from '../lib/requirement-assessment.js';
 import { iterateDeltaEntries } from '../lib/landing-fidelity.js';
+import { isPreImplementationCapture } from '../lib/acceptance-baseline.js';
 import { admitEscalation, canonicalAttemptId, canonicalDigest, escalationFailureDetails, escalationDecision, escalationTransitions, hasUnsafeEscalationEvidence, legacyEscalationRecords, reduceEscalationHistory, verifyBelowBarStreak, upsertEscalationHistory } from '../lib/escalation.js';
 import { resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
 import { renderMarkdownTable } from '../lib/markdown-table.js';
@@ -477,7 +478,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     if (currentRev) {
       currentRevisionNumber = currentRev.revision;
       currentRevScenarios = currentRev.scenarios;
-      baselineStatus = currentRev.origin === 'late-capture' ? 'late-capture' : 'frozen';
+      baselineStatus = isPreImplementationCapture(currentRev.captured_status) ? 'frozen' : 'late-capture';
     }
   }
 

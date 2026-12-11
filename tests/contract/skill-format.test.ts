@@ -5876,15 +5876,148 @@ describe('scale adapter — implement quick awareness (round-2 fix)', () => {
     expect(content).toContain('quick: against proposal.md acceptance scenarios');
   });
 
-  it('does not route quick changes to prospec-plan for spec clarification', () => {
+  it('does not route any change, quick included, back to prospec-plan from Error Handling', () => {
     const errors = sectionOf(render(), '## Error Handling');
-    expect(errors).toContain('supplement proposal.md instead');
-    expect(errors).toContain('`prospec-plan` refuses quick');
+    expect([...new Set(errors.match(/prospec-[a-z-]+/g) ?? [])].sort()).toEqual(['prospec-tasks']);
   });
 
   it('NEVER bullet names the quick spec source', () => {
     const never = sectionOf(render(), '## NEVER');
     expect(never).toContain('quick: proposal.md acceptance scenarios are the spec');
+  });
+});
+
+describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
+  const hosts = Object.keys(AGENT_CONFIGS) as ValidAgent[];
+  const hostContext = (agent: ValidAgent) => ({
+    ...TEMPLATE_CONTEXT,
+    ...renderFlagContext(mergeGroupRenderFlags([AGENT_CONFIGS[agent]])),
+    skill_path: AGENT_CONFIGS[agent].skillPath,
+  });
+  const renderReference = (context: Record<string, unknown> = TEMPLATE_CONTEXT) =>
+    renderTemplate('skills/references/scope-change.hbs', context);
+  const renderImplement = (context: Record<string, unknown> = TEMPLATE_CONTEXT) =>
+    renderTemplate('skills/prospec-implement.hbs', context);
+  const LAYERS = ['## Task Layer', '## REQ Layer', '## Acceptance-Scenario Layer', '## Direction Layer'];
+
+  /** Every REQ-TEMPLATES-280 condition the reference carries, each scoped to its own section. */
+  const expectScopeChangeRules = (content: string): void => {
+    const headings = content.split('\n').filter((line) => /^## /.test(line));
+    expect(headings.filter((h) => LAYERS.includes(h)), 'layers in lowest-first order').toEqual(LAYERS);
+    const section = (heading: string) => flat(sectionOf(content, heading));
+
+    const task = section('## Task Layer');
+    expect(task).toMatch(/[Rr]emove or rewrite the task in tasks\.md/);
+    expect(task).toMatch(/one-line reason that is not a checkbox line/);
+    expect(task).toMatch(/keep the Total Tasks count equal to the checkboxes/);
+    expect(task).toMatch(/never check off a task that was not implemented/);
+    expect(task).toMatch(/remove only that task's changes, never reverting a whole file or the working tree/);
+    expect(task).toMatch(/remove its line or replace it with a rewritten, unchecked task line/);
+
+    const req = section('## REQ Layer');
+    expect(req).toMatch(/[Uu]pdate delta-spec\.md and plan\.md with the deviation reason/);
+    expect(req).toMatch(/`prospec-plan` Architecture Verification phase/);
+    expect(req).toMatch(/until it is PASS or WARN/);
+    expect(req).toMatch(/the developer signs off the updated version/);
+    expect(req).toMatch(/`breaking-change`/);
+
+    const scenario = section('## Acceptance-Scenario Layer');
+    expect(scenario).toContain('--amend-scenarios');
+    expect(scenario).toMatch(/recorded as late-capture/);
+    expect(scenario).toMatch(/under standard and full, one made from `tasks` onward is a verify baseline gap that keeps grade S out of reach/);
+
+    const direction = section('## Direction Layer');
+    expect(direction).toMatch(/`prospec change abandon <name> --reason <text>`/);
+    expect(direction).toContain('--overturned');
+    expect(direction).toContain('retry_difference');
+
+    const decision = section('## Developer Decision');
+    expect(decision).toMatch(/REQ, acceptance-scenario or direction layer/);
+    expect(decision).toMatch(/stop with the finding and a recommendation/);
+    expect(decision).toMatch(/explicit decision on that change/);
+    expect(decision).toMatch(/a general delegation decides neither it nor a `workflow\.always_escalate` category/);
+
+    const quick = section('## Quick Scale');
+    expect(quick).toMatch(/proposal\.md acceptance scenarios are the spec/);
+    expect(quick).toMatch(/REQ layer folds into the acceptance-scenario layer/);
+    expect(quick).toMatch(/`prospec-plan` refuses quick/);
+  };
+
+  it('states every layer rule in its own section', () => {
+    expectScopeChangeRules(renderReference());
+  });
+
+  it('renders the same reference text and implement routing for every configured host', () => {
+    const routing = (skill: string) => [sectionOf(skill, '## Error Handling'), sectionOf(skill, '## NEVER')];
+    const base = renderReference();
+    const baseRouting = routing(renderImplement());
+    for (const agent of hosts) {
+      expect(renderReference(hostContext(agent)), agent).toBe(base);
+      expect(routing(renderImplement(hostContext(agent))), agent).toEqual(baseRouting);
+    }
+  });
+
+  it('turns red when any one rule is removed (mutation check)', () => {
+    const content = renderReference();
+    const mutations: Array<[string, (text: string) => string]> = [
+      ['layer order', (text) => text.replace('## REQ Layer', '## Placeholder').replace('## Task Layer', '## REQ Layer').replace('## Placeholder', '## Task Layer')],
+      ['reason line', (text) => text.replace('that is not a checkbox line', '')],
+      ['task total', (text) => text.replace(/Total Tasks/g, 'task list')],
+      ['no unimplemented check-off', (text) => text.replace('never check off a task that was not implemented', 'check it off')],
+      ['scoped withdrawal', (text) => text.replace(', never reverting a whole file or the working tree', '')],
+      ['plan verifier', (text) => text.replace('`prospec-plan` Architecture Verification phase', 'a review')],
+      ['verifier outcome', (text) => text.replace('until it is PASS or WARN', 'once')],
+      ['re-sign-off', (text) => text.replace('the developer signs off the updated version', 'continue')],
+      ['breaking change', (text) => text.replace('`breaking-change`', 'a change')],
+      ['amend path', (text) => text.replace(/--amend-scenarios/g, 'an edit')],
+      ['abandon entry', (text) => text.replace('`prospec change abandon <name> --reason <text>`', 'abandonment')],
+      ['overturned leaf', (text) => text.replace(/--overturned/g, 'a note')],
+      ['retry difference', (text) => text.replace(/retry_difference/g, 'a reason')],
+      ['decision stop', (text) => text.replace('stop with the finding and a recommendation', 'proceed')],
+      ['explicit decision', (text) => text.replace('explicit decision on that change', 'approval')],
+      ['delegation boundary', (text) => text.replace('a general delegation decides neither it nor a `workflow.always_escalate` category', 'delegation suffices')],
+      ['quick spec', (text) => text.replace('proposal.md acceptance scenarios are the spec', 'the plan is the spec')],
+      ['quick fold', (text) => text.replace('REQ layer folds into the acceptance-scenario layer', 'REQ layer returns to planning')],
+      ['task removal', (text) => text.replace('Remove or rewrite the task in tasks.md', 'Edit tasks.md')],
+      ['task total rule', (text) => text.replace('keep the Total Tasks count equal to the checkboxes', 'ignore the Total Tasks count')],
+      ['rewritten line', (text) => text.replace('remove its line or replace it with a rewritten, unchecked task line', 'rewrite its line')],
+      ['deviation record', (text) => text.replace('Update delta-spec.md and plan.md with the deviation reason', 'Note the deviation')],
+      ['late-capture record', (text) => text.replace('recorded as late-capture', 'recorded')],
+      ['grade effect', (text) => text.replace('is a verify baseline gap that keeps grade S out of reach', 'never affects the verify grade')],
+      ['decision scope', (text) => text.replace('REQ, acceptance-scenario or direction layer', 'direction layer')],
+      ['quick refusal', (text) => text.replace('`prospec-plan` refuses quick', 'plan handles quick')],
+    ];
+    for (const [label, mutate] of mutations) {
+      const mutated = mutate(content);
+      expect(mutated, `${label}: the mutation must apply`).not.toBe(content);
+      expect(() => expectScopeChangeRules(mutated), `${label}: the mutation must turn the check red`).toThrow();
+    }
+  });
+
+  const expectImplementRouting = (skill: string): void => {
+    const errors = sectionOf(skill, '## Error Handling');
+    expect(errors).toContain('[`references/scope-change.md`](references/scope-change.md)');
+    expect([...new Set(errors.match(/prospec-[a-z-]+/g) ?? [])].sort(), 'Error Handling routes only to tasks').toEqual(['prospec-tasks']);
+    expect(flat(sectionOf(skill, '## NEVER'))).toMatch(/\*\*NEVER\*\* check off a task that was not implemented — a blocked one stays unchecked, its blocker recorded/);
+  };
+
+  it.each(hosts)('implement routes an overturned specification to the reference, never back to plan (%s)', (agent) => {
+    expectImplementRouting(renderImplement(hostContext(agent)));
+  });
+
+  it('implement routing turns red when the link, the NEVER item or a plan route is removed or added (mutation check)', () => {
+    const skill = renderImplement();
+    const mutations: Array<[string, (text: string) => string]> = [
+      ['link', (text) => text.replace('[`references/scope-change.md`](references/scope-change.md)', 'the reference')],
+      ['plan route', (text) => text.replace('| Technical blocker |', '| Plan gap | return to `prospec-plan` |\n| Technical blocker |')],
+      ['never item', (text) => text.replace('**NEVER** check off a task that was not implemented', '**NEVER** skip a task')],
+      ['blocked task', (text) => text.replace('a blocked one stays unchecked, its blocker recorded', 'remove it')],
+    ];
+    for (const [label, mutate] of mutations) {
+      const mutated = mutate(skill);
+      expect(mutated, `${label}: the mutation must apply`).not.toBe(skill);
+      expect(() => expectImplementRouting(mutated), `${label}: the mutation must turn the check red`).toThrow();
+    }
   });
 });
 
@@ -10725,7 +10858,9 @@ describe('fresh-test gate — prose demoted to one CLI-refusal sentence, maps an
       expect(metaFmt).toContain('acceptance:');
       expect(metaFmt).toContain('current_revision');
       expect(metaFmt).toContain('revisions');
-      expect(metaFmt).toContain('late-capture');
+      const amend = flat(sectionOf(metaFmt, '### `acceptance`')).split('**Amend**')[1]?.split('- **')[0] ?? '';
+      expect(amend).toMatch(/[Oo]rigin records whether capture happened at story/);
+      expect(amend).toMatch(/verify counts only a capture or amendment from `tasks` onward as a late-capture gap/);
       expect(metaFmt).toMatch(/never.*hand-edit.*metadata|never.*edit.*by hand/i);
     });
 

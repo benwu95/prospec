@@ -211,6 +211,7 @@ This requirement was removed.
       expect(result.verdict).toBe('not-adjudicated');
       expect(result.gapWarnings).toHaveLength(1);
       expect(result.gapWarnings[0]).toContain('late-capture');
+      expect(result.gapWarnings[0]).toContain('at tasks or later');
     });
 
     // Mandatory test combination 2: complete items + missing context

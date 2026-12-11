@@ -513,6 +513,7 @@ export const STATION_REFERENCES: Readonly<Record<string, StationReferenceEntry>>
     files: [
       { templateName: 'implementation-guide.hbs', outputName: 'implementation-guide.md', title: 'Implementation Guide' },
       { templateName: 'project-test-runner.hbs', outputName: 'project-test-runner.md', title: 'Project Test Runner & Ecosystem Adapter' },
+      { templateName: 'scope-change.hbs', outputName: 'scope-change.md', title: 'Mid-Implement Scope Change' },
     ],
     uses: [
       {
@@ -540,6 +541,15 @@ export const STATION_REFERENCES: Readonly<Record<string, StationReferenceEntry>>
         target: { kind: 'reference', reference: 'project-test-runner.md' },
         purpose: 'how to resolve the project\'s own test command',
         loading: 'in-phase',
+      },
+      {
+        id: 'error-handling-scope-change',
+        phase: 'Error Handling',
+        site: 'Error Handling',
+        target: { kind: 'reference', reference: 'scope-change.md' },
+        purpose: 'the layered handling of a mid-implement scope change',
+        loading: 'in-phase',
+        conditionHint: 'a finding overturns a task, REQ, acceptance scenario or the direction',
       },
     ],
     slots: [

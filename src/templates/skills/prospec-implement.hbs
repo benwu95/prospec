@@ -127,10 +127,11 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 
 ## NEVER
 
-- **NEVER** skip tasks to work on later ones — architecture layers have dependency direction; skipping causes missing imports, undefined types, or broken contracts
+- **NEVER** skip tasks to work on later ones — lower layers come first; skipping breaks imports, types and contracts
 - **NEVER** start implementation without tasks.md — coding without task structure produces scattered changes that fail Verify's spec compliance check
-- **NEVER** load all module AI Knowledge at once — wastes context window tokens; a 6-module project loads ~3000 tokens unnecessarily when only 1 module is relevant
-- **NEVER** forget to mark task completion — unchecked tasks cause Verify to report false incomplete status; also breaks progress tracking for user
+- **NEVER** load all module AI Knowledge at once — it spends context on modules the task does not touch
+- **NEVER** forget to mark task completion — Verify then reports false incomplete status
+- **NEVER** check off a task that was not implemented — a blocked one stays unchecked, its blocker recorded
 - **NEVER** deviate from delta-spec.md specifications without documenting — undocumented deviations cause Verify FAIL and Feature Spec inconsistency (quick: proposal.md acceptance scenarios are the spec)
 - **NEVER** skip quality check before marking complete — unmarked type errors and spec mismatches compound across tasks, making late fixes exponentially harder
 - **NEVER** forget to suggest `prospec-review` when all code tasks are complete — review catches criticals that the implementer's self-check and verify's contract grading both miss; skipping it lets critical defects reach verify's S/A
@@ -147,7 +148,7 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 |----------|--------|
 | tasks.md not found | Guide user to run `prospec-tasks` first |
 | Task has unmet dependency | Suggest completing dependency first / skip and record blocker |
-| Unclear specification | Decide based on conventions and best practices / return to `prospec-plan` to supplement (`scale: quick`: supplement proposal.md instead — `prospec-plan` refuses quick) |
+| Unclear or overturned specification | Decide by conventions; when a finding overturns a task, REQ, acceptance scenario or direction, follow [`references/scope-change.md`](references/scope-change.md) |
 | Technical blocker | Record blocker, continue with other independent tasks |
 
 {{> next-step-handoff}}

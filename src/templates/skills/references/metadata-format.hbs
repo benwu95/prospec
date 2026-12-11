@@ -50,10 +50,10 @@ Absent means unknown; `[]` declares no related modules; a non-empty list declare
 
 ### `acceptance` — versioned acceptance baseline
 
-The CLI owns `acceptance:` through `AcceptanceBaselineSchema`; use `prospec change story --help` for inputs. Never serialize revisions by hand.
-- **Pending**: New scaffolds have no frozen revision. The `current_revision` pointer and `revisions` history are populated only after substantive scenarios are authored; pending contracts block plan (or quick tasks).
+The CLI owns `acceptance:` through `AcceptanceBaselineSchema`; use `prospec change story --help` for inputs.
+- **Pending**: New scaffolds have no frozen revision. The `current_revision` pointer and `revisions` history are filled only after substantive scenarios are authored; pending contracts block plan (or quick tasks).
 - **Freeze**: Run `prospec change story <name> --freeze-scenarios` after authoring the proposal.
-- **Amend**: Run `prospec change story <name> --amend-scenarios --reason "<text>" --expected-digest <sha256>` to append a controlled revision. Every revision's origin follows its own `captured_status`; capture after story is disclosed as late-capture, including amendments.
+- **Amend**: Run `prospec change story <name> --amend-scenarios --reason "<text>" --expected-digest <sha256>` to append a controlled revision. Origin records whether capture happened at story (from `captured_status`); verify counts only a capture or amendment from `tasks` onward as a late-capture gap.
 - **CLI-managed**: Both modes atomically update the baseline and quality_log. **Never hand-edit `metadata.yaml`** or fabricate revision history.
 
 ### `test_provenance` — the recorded test run
