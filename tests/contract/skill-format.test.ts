@@ -5904,7 +5904,13 @@ describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
   const expectScopeChangeRules = (content: string): void => {
     const headings = content.split('\n').filter((line) => /^## /.test(line));
     expect(headings.filter((h) => LAYERS.includes(h)), 'layers in lowest-first order').toEqual(LAYERS);
+    expect(headings, 'rewritten artifacts follow the layers, before the decision rule').toEqual([...LAYERS, '## Rewritten Artifacts', '## Developer Decision', '## Quick Scale']);
     const section = (heading: string) => flat(sectionOf(content, heading));
+
+    const intro = flat(content.slice(0, content.indexOf('\n## ')));
+    expect(intro).toMatch(/[Hh]andle it at the lowest layer whose handling resolves the finding/);
+    expect(intro).toMatch(/the most upstream layer the finding overturns/);
+    expect(intro).toMatch(/the finding's layer, which decides the path that starts/);
 
     const task = section('## Task Layer');
     expect(task).toMatch(/[Rr]emove or rewrite the task in tasks\.md/);
@@ -5931,9 +5937,18 @@ describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
     expect(direction).toContain('--overturned');
     expect(direction).toContain('retry_difference');
 
+    const rewritten = section('## Rewritten Artifacts');
+    expect(rewritten).toMatch(/every artifact its handling rewrites takes its own layer's handling steps/);
+    expect(rewritten).toMatch(/even where that layer's opening condition does not hold/);
+    expect(rewritten).toMatch(/a rewritten delta-spec\.md or plan\.md takes the REQ Layer steps/);
+    expect(rewritten).toMatch(/a rewritten tasks\.md the Task Layer steps/);
+    expect(rewritten).toMatch(/The finding's layer exempts no rewritten artifact/);
+
     const decision = section('## Developer Decision');
-    expect(decision).toMatch(/REQ, acceptance-scenario or direction layer/);
-    expect(decision).toMatch(/stop with the finding and a recommendation/);
+    expect(decision).toMatch(/When the finding's layer is the REQ, acceptance-scenario or direction layer/);
+    expect(decision).toMatch(/or its handling would rewrite delta-spec\.md or plan\.md/);
+    expect(decision).toMatch(/stop with the finding and a recommendation before that handling/);
+    expect(decision).toMatch(/A task-layer finding whose handling rewrites only tasks\.md needs no decision/);
     expect(decision).toMatch(/explicit decision on that change/);
     expect(decision).toMatch(/a general delegation decides neither it nor a `workflow\.always_escalate` category/);
 
@@ -5986,6 +6001,18 @@ describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
       ['grade effect', (text) => text.replace('is a verify baseline gap that keeps grade S out of reach', 'never affects the verify grade')],
       ['decision scope', (text) => text.replace('REQ, acceptance-scenario or direction layer', 'direction layer')],
       ['quick refusal', (text) => text.replace('`prospec-plan` refuses quick', 'plan handles quick')],
+      ['resolving layer', (text) => text.replace('lowest layer whose handling resolves the finding', 'lowest layer the finding overturns')],
+      ['most upstream', (text) => text.replace('the most upstream layer the finding overturns', 'the layer the finding overturns')],
+      ['finding layer path', (text) => text.replace("the finding's layer, which decides the path that starts", 'the layer to start from')],
+      ['rewritten section', (text) => text.replace(/## Rewritten Artifacts\n[\s\S]*?(?=\n## )/, '')],
+      ['rewritten order', (text) => text.replace(/(## Rewritten Artifacts\n[\s\S]*?\n)(## Developer Decision\n[\s\S]*?\n)(?=## )/, '$2$1')],
+      ['req cascade', (text) => text.replace('a rewritten delta-spec.md or plan.md takes the REQ Layer steps', 'a rewritten delta-spec.md or plan.md is noted')],
+      ['task cascade', (text) => text.replace('a rewritten tasks.md the Task Layer steps', 'a rewritten tasks.md is noted')],
+      ['steps only', (text) => text.replace(", even where that layer's opening condition does not hold", '')],
+      ['no exemption', (text) => text.replace("The finding's layer exempts no rewritten artifact", "The finding's layer decides which artifacts are handled")],
+      ['rewrite trigger', (text) => text.replace(', or its handling would rewrite delta-spec.md or plan.md', '')],
+      ['stop before', (text) => text.replace(' before that handling', '')],
+      ['tasks-only exemption', (text) => text.replace('whose handling rewrites only tasks.md ', '')],
     ];
     for (const [label, mutate] of mutations) {
       const mutated = mutate(content);

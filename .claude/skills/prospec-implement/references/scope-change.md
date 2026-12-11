@@ -1,6 +1,6 @@
 # Mid-Implement Scope Change Reference
 
-Read when a finding during implement overturns part of the plan. Handle it at the lowest layer the finding overturns; the status never returns to plan.
+Read when a finding during implement overturns part of the plan; the status never returns to plan. Handle it at the lowest layer whose handling resolves the finding. The layers nest (a wrong acceptance scenario usually takes its REQs and tasks with it), so that is the most upstream layer the finding overturns: the finding's layer, which decides the path that starts.
 
 ## Task Layer
 
@@ -18,9 +18,13 @@ A frozen acceptance scenario proves wrong. Change it only through `prospec chang
 
 The finding overturns the change's direction or disproves its Premise. Run `prospec change abandon <name> --reason <text>`, adding `--overturned <field>` for each disproved Premise leaf, and follow the command's output for preservation and cleanup. A later attempt starts from a new story whose proposal states its `retry_difference`.
 
+## Rewritten Artifacts
+
+Whatever the finding's layer, every artifact its handling rewrites takes its own layer's handling steps, even where that layer's opening condition does not hold: a rewritten delta-spec.md or plan.md takes the REQ Layer steps, a rewritten tasks.md the Task Layer steps. The finding's layer exempts no rewritten artifact.
+
 ## Developer Decision
 
-For the REQ, acceptance-scenario or direction layer, stop with the finding and a recommendation, and act only on the developer's explicit decision on that change; a general delegation decides neither it nor a `workflow.always_escalate` category. The task layer needs no decision.
+When the finding's layer is the REQ, acceptance-scenario or direction layer, or its handling would rewrite delta-spec.md or plan.md, stop with the finding and a recommendation before that handling, and act only on the developer's explicit decision on that change; a general delegation decides neither it nor a `workflow.always_escalate` category. A task-layer finding whose handling rewrites only tasks.md needs no decision.
 
 ## Quick Scale
 
