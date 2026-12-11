@@ -206,7 +206,7 @@ item — goes into a change artifact the next station loads, keeping recorded ev
 that is possible; frozen acceptance scenarios change only through `--amend-scenarios`; with none,
 write nothing. After the Output Summary, run `prospec status` and recommend the step it names,
 directly, not as a blocking question. When it names another station, that is a context boundary:
-the station starts from `prospec status` and the change's artifacts, so recommend a new context;
-continuing here stays allowed. At a terminal stage (`archived`) point to periodic `prospec-learn`;
-when the result does not advance (e.g. verify grade B/C/D), say so and point to the corrective
-step.
+the station starts from `prospec status` and the change's artifacts; continue here if the request
+runs past this station, else recommend a new context. At a terminal stage (`archived`) point to
+periodic `prospec-learn`; when the result does not advance (e.g. verify grade B/C/D), say so and
+point to the corrective step.
