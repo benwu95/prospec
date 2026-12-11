@@ -90,7 +90,10 @@ function declaredMandatory(skillPath: string, instructions: Record<string, strin
 const CEILING_ANCHORS: Record<string, number> = {
   // standard-ui 15_380 → 16_426 (replace-design-station): the retired design route became tasks → implement,
   // the quick route; set by the route change, not by instruction growth.
-  quick: 16_575, 'standard-ui': 16_426, 'proven-backfill': 23_826, 'equivalent-commit': 12_794,
+  // continue-context-by-request-scope: the Next-Step Handoff's request-scope clause (+24 chars, +6 tokens in each
+  // including skill; non-advance and terminal text frozen). Measured standard-ui 16_411 → 16_429; ceiling raised,
+  // not earned: 16_426 → 16_429. Other routes stay within their bounds.
+  quick: 16_575, 'standard-ui': 16_429, 'proven-backfill': 23_826, 'equivalent-commit': 12_794,
   'reverify-c': 15_678, 'missing-receipt': 6_807, 'stale-delta': 13_232, 'multi-change': 12_794,
 };
 

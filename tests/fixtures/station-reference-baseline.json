@@ -552,7 +552,7 @@
   "mandatory_policies": {
     "ceilings": {
       "quick": 16575,
-      "standard-ui": 16426,
+      "standard-ui": 16429,
       "proven-backfill": 23826,
       "equivalent-commit": 12794,
       "reverify-c": 15678,

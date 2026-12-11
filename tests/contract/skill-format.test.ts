@@ -1915,7 +1915,9 @@ describe('Skill Format Contract', () => {
         const expectEntryStatement = (sentence: string): void => {
           expect(sentence).toMatch(/^A station boundary is a context boundary/);
           expect(sentence).toMatch(/the station starts from `prospec status` and the change's artifacts/);
-          expect(sentence).toMatch(/outside a cascade, entering it in a new context is preferred/);
+          expect(sentence).toMatch(/unless a cascade or the developer's request runs past the boundary, entering it in a new context is preferred/);
+          expect(sentence).toMatch(/the `prospec status` `context:` line included/);
+          expect(sentence).toMatch(/such a request decides only the context and never passes a station's human gate/);
           expect(sentence).toMatch(/after exploration, the next step stays in the same context, because exploration writes no artifact/);
         };
 
@@ -1930,10 +1932,15 @@ describe('Skill Format Contract', () => {
           for (const t of [...HARNESS_TOOLS, ...PLUGIN_AGENTS]) expect(sentences[0]).not.toContain(t);
         });
 
-        it('the entry statement turns red when the cascade exemption, the exploration exception or the starting point is removed (mutation check)', () => {
+        it('the entry statement turns red when the cascade or request-scope exemption, the exploration exception or the starting point is removed (mutation check)', () => {
           const sentence = boundarySentence(groupContext('claude'), AGENT_CONFIGS.claude.skillPath);
           for (const mutated of [
-            sentence.replace('outside a cascade, ', ''),
+            sentence.replace('unless a cascade or the developer', 'unless the developer'),
+            sentence.replace("a cascade or the developer's request runs", 'a cascade runs'),
+            sentence.replace("unless a cascade or the developer's request runs past the boundary, ", ''),
+            sentence.replace(' — the `prospec status` `context:` line included', ''),
+            sentence.replace("; such a request decides only the context and never passes a station's human gate", ''),
+            sentence.replace('never passes a station', 'may pass a station'),
             sentence.replace(/; after exploration[^.]*/, ''),
             sentence.replace('the next step stays in the same context', 'the next step starts in a new context'),
             sentence.replace(', because exploration writes no artifact', ''),
@@ -2808,7 +2815,9 @@ describe('Skill Format Contract', () => {
           heading: '## Cascade and pauses',
           marker: 'A station boundary is a context boundary',
           statements: [
-            /When `prospec status` names another station, a station's handoff recommends starting that station in a new context/,
+            /When `prospec status` names another station and your request ends at the current one, a station's handoff recommends starting that station in a new context/,
+            /When your request runs past the current station, the agent continues into that station in the same context/,
+            /Your request decides only the context: a station's human gate[^.]*still stops the agent/,
             /`prospec status` in the new context resumes the in-progress change/,
             /Continuing in the same context stays allowed/,
             /A cascade runs its stations in the orchestrating context/,
@@ -2821,7 +2830,9 @@ describe('Skill Format Contract', () => {
           heading: '## Cascade 與暫停',
           marker: '站別邊界就是 context 邊界',
           statements: [
-            /`prospec status` 指名另一站時，站別的 handoff 會建議在新的 context 開始那一站/,
+            /`prospec status` 指名另一站、而你的請求在目前這一站結束時，站別的 handoff 會建議在新的 context 開始那一站/,
+            /你的請求延伸過目前這一站時，agent 會在同一個 context 繼續進那一站/,
+            /請求只決定 context：站別的人工關卡[^。]*仍會讓 agent 停下/,
             /在新的 context 執行 `prospec status` 就能接續進行中的變更/,
             /在同一個 context 繼續仍然可以/,
             /Cascade 在 orchestrator 的 context 執行各站/,
@@ -2841,7 +2852,7 @@ describe('Skill Format Contract', () => {
         for (const statement of statements) expect(paragraph).toMatch(statement);
       };
 
-      it.each(PAGES)('$page states the handoff, the resume command, the same-context option, the cascade rule and the exploration exception', ({ page, heading, marker, statements }) => {
+      it.each(PAGES)('$page states the handoff by request scope, the resume command, the same-context option, the cascade rule and the exploration exception', ({ page, heading, marker, statements }) => {
         const paragraph = boundaryParagraph(page, heading, marker);
         expectStatements(paragraph, statements);
         // no promised saving: the paragraph carries no figure
@@ -6049,8 +6060,8 @@ describe('Next-Step Handoff — station boundary as a context boundary (REQ-TEMP
     const boundary = sentenceWith(section, BOUNDARY);
     expect(boundary).toMatch(/^When it names another station, that is a context boundary/);
     expect(boundary).toMatch(/the station starts from `prospec status` and the change's artifacts/);
-    expect(boundary).toMatch(/recommend a new context/);
-    expect(boundary).toMatch(/continuing here stays allowed/);
+    expect(boundary).toMatch(/continue here if the request runs past this station/);
+    expect(boundary).toMatch(/else recommend a new context/);
     expect(section.indexOf(STATUS)).toBeLessThan(section.indexOf(BOUNDARY));
     // The recommendation lives in the conditional sentence only: a result that does
     // not advance keeps its corrective guidance and recommends no new context.
@@ -6085,8 +6096,10 @@ describe('Next-Step Handoff — station boundary as a context boundary (REQ-TEMP
         return [rest[0], persist, ...rest.slice(1)].join(' ');
       }],
       ['boundary condition', (text) => text.replace('When it names another station, that', 'That')],
-      ['station start', (text) => text.replace("the station starts from `prospec status` and the change's artifacts, so ", '')],
-      ['same context stays allowed', (text) => text.replace('; continuing here stays allowed', '')],
+      ['station start', (text) => text.replace("the station starts from `prospec status` and the change's artifacts; ", '')],
+      ['request condition', (text) => text.replace(' if the request runs past this station, else', ';')],
+      ['else branch', (text) => text.replace(', else recommend a new context', '')],
+      ['unconditional continue', (text) => text.replace('continue here if the request runs past this station, else recommend a new context', 'continue here')],
       ['unconditional recommendation', (text) => text.replace('point to the corrective step', 'recommend a new context')],
       ['terminal branch', (text) => text.replace(/At a terminal stage \(`archived`\) point to periodic `prospec-learn`; /, '')],
     ];

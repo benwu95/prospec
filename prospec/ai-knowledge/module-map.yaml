@@ -64,7 +64,7 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-10T03:37:40.286Z
+    last_verified: 2026-12-11T04:25:12.375Z
     source_digest: source-v1:a6ac6de418d16c42430c4793166dd501c078af00155357e84651da49fc5cf06b
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
@@ -143,7 +143,7 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-10T03:37:40.286Z
+    last_verified: 2026-12-11T04:25:12.375Z
     source_digest: source-v1:8257c1216e6c9f2a91917a7ddecbdc44e537e1ae11976194deab2d00cb8b1cf2
   - name: services
     description: Business logic — one `execute()` service per command — including
@@ -208,7 +208,7 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-10T03:37:40.286Z
+    last_verified: 2026-12-11T04:25:12.375Z
     source_digest: source-v1:76f0700bea8146c54ef65f68f27b272cb38ecf2138f66948fd3f4200b4f3e6d2
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
@@ -254,7 +254,7 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-10T03:37:40.286Z
+    last_verified: 2026-12-11T04:25:12.375Z
     source_digest: source-v1:c63cf8bfa5e9c53360657bd58b93ab3a6136af68057b63faf312c8fd42dc7b72
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
@@ -312,8 +312,8 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-10T04:47:08.953Z
-    source_digest: source-v1:14d4f71cfcda51f395f4deac7e40df82619dc96515f442760eff8be134631f09
+    last_verified: 2026-12-11T04:42:30.662Z
+    source_digest: source-v1:5dd35fde9eb247495411af481a45456a2079c76a98c22a633d8679ed164cb088
   - name: tests
     description: 4-layer test suite — 369 files, 10,050 tests (unit 7184 + contract
       2257 + integration 333 + e2e 276). Covers format and public-document
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-10T04:47:08.953Z
-    source_digest: source-v1:157de96eebe5a41c5c2b770af24072773183e14c5949c9e8de125dde53adb70b
+    last_verified: 2026-12-11T04:42:30.662Z
+    source_digest: source-v1:7e5a28439c000854303bc6b4d69531e1480eadfd0ef02a744998a21f63ee30b2

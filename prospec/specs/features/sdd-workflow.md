@@ -1,7 +1,7 @@
 ---
 feature: sdd-workflow
 status: active
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 story_count: 57
 req_count: 401
 ---
@@ -108,6 +108,7 @@ req_count: 401
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-11 | continue-context-by-request-scope | MODIFIED REQ-TEMPLATES-277; MODIFIED REQ-DOCS-003 | REQ-TEMPLATES-277, REQ-DOCS-003 |
 | 2026-12-10 | mark-station-context-boundaries | ADDED REQ-TEMPLATES-277; ADDED REQ-CLI-066; ADDED REQ-TEMPLATES-278; ADDED REQ-DOCS-003; ADDED REQ-TESTS-152; ADDED REQ-TEMPLATES-279; MODIFIED REQ-TEMPLATES-098 | REQ-TEMPLATES-277, REQ-CLI-066, REQ-TEMPLATES-278, REQ-DOCS-003, REQ-TESTS-152, REQ-TEMPLATES-279, REQ-TEMPLATES-098 |
 | 2026-11-24 | reuse-test-report-for-counts | ADDED REQ-TESTS-150; MODIFIED REQ-TESTS-070 | REQ-TESTS-150, REQ-TESTS-070 |
 | 2026-11-24 | serialize-test-runs | MODIFIED REQ-TEMPLATES-154 | REQ-TEMPLATES-154 |
