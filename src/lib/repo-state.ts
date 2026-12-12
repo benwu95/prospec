@@ -12,7 +12,6 @@
  * human's files, so the content facet hashes that file alongside that digest and
  * the checkpoint copies it like any other uncommitted file.
  */
-import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -27,16 +26,14 @@ import {
   type DelegationAssessment,
 } from '../types/delegation.js';
 import { DRIFT_REPORT_FILENAME } from '../types/drift-report.js';
+import { sha256 } from './source-digest.js';
 import { computeChangeState, gitProjectPrefix } from './drift-sources.js';
 import { failureLine, gitRead, gitReadOptional, gitReadRecords, parseIndexRecord, withFixedGitEnv } from './git-read.js';
 
 /** The project-root reports `computeChangeState` excludes; the content facet covers them itself. */
 export const DELEGATION_REPORT_FILES = [DRIFT_REPORT_FILENAME] as const;
 
-/** The one sha256 helper of the delegation path. */
-export function sha256(text: string | Buffer): string {
-  return createHash('sha256').update(text).digest('hex');
-}
+export { sha256 };
 
 /**
  * One report file's contribution to the content facet: absent, deleted, a link with

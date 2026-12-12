@@ -8,7 +8,7 @@ The task is unnecessary or wrong while its REQs and acceptance scenarios still h
 
 ## REQ Layer
 
-A requirement proves wrong or incomplete. Update delta-spec.md and plan.md with the deviation reason, then re-run the independent verifier of the `prospec-plan` Architecture Verification phase and record its report until it is PASS or WARN. When the plan carried a human sign-off, the new report supersedes it: the developer signs off the updated version. Removing behavior a graduated requirement promises is a `breaking-change`.
+A requirement proves wrong or incomplete. Update delta-spec.md and plan.md with the deviation reason. Re-run the independent verifier of the `prospec-plan` Architecture Verification phase from a new full audit without changing status. Record each full audit until it is PASS or WARN, subject to escalation. Complete Phase 6 before resuming implementation. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. When the plan carried a human sign-off, the developer signs off the updated version after Phase 6. Removing behavior a graduated requirement promises is a `breaking-change`.
 
 ## Acceptance-Scenario Layer
 

@@ -3,7 +3,7 @@ import { renderMarkdownTable } from './markdown-table.js';
 import { PrerequisiteError } from '../types/errors.js';
 import { planningVerdictToGateResult } from '../types/station.js';
 import { createHash } from 'node:crypto';
-import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
+import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type QualityLogEntry, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
 import type { EscalationDecision, EscalationExit, EscalationFailureDetails, EscalationReport, PartialWriteOutcome } from '../types/cascade.js';
 
@@ -368,6 +368,18 @@ export function verifierGateResultOf(entry: ProvenanceEntry, allowLegacyOverride
     allowLegacyOverride && entry.result === 'WARN' && manualOverrideReason(entry.warnings) !== undefined
   ) {
     return 'WARN';
+  }
+  return null;
+}
+
+export function planConfirmationBase(log: readonly QualityLogEntry[], attemptId: string): QualityLogEntry | null {
+  for (let i = log.length - 1; i >= 0; i--) {
+    const entry = log[i];
+    if (entry?.skill !== 'prospec-plan' || entry.verifier_verdict === undefined) continue;
+    if (entry.verifier_verdict === 'FLAWS') return null;
+    if (entry.verifier_kind === 'confirmation') continue;
+    return entry.verifier_kind === 'full' && entry.audited_plan_digest &&
+      entry.attempt_id === attemptId && entry.accepted?.request_id === attemptId ? entry : null;
   }
   return null;
 }

@@ -5,6 +5,8 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { parseDocument } from 'yaml';
+import type { QualityLogEntry } from '../../src/types/change.js';
+import { sha256 } from '../../src/lib/repo-state.js';
 import { parseReviewDocument } from '../../src/lib/review-merge.js';
 import { RELAYED_FIELD_MAX_CHARS } from '../../src/types/station.js';
 import { parseYaml } from '../../src/lib/yaml-utils.js';
@@ -1065,6 +1067,16 @@ describe('change log --verifier-report (REQ-CLI-053, issue #266)', () => {
     return path.join(tmpDir, '.prospec/changes/plan-me');
   }
 
+  it('describes both plan report kinds and tasks under --verifier-report', async () => {
+    const help = await runCli(['change', 'log', '--help']);
+    expect(help.exitCode).toBe(0);
+    const option = help.stdout.match(/^\s*--verifier-report <file>([\s\S]*?)(?=\n\s*--)/m)?.[1];
+    expect(option).toMatch(/full/i);
+    expect(option).toMatch(/plan/i);
+    expect(option).toMatch(/confirmation/i);
+    expect(option).toMatch(/tasks/i);
+  });
+
   it('records a FLAWS report as result FAIL and status routes back to plan; a later PASS supersedes it', async () => {
     const changeDir = await initChange();
     const flaws = await runCli(['change', 'log', '--skill', 'prospec-plan', '--verifier-report', writeReport('r1.json', planReport('FLAWS'))]);
@@ -1139,7 +1151,7 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
     rationale: 'in-session comparison',
     graded_by: 'in-session',
   };
-  async function initFullPlan(): Promise<string> {
+  async function initAuditedPlan(scale: 'standard' | 'full', audit = planReport): Promise<string> {
     await runCli(['init', '--name', 'e2e', '--agents', 'claude']);
     await runCli(['change', 'story', 'pick-arch', '--no-related-modules', '--description', 'fixture']);
       await authorPremise('pick-arch');
@@ -1149,21 +1161,90 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
       withVerifiedPremise('# Proposal: pick-arch\n\n## User Story\n\n### US-1: Title [P1]\n\n**Acceptance Scenarios:**\n- WHEN action THEN result\n'),
     );
     await runCli(['change', 'story', 'pick-arch', '--freeze-scenarios']);
-    await runCli(['change', 'scale', 'full']);
+    expect((await runCli(['change', 'scale', scale])).exitCode).toBe(0);
     await runCli(['change', 'plan']);
     // Phase 4 writes the candidates and decision before Phase 6 records the verifier,
     // which stamps the recommendation it audited.
-    fs.mkdirSync(path.join(dir, 'candidates'));
-    fs.writeFileSync(path.join(dir, 'candidates/option-a.json'), JSON.stringify(candidate('option-a', ['src/lib/a.ts → src/types/a.ts'])));
-    fs.writeFileSync(path.join(dir, 'candidates/option-b.json'), JSON.stringify(candidate('option-b', ['src/types/a.ts → src/lib/a.ts'])));
-    fs.writeFileSync(path.join(dir, 'candidates/decision.json'), JSON.stringify(decision));
+    if (scale === 'full') {
+      fs.mkdirSync(path.join(dir, 'candidates'));
+      fs.writeFileSync(path.join(dir, 'candidates/option-a.json'), JSON.stringify(candidate('option-a', ['src/lib/a.ts → src/types/a.ts'])));
+      fs.writeFileSync(path.join(dir, 'candidates/option-b.json'), JSON.stringify(candidate('option-b', ['src/types/a.ts → src/lib/a.ts'])));
+      fs.writeFileSync(path.join(dir, 'candidates/decision.json'), JSON.stringify(decision));
+    }
     const report = path.join(tmpDir, 'plan-verifier.json');
-    fs.writeFileSync(report, JSON.stringify(planReport));
+    fs.writeFileSync(report, JSON.stringify(audit));
     expect((await runCli(['change', 'log', '--skill', 'prospec-plan', '--verifier-report', report])).exitCode).toBe(0);
     return dir;
   }
   const routeOf = async () =>
     (JSON.parse((await runCli(['status', '--json'])).stdout) as { changes: Array<{ next: string | null; code: string }> }).changes[0]!;
+
+  describe.each(['standard', 'full'] as const)('%s plan confirmations', (scale) => {
+    const sign = () => runCli(['change', 'log', '--skill', 'prospec-plan', '--signoff', scale === 'full' ? 'option-a' : 'plan']);
+
+    async function prepareFix() {
+      vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
+      const item = 'Specify the retry limit';
+      const audit = { ...planReport, verdict: 'WARN', warnings: [item] };
+      const dir = await initAuditedPlan(scale, audit);
+      const reports = () => parseYaml<{ quality_log: QualityLogEntry[] }>(
+        fs.readFileSync(path.join(dir, 'metadata.yaml'), 'utf8'),
+      ).quality_log.filter((entry) => entry.skill === 'prospec-plan' && entry.verifier_verdict);
+      const base = reports()[0]!;
+      fs.appendFileSync(path.join(dir, 'plan.md'), '\nRetry at most twice.\n');
+      const confirm = async (fixed: boolean) => {
+        const report = path.join(tmpDir, 'confirmation.json');
+        fs.writeFileSync(report, JSON.stringify({
+          kind: 'confirmation',
+          base_attempt_id: base.attempt_id,
+          plan_sha256: sha256(fs.readFileSync(path.join(dir, 'plan.md'))),
+          delta_sha256: sha256(fs.readFileSync(path.join(dir, 'delta-spec.md'))),
+          fixes: [{ item, fixed }],
+          diff_check: 'Checked all edits against the original audit',
+          spec_check: 'Checked every Spec clause',
+          evidence: 'Compared the retry limit with the acceptance scenario',
+          verdict: fixed ? 'PASS' : 'FLAWS',
+          warnings: fixed ? [] : ['The retry limit is still incorrect'],
+        }));
+        const result = await runCli(['change', 'log', '--skill', 'prospec-plan', '--verifier-report', report]);
+        expect(result.exitCode, result.stderr).toBe(0);
+      };
+      return { dir, reports, confirm };
+    }
+
+    it.each(['unchanged', 'plan.md', 'delta-spec.md'])('signs only a confirmed version (%s)', async (edit) => {
+      const { dir, reports, confirm } = await prepareFix();
+      await confirm(true);
+      expect(reports()).toMatchObject([
+        { verifier_kind: 'full', verifier_verdict: 'WARN' },
+        { verifier_kind: 'confirmation', verifier_verdict: 'PASS' },
+      ]);
+      expect((await routeOf()).code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
+      if (edit !== 'unchanged') {
+        fs.appendFileSync(path.join(dir, edit), '\nClarify the retry limit.\n');
+        expect(await routeOf()).toMatchObject({ code: 'PLAN_VERIFIER_PENDING', next: 'plan' });
+        const stale = await sign();
+        expect(stale.exitCode).toBe(1);
+        expect(stale.stderr).toContain('changed after the latest plan verifier report');
+        await confirm(true);
+        expect((await routeOf()).code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
+      }
+      expect((await sign()).exitCode).toBe(0);
+      expect((await routeOf()).next).toBe('tasks');
+    });
+
+    it('records a failed confirmation and blocks sign-off', async () => {
+      const { reports, confirm } = await prepareFix();
+      await confirm(false);
+      expect(reports().at(-1)).toMatchObject({
+        verifier_kind: 'confirmation', verifier_verdict: 'FLAWS', result: 'FAIL',
+      });
+      expect(await routeOf()).toMatchObject({ code: 'PLAN_VERIFIER_FAILED', next: 'plan' });
+      const refused = await sign();
+      expect(refused.exitCode).toBe(1);
+      expect(refused.stderr).toContain('latest plan verifier result is FAIL');
+    });
+  });
 
   it('an invalid PROSPEC_PAUSE_AT exits 1 naming the valid station, with no report', async () => {
     await runCli(['init', '--name', 'e2e', '--agents', 'claude']);
@@ -1176,7 +1257,7 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
   });
 
   it('pause → AWAITING HALT → human sign-off → tasks; an empty override never pauses', async () => {
-    const dir = await initFullPlan();
+    const dir = await initAuditedPlan('full');
     // the fixture's verified Premise is ai-proposed, so the plan pauses with no setting at all
     expect((await routeOf()).code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
 
@@ -1240,7 +1321,7 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
   });
 
   it('validate candidates prints the metrics table and exits 0 on valid payloads', async () => {
-    await initFullPlan();
+    await initAuditedPlan('full');
     const result = await runCli(['validate', 'candidates', '--change', 'pick-arch']);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('| option | direction_violations | touched_modules | estimated_lines | unknown_references |');

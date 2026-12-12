@@ -244,6 +244,7 @@ const QualityLogEntryShape = {
   /** Written ONLY by `prospec change log --verifier-report` for the plan station: the
    *  `planVersionDigest` of the plan.md and delta-spec.md the verifier audited. */
   audited_plan_digest: z.string().optional(),
+  verifier_kind: z.enum(['full', 'confirmation']).optional(),
   /** Written ONLY by `prospec change log --signoff`: the human's plan sign-off, the
    *  provenance stamp that unlocks a plan sign-off pause. It is not a gate result, so
    *  it neither counts as nor hides a verifier result or an unresolved WARN. */

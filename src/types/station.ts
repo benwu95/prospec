@@ -589,6 +589,24 @@ function verifierReportSchema<const D extends readonly [string, ...string[]]>(di
 }
 
 export const PlanVerifierReportSchema = verifierReportSchema(PLAN_VERIFIER_DIMENSIONS);
+const nonBlank = z.string().regex(/\S/);
+const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
+const PlanConfirmationSchema = z.strictObject({
+  kind: z.literal('confirmation'),
+  base_attempt_id: nonBlank,
+  plan_sha256: sha256Hex,
+  delta_sha256: sha256Hex,
+  fixes: z.array(z.strictObject({ item: nonBlank, fixed: z.boolean() })).min(1),
+  diff_check: nonBlank,
+  spec_check: nonBlank,
+  evidence: nonBlank,
+  verdict: z.enum(PLANNING_VERDICTS),
+  warnings: z.array(relayedString('summary', 'warnings[]')).optional(),
+}).refine((report) => report.verdict === 'FLAWS' || report.fixes.every((fix) => fix.fixed), {
+  path: ['verdict'], message: 'An unresolved fix requires FLAWS',
+});
+export type PlanConfirmation = z.infer<typeof PlanConfirmationSchema>;
+
 export const TasksVerifierReportSchema = verifierReportSchema(TASKS_VERIFIER_DIMENSIONS);
 export type PlanVerifierReport = z.infer<typeof PlanVerifierReportSchema>;
 export type TasksVerifierReport = z.infer<typeof TasksVerifierReportSchema>;
@@ -599,7 +617,10 @@ export type TasksVerifierReport = z.infer<typeof TasksVerifierReportSchema>;
  * report contract, and `--verifier-report` is refused for it.
  */
 export const VERIFIER_REPORT_SCHEMAS = {
-  'prospec-plan': PlanVerifierReportSchema,
+  'prospec-plan': z.discriminatedUnion('kind', [
+    PlanVerifierReportSchema.extend({ kind: z.undefined().optional() }),
+    PlanConfirmationSchema,
+  ]),
   'prospec-tasks': TasksVerifierReportSchema,
 } as const;
 export type VerifierReportSkill = keyof typeof VERIFIER_REPORT_SCHEMAS;

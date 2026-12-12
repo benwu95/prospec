@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
 
+export function sha256(text: string | Buffer): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
 /** Version tag of the module source digest; a recorded digest of any other version reads as absent. */
 export const SOURCE_DIGEST_VERSION = 'source-v1';
 

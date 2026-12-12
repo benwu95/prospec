@@ -110,11 +110,11 @@ Before consuming candidate proposals, apply the Physical Receipt Verification Pr
 
 ## Selection Paths
 
-After the plan verifier is recorded, run `prospec status`:
+Complete Phase 6 of `prospec-plan` before handoff. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then run `prospec status`.
 - **No pause** (the route continues to the next station): select the recommended option in-session, keep `graded_by: in-session`, and continue to the next station. NEVER ask the human to choose.
 - **Pause** (`code: AWAITING_HUMAN_PLAN_SIGNOFF`): HALT and present the sign-off material per [`human-decision.md`](human-decision.md). The human signs off with `prospec change log --skill prospec-plan --signoff <option>`, which sets `graded_by: human`. NEVER run the sign-off without an explicit human instruction.
-- **The human picks another option**: revise `plan.md`, `delta-spec.md`, and `decision.json` for it, re-record the plan verifier (a newer verifier entry supersedes any earlier sign-off), then the human signs off.
-- **`code: PLAN_VERIFIER_PENDING`**: record a plan verifier report for the current plan first.
+- **The human picks another option**: revise `plan.md`, `delta-spec.md`, and `decision.json` for it, re-record the plan verifier starting with a new full audit and complete Phase 6, then the human signs off. A newer verifier entry supersedes any earlier sign-off.
+- **`code: PLAN_VERIFIER_PENDING`**: complete Phase 6 for the current plan first.
 
 The chosen architecture is reflected in `plan.md`'s Call Chain and Implementation Steps, with the trade-off rationale preserved in `plan.md` Technical Summary and Risk Assessment.
 

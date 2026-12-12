@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  VERIFIER_REPORT_SCHEMAS,
   REVIEW_SEVERITIES,
   RELAYED_FIELD_MAX_CHARS,
   ReviewFindingSchema,
@@ -27,6 +28,38 @@ import {
   DecisionPayloadSchema,
   DECISION_GRADED_BY,
 } from '../../../src/types/station.js';
+
+describe('scoped plan confirmation', () => {
+  const report = {
+    kind: 'confirmation', base_attempt_id: 'prospec-plan:base', verdict: 'PASS',
+    plan_sha256: 'a'.repeat(64), delta_sha256: 'b'.repeat(64),
+    fixes: [{ item: 'incorrect claim', fixed: true }],
+    diff_check: 'no new contradictions', spec_check: 'each clause holds', evidence: 'source',
+  };
+  const schema = VERIFIER_REPORT_SCHEMAS['prospec-plan'];
+
+  it('accepts confirmation only for the plan station', () => {
+    expect(schema.parse(report)).toEqual(report);
+    expect(VERIFIER_REPORT_SCHEMAS['prospec-tasks'].safeParse(report).success).toBe(false);
+  });
+
+  it.each([
+    { kind: 'full' }, { base_attempt_id: '  ' }, { fixes: [] }, { fixes: [{ item: ' ', fixed: true }] },
+    { fixes: [{ ...report.fixes[0], extra: true }] }, { plan_sha256: 'A'.repeat(64) },
+    { delta_sha256: 'a'.repeat(63) }, { diff_check: '' }, { spec_check: ' ' }, { evidence: '\n' },
+    { warnings: ['a\nb'] }, { warnings: ['x'.repeat(RELAYED_FIELD_MAX_CHARS.summary + 1)] },
+    { dimensions: {} }, { verdict: ' PASS' },
+  ])('rejects malformed confirmation %j', (invalid) => {
+    expect(schema.safeParse({ ...report, ...invalid }).success).toBe(false);
+  });
+
+  it('requires FLAWS for any unresolved item', () => {
+    const fixes = [...report.fixes, { item: 'missing guard', fixed: false }];
+    for (const verdict of ['PASS', 'WARN', 'FLAWS']) {
+      expect(schema.safeParse({ ...report, fixes, verdict }).success).toBe(verdict === 'FLAWS');
+    }
+  });
+});
 
 describe('ReviewFindingSchema', () => {
   const base = {
@@ -738,4 +771,3 @@ describe('candidate and decision payload contracts (REQ-TYPES-107)', () => {
     expect(VALIDATE_KINDS).toContain('candidates');
   });
 });
-
