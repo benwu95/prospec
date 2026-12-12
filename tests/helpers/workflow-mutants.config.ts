@@ -1,12 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { grading } from './grading-mutant.js';
 import base from '../../vitest.config.js';
 
 const mutations = {
-  grading: {
-    file: 'verify-grade',
-    from: "if (failCount > 0) return 'C';",
-    to: "if (failCount > 0) return 'A';",
-  },
+  grading,
   routing: {
     file: 'status-router',
     from: "when: (c) => gradeBelowBar(c.facts.lastVerifyGrade),\n      code: 'VERIFY_GRADE_BELOW_BAR',\n      next: 'verify',\n      gates: () => [REVERIFY_GATE]",

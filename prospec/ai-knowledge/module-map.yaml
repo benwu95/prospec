@@ -315,7 +315,7 @@ modules:
     last_verified: 2026-12-12T17:58:54.656Z
     source_digest: source-v1:adb8f3db307ddffd9a02c1ae7ae362595e7d8ccde683bdfc5144c732637a803e
   - name: tests
-    description: 4-layer test suite — 373 files, 10,408 tests (unit 7306 + contract
+    description: 4-layer test suite — 374 files, 10,411 tests (unit 7309 + contract
       2439 + integration 357 + e2e 306). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-12T18:25:58.537Z
-    source_digest: source-v1:ceedf740357a9af27e66e37b0588526542542d95c4c6e1da642b768fcbdebdc3
+    last_verified: 2026-12-12T19:24:14.855Z
+    source_digest: source-v1:870c096fc7245b0bf470d15c16eefa81d83e54c7b787bf0013caf5075b0beb39

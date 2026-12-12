@@ -1,0 +1,34 @@
+name: Lean grade verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the pinned toolchain in the runner temp directory
+        working-directory: tests/lean-grade
+        run: |
+          version=$(cut -d: -f2 lean-toolchain)
+          archive="lean-${version#v}-linux"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/$version/$archive.tar.zst" -o lean.tar.zst
+          echo "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean.tar.zst" | sha256sum --check -
+          tar --zstd -xf lean.tar.zst
+          echo "$RUNNER_TEMP/$archive/bin" >> "$GITHUB_PATH"
+      - name: Check proofs and compare TypeScript
+        run: node --import tsx tests/lean-grade/run.ts
