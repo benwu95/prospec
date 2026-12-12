@@ -2,8 +2,8 @@
 feature: sdd-workflow
 status: active
 last_updated: 2026-12-12
-story_count: 61
-req_count: 414
+story_count: 62
+req_count: 416
 ---
 
 # SDD Workflow
@@ -33,6 +33,7 @@ req_count: 414
 - [US-60: Replay Workflow Commands and Compare Mutation Detection](./sdd-workflow/us-60.md)
 - [US-61: Verify Grade Eligibility Against an Executable Model](./sdd-workflow/us-61.md)
 - [US-62: Check Workflow Safety and Conditional Progress](./sdd-workflow/us-62.md)
+- [US-63: Compare Workflow Verification Methods](./sdd-workflow/us-63.md)
 
 - [US-49: Preserve an Abandoned Attempt and Explain a Retry](./sdd-workflow/us-49.md)
 
@@ -112,6 +113,7 @@ req_count: 414
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-12 | compare-workflow-verification | ADDED REQ-TESTS-163; ADDED REQ-TESTS-164 | REQ-TESTS-163, REQ-TESTS-164 |
 | 2026-12-12 | check-workflow-model | ADDED REQ-TESTS-161; ADDED REQ-TESTS-162 | REQ-TESTS-161, REQ-TESTS-162 |
 | 2026-12-12 | lean-grade | ADDED REQ-TESTS-159; ADDED REQ-TESTS-160 | REQ-TESTS-159, REQ-TESTS-160 |
 | 2026-12-12 | unify-workflow-admission | ADDED REQ-LIB-115; ADDED REQ-TESTS-158; MODIFIED REQ-TYPES-106; MODIFIED REQ-LIB-087; MODIFIED REQ-CLI-025 | REQ-LIB-115, REQ-TESTS-158, REQ-TYPES-106, REQ-LIB-087, REQ-CLI-025 |
