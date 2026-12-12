@@ -1,7 +1,7 @@
 ---
 feature: drift-detection
 status: active
-last_updated: 2026-12-04
+last_updated: 2026-12-12
 story_count: 27
 req_count: 110
 ---
@@ -69,6 +69,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-12 | unify-workflow-admission | MODIFIED REQ-SERVICES-062; MODIFIED REQ-TEMPLATES-142 | REQ-SERVICES-062, REQ-TEMPLATES-142 |
 | 2026-12-04 | exclude-ratchet-environment-drafts | MODIFIED REQ-TYPES-083; MODIFIED REQ-TYPES-118; MODIFIED REQ-LIB-111; MODIFIED REQ-SERVICES-093; MODIFIED REQ-TESTS-148 | REQ-TYPES-083, REQ-TYPES-118, REQ-LIB-111, REQ-SERVICES-093, REQ-TESTS-148 |
 | 2026-12-03 | batch-ratchet-blobs | MODIFIED REQ-LIB-111; MODIFIED REQ-TESTS-148; MODIFIED REQ-TEMPLATES-274 | REQ-LIB-111, REQ-TESTS-148, REQ-TEMPLATES-274 |
 | 2026-11-24 | comment-on-fork-prs | ADDED REQ-TESTS-151; MODIFIED REQ-TEMPLATES-091; MODIFIED REQ-SERVICES-027 | REQ-TESTS-151, REQ-TEMPLATES-091, REQ-SERVICES-027 |
