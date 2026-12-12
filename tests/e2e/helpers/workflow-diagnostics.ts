@@ -149,14 +149,15 @@ async function dispatch(cwd: string, target: Target, args: string[]) {
 export async function observe(setup: Setup, target: Target, command: string[], precondition?: string[]) {
   return withFixture(setup, async (cwd, dir) => {
     const revision = fs.existsSync('.git') ? gitIn(process.cwd(), 'rev-parse', 'HEAD') : 'unversioned snapshot';
+    const start = { state: state(dir), route: await route(cwd) };
     if (precondition) await requireSuccess(cwd, precondition);
-    const before = state(dir);
+    const before = precondition ? state(dir) : start.state;
     expect(before.scale).toBe(setup.backfill ? 'backfill' : 'standard');
     if (setup.status === 'story' || setup.status === 'plan') expect(before.tasks).toBe(false);
     if (setup.early) expect([before.review, before.test, before.verifyFile]).toEqual([false, false, false]);
     if (setup.backfill) expect(fs.existsSync(path.join(dir, 'backfill-draft.md'))).toBe(false);
     if (precondition) expect(before.grades.at(-1)).toBe('C');
-    const initial = await route(cwd);
+    const initial = precondition ? await route(cwd) : start.route;
     if (setup.pending) expect(initial.code).toBe('ESCALATE_TO_HUMAN');
     if (setup.status === 'plan' || setup.status === 'tasks') expect(before.verdicts).toEqual([]);
     if (setup.status === 'implemented') {
@@ -180,7 +181,7 @@ export async function observe(setup: Setup, target: Target, command: string[], p
       const attempt = await dispatch(cwd, 'tasks', args);
       followUp = { command: args, exit: attempt.exitCode, after: state(dir), error: attempt.stderr };
     }
-    return { revision, setup, precondition, before, route: initial, command, exit: result.exitCode,
+    return { revision, setup, start, precondition, before, route: initial, command, exit: result.exitCode,
       refusal, metadataChanged, moved, after, next, followUp };
   });
 }

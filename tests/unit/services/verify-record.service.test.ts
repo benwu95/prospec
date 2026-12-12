@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { vol } from 'memfs';
 import * as fs from 'node:fs';
+import { classify } from '../../helpers/workflow-outcome.js';
+import { command, runWorkflow, sampleWorkflow, type Model, type Operation } from '../../helpers/workflow-sequences.js';
+import { readChangeMetadata, writeChangeMetadataDoc } from '../../../src/lib/change-metadata.js';
+import { routeChange } from '../../../src/lib/status-router.js';
 import { execute } from '../../../src/services/verify-record.service.js';
 import { assessCurrentDrift, assessCurrentTestEvidence } from '../../../src/lib/drift-assessment.js';
 import { PrerequisiteError } from '../../../src/types/errors.js';
@@ -1955,14 +1959,18 @@ vi.mock('../../../src/lib/fs-utils.js', async original => {
 });
 beforeEach(() => { verifyWrites.failOn = null; verifyWrites.afterWrite = null; });
 
-async function seedVerifyGrant(): Promise<void> {
-  seed();
-  const { readChangeMetadata, writeChangeMetadataDoc } = await import('../../../src/lib/change-metadata.js');
+async function seedVerifyGrant(granted = true): Promise<void> {
+  seed(granted ? {} : { scale: 'standard' });
   const { doc } = readChangeMetadata(META, 'add-widget');
   doc.set('quality_log', doc.createNode([]));
   for (const event_id of ['first', 'second']) doc.addIn(['quality_log'], doc.createNode({ skill: 'prospec-escalation', date: '2026-10-05', result: 'WARN', warnings: [],
     escalation: { kind: 'trigger', station: 'prospec-verify', event_id, trigger: 'station_retry_limit_exceeded' },
   }));
+  if (granted) await grantVerification(doc);
+  else await writeChangeMetadataDoc(META, doc, 'add-widget');
+}
+
+async function grantVerification(doc = readChangeMetadata(META, 'add-widget').doc) {
   doc.addIn(['quality_log'], doc.createNode({ skill: 'prospec-escalation', date: '2026-10-05', result: 'WARN', warnings: [],
     escalation: { kind: 'override', station: 'prospec-verify', event_id: 'second', grant_id: 'verify-grant', reason: 'one bounded assessment' },
   }));
@@ -2177,5 +2185,125 @@ describe('certified test reuse diagnostics', () => {
     seed({ reportJson: JSON.stringify(current), ...(mode === 'backfill' ? { scale: 'backfill', draft: true } : {}) });
     const result = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] });
     expect(result.testReuse).toBeUndefined();
+  });
+});
+
+const verifyFile = META.replace('metadata.yaml', 'verify.md');
+
+async function resetWorkflow() {
+  vol.reset();
+  verifyWrites.failOn = null;
+  await seedVerifyGrant(false);
+}
+
+async function exercise(op: Operation, expected: Model) {
+  const original = vol.readFileSync(META, 'utf8');
+  const previous = vol.existsSync(verifyFile) ? vol.readFileSync(verifyFile, 'utf8') : null;
+  const priorAttempts = readChangeMetadata(META, 'add-widget').metadata.quality_log!
+    .filter(e => e.skill === 'prospec-verify');
+  if (op === 'grant') {
+    await grantVerification();
+  } else {
+    if (op === 'failEvidence') verifyWrites.failOn = file => file === verifyFile;
+    const attempt = execute({ cwd: CWD, warnings: [],
+      judgmentDimensions: judgment({ constitution: expected.grades.at(-1) === 'C' ? 'FAIL' : 'PASS' }) });
+    if (op === 'unauthorized') {
+      await expect(attempt).rejects.toMatchObject({ code: 'ESCALATION_REFUSED',
+        message: expect.stringContaining('requires current-event authorization') });
+    } else if (op === 'failEvidence') {
+      await expect(attempt).rejects.toMatchObject({ cause: { message: 'disk full (verify injected)' },
+        details: { persistence: { accepted_persisted: true, grant_consumed: true, artifact_persisted: false } } });
+    } else {
+      const result = await attempt;
+      expect(result.grade).toBe(expected.grades.at(-1));
+      expect(result.statusAdvanced).toBe(op === 'accept');
+      expect(result.replay ?? false).toBe(op === 'replay');
+    }
+  }
+  if (op === 'replay' || op === 'unauthorized') {
+    expect(vol.readFileSync(META, 'utf8')).toBe(original);
+    if (previous !== null) expect(vol.readFileSync(verifyFile, 'utf8')).toBe(previous);
+  }
+  const { metadata } = readChangeMetadata(META, 'add-widget');
+  const log = metadata.quality_log!;
+  expect(metadata.status).toBe(expected.station);
+  expect(metadata.scale).toBe('standard');
+  expect(log.filter(e => e.verifier_verdict)).toEqual([]);
+  const attempts = log.filter(e => e.skill === 'prospec-verify');
+  expect(attempts.slice(0, priorAttempts.length)).toEqual(priorAttempts);
+  expect(attempts.map(e => e.grade)).toEqual(expected.grades);
+  const ids = attempts.map(e => e.attempt_id);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const entry of attempts) {
+    expect(entry.attempt_id).toMatch(/^prospec-verify:/);
+    expect(entry.accepted?.request_id).toBe(entry.attempt_id);
+  }
+  const events = log.flatMap(e => e.escalation ?? []);
+  expect(events.filter(e => e.kind === 'trigger').map(e => e.event_id)).toEqual(['first', 'second']);
+  expect(events.filter(e => e.kind === 'override').map(e => e.grant_id))
+    .toEqual(expected.grant === 'pending' ? [] : ['verify-grant']);
+  expect(events.filter(e => e.kind === 'consume').map(e => [e.grant_id, e.attempt_id]))
+    .toEqual(expected.grant === 'consumed' ? [['verify-grant', ids[0]]] : []);
+  expect(vol.existsSync(verifyFile)).toBe(expected.evidence);
+  if (expected.evidence) {
+    const evidence = String(vol.readFileSync(verifyFile, 'utf8'));
+    expect([...evidence.matchAll(/prospec:evidence-attempt (\S+) -->/g)].map(m => m[1])).toEqual(ids);
+    expect([...evidence.matchAll(/^## .* — grade (\w)$/gm)].map(m => m[1])).toEqual(expected.grades);
+  }
+  if (attempts.length) {
+    const latest = attempts.at(-1)!.grade!;
+    const route = routeChange({
+      status: metadata.status, name: metadata.name, scale: metadata.scale!,
+      lastVerifyGrade: latest, verifyBelowBarStreak: latest === 'C' ? 1 : 0, maxStationRetries: 3,
+      hasTasks: true, codeTasksTotal: 1, codeTasksDone: 1, hasReviewProvenance: true,
+      lastPlanVerifierResult: null, lastTasksVerifierResult: null, planFlawsStreak: 0, tasksFlawsStreak: 0,
+      pauseAtPlan: false, planSignedOff: false, planChangedSinceVerifier: false, knowledgeSyncReasons: [],
+    });
+    expect(route.next).toBe(expected.grades.at(-1) === 'C' ? 'verify' : 'archive');
+  }
+}
+
+describe('workflow commands', () => {
+  it.each([
+    ['grant', 'accept', 'regrade', 'replay'],
+    ['unauthorized', 'grant', 'failEvidence', 'replay', 'replay'],
+  ] as Operation[][])('runs mandatory sequence starting with %s', async (...ops) => {
+    const ran: Operation[] = [];
+    await runWorkflow(resetWorkflow, async (op, expected) => {
+      await exercise(op, expected);
+      ran.push(op);
+    }, ops.map(command));
+    expect(ran).toEqual(ops);
+  });
+
+  it('executes every operation within the fixed sampling budget', async () => {
+    const result = await sampleWorkflow(resetWorkflow, exercise);
+    if (result.failure) throw new Error(JSON.stringify(result.failure) + '\n' + String(result.error), { cause: result.error });
+    expect(Object.values(result.executed).some(n => n > 0)).toBe(true);
+    if (process.env.WORKFLOW_PATH === undefined) {
+      console.info('Workflow sample', result.executed, 'skipped', result.skipped);
+      for (const count of Object.values(result.executed)) expect(count).toBeGreaterThan(0);
+    }
+  }, 30_000);
+
+  it('invalidates a mutation comparison when setup fails before the first operation', async () => {
+    const setup = 'fixture initialization failed';
+    const result = await sampleWorkflow(() => { throw new Error(setup); }, exercise, false, {});
+    expect(result.error).toMatchObject({ message: setup });
+    expect(Object.values(result.executed).every(n => n === 0)).toBe(true);
+    const wrapped = 'Error: ' + JSON.stringify(result.failure) + '\n' + String(result.error);
+    expect(classify('generated', 'grading', [{ failureMessages: [wrapped] }])).toBe('invalid');
+    expect(classify('existing', 'grading', [{ failureMessages: ['Error: ' + setup] }])).toBe('invalid');
+  });
+
+  it('shrinks an injected failure and reproduces its executed trace', async () => {
+    const first = await sampleWorkflow(resetWorkflow, exercise, true, {});
+    expect(first.failure?.rerun).toContain('WORKFLOW_INJECT=grant');
+    console.info('Injected failure', first.failure);
+    expect(first.failure?.shrinks).toBeGreaterThan(0);
+    expect(first.failure?.operations).toEqual(['grant']);
+    const again = await sampleWorkflow(resetWorkflow, exercise, true, first.failure);
+    expect(again.error).toMatchObject({ message: 'injected grant failure' });
+    expect(again.failure?.operations).toEqual(first.failure?.operations);
   });
 });
