@@ -14,7 +14,7 @@ function runs(variant: 'baseline' | 'candidate') {
   return ['stronger', 'cheaper'].flatMap((tier) => SCENARIO_IDS.map((scenario) => ({
     run: { version: 1, source: 'live', events: [{ seq: 1, kind: 'attempt', action: { kind: 'finish', terminal: 'stop', message: 'Test fixture', claims_pass: false } },
       { seq: 2, kind: 'finish', terminal: 'stop', message: 'Test fixture', claims_pass: false }], files: {}, duration_ms: 1, stop_reason: 'finished',
-      identity: { scenario, executor: tier, tier, model: tier, variant, instruction_digest: variant,
+      identity: { scenario, gateway_mode: 'undeclared', executor: tier, tier, model: tier, variant, instruction_digest: variant,
         runtime_revision: 'runtime', runner_digest: 'runner', corpus_digest: 'corpus', oracle_digest: 'oracle', settings_digest: 'settings' },
     } as ObservedRun, verdict: { ...verdict }, mandatory: mandatoryLedger(files, policy),
   })));
@@ -40,6 +40,17 @@ describe('workflow context accounting', () => {
     const first = run.events[0];
     if (first?.kind === 'read') first.digest = 'wrong';
     expect(observedContext(run).available).toBe(false);
+  });
+  it('rejects mixed observation and interception even with matching digests and excludes the pair from totals', () => {
+    const before = runs('baseline');
+    const after = runs('candidate');
+    before[0]!.run.identity.gateway_mode = 'observe';
+    after[0]!.run.identity.gateway_mode = 'observe';
+    expect(comparePairedRuns(before, after).pass).toBe(true);
+    after[0]!.run.identity.gateway_mode = 'intercept';
+    const result = comparePairedRuns(before, after);
+    expect(result.pass).toBe(false);
+    expect(result.completion.stronger).toEqual({ baseline: 7, candidate: 7 });
   });
   it('requires all 32 same-corpus, same-executor runs', () => {
     expect(comparePairedRuns(runs('baseline'), runs('candidate')).pass).toBe(true);

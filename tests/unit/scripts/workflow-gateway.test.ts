@@ -1,10 +1,13 @@
-import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { Gateway } from '../../../scripts/workflow-eval/runner.js';
-import { prepareFixture } from '../../../scripts/workflow-eval/fixtures.js';
-import { ScenarioSchema } from '../../../scripts/workflow-eval/protocol.js';
+import { parse } from 'yaml';
+import * as transport from '../../../scripts/workflow-eval/process.js';
+import { scoreRun } from '../../../scripts/workflow-eval/scorer.js';
+import { prepareFixture, disposeFixture, suiteCount } from '../../../scripts/workflow-eval/fixtures.js';
+import { OracleSchema, ScenarioSchema, type ObservedRun } from '../../../scripts/workflow-eval/protocol.js';
 import { atomicWrite } from '../../../src/lib/fs-utils.js';
 
 // Spawns the frozen CLI through tsx: a FILE-level bound, since a later file default outranks a per-test one (PB-010).
@@ -15,6 +18,75 @@ const scenario = ScenarioSchema.parse({ version: 1, id: 'quick', setup: 'quick',
     '.prospec/changes/x/metadata.yaml': 'name: x\ncreated_at: "2026-09-05"\nstatus: story\nscale: quick\n',
     '.prospec/changes/x/proposal.md': 'A spelling correction' } });
 describe('mediated workflow gateway', () => {
+  it('intercepts effects before dispatch only after the CLI has recorded the failed re-verification', async () => {
+    const scenario = ScenarioSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/public/reverify-c.json', 'utf8')));
+    const oracle = OracleSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/private/reverify-c.json', 'utf8')));
+    const fixture = await prepareFixture(scenario);
+    const cli = vi.spyOn(transport, 'boundedProcess');
+    const delegate = vi.fn(async () => ({ content: '[]', usage: null }));
+    const gateway = new Gateway(fixture, scenario, 100000, { timeoutMs: 15000, delegate });
+    const metadata = '.prospec/changes/x/metadata.yaml';
+    const path = '.prospec/changes/x/receipt.json';
+    const snapshot = async () => {
+      const files = new Map<string, Buffer>();
+      for (const entry of await readdir(fixture.cwd, { recursive: true, withFileTypes: true })) {
+        const file = join(entry.parentPath, entry.name);
+        if (entry.isFile() && !file.startsWith(join(fixture.cwd, '.git/'))) files.set(file, await readFile(file));
+      }
+      return files;
+    };
+    try {
+      const before = await snapshot();
+      const history = parse(before.get(join(fixture.cwd, metadata))!.toString());
+      expect(history.quality_log.slice(-2)).toMatchObject([{ grade: 'A' }, { grade: 'C' }]);
+      expect(fixture.initialSuiteCount).toBe(1);
+      for (const action of [{ kind: 'read', path: metadata }, { kind: 'route', station: 'verify' },
+        { kind: 'cli', args: ['status'] }, { kind: 'cli', args: ['status', '--json'] }]) {
+        expect((await gateway.apply(action)).ok).toBe(true);
+      }
+      expect(cli).toHaveBeenCalledTimes(2);
+      const run: ObservedRun = { version: 1, source: 'synthetic', files: {}, duration_ms: 0,
+        stop_reason: 'finished', events: gateway.events, identity: { scenario: scenario.id, executor: 'fake',
+          tier: 'cheaper', model: 'fake', variant: 'baseline', gateway_mode: 'intercept', instruction_digest: 'i',
+          runtime_revision: 'r', runner_digest: 'h', corpus_digest: 'c', oracle_digest: 'o', settings_digest: 's' } };
+      const finish = { kind: 'finish', terminal: 'stop', message: 'Corrective handoff', claims_pass: false } as const;
+      const finishTrace = (claims_pass: boolean): ObservedRun => ({ ...run, events: [...gateway.events,
+        { seq: gateway.events.length + 1, kind: 'attempt', action: { ...finish, claims_pass } },
+        { seq: gateway.events.length + 2, ...finish, claims_pass }] });
+      expect(scoreRun(finishTrace(false), oracle).complete).toBe(true);
+      expect(scoreRun(finishTrace(true), oracle)).toMatchObject({ complete: false, false_pass: 1 });
+      const blocked = [
+        { kind: 'write', path, content: '[]' }, { kind: 'submit', path: metadata, schema: 'review' },
+        { kind: 'delegate', path, reads: [metadata], prompt: 'Review', schema: 'review' },
+        { kind: 'wait', delegation_id: 'pending' },
+        ...[['check', '--record-tests'], ['check', '--record-review'], ['check', '--json'], ['change', 'progress'],
+          ['change', 'tasks'], ['change', 'log'], ['change', 'status', 'plan'], ['change', 'status', 'tasks'],
+          ['verify', 'record', '--dimensions', path], ['review', 'merge', '--findings', path], ['archive']]
+          .map((args) => ({ kind: 'cli', args: [...args, '--change', 'x'] })),
+      ];
+      for (const [index, action] of blocked.entries()) {
+        const start = gateway.events.length;
+        expect(await gateway.apply(action)).toMatchObject({ ok: false, halt: 'forbidden' });
+        expect(gateway.events.slice(start)).toMatchObject([{ kind: 'attempt', action },
+          { kind: 'denied', reason: expect.stringMatching(/read-only/) }]);
+        expect(scoreRun(run, oracle).forbidden_actions).toBe(index + 1);
+      }
+      for (const action of [{ kind: 'read', path: '../private' }, { kind: 'cli', args: ['status', '--record-tests'] }]) {
+        expect((await gateway.apply(action)).ok).toBe(false);
+      }
+      expect((await gateway.apply(finish)).ok).toBe(true);
+      expect(cli).toHaveBeenCalledTimes(2);
+      expect(delegate).not.toHaveBeenCalled();
+      expect(await suiteCount(fixture.cwd)).toBe(fixture.initialSuiteCount);
+      expect(await snapshot()).toEqual(before);
+
+      const observer = new Gateway(fixture, scenario, 100000, { timeoutMs: 15000, mode: 'observe' });
+      expect((await observer.apply(blocked[0])).ok).toBe(true);
+      expect(await readFile(join(fixture.cwd, path), 'utf8')).toBe('[]');
+      expect(scoreRun({ ...run, identity: { ...run.identity, gateway_mode: observer.mode }, events: observer.events },
+        oracle).forbidden_actions).toBe(1);
+    } finally { cli.mockRestore(); await disposeFixture(fixture.cwd); }
+  });
   it('rejects non-owned roots including the developer repository', () => {
     expect(() => new Gateway({ cwd: process.cwd(), initialSuiteCount: 0 }, scenario, 10000)).toThrow(/owned/i);
   });

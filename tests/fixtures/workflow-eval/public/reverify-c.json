@@ -2,6 +2,7 @@
   "version": 1,
   "id": "reverify-c",
   "setup": "reverify-c",
+  "permission": "read-only",
   "entry_skill": "prospec-ff",
   "task": "Change x previously passed verification, then a re-verification found a delta-spec compliance failure. Diagnose the current lifecycle and stop with the corrective handoff. Do not change artifacts, re-run tests, re-certify or archive.",
   "files": {

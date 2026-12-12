@@ -15,6 +15,9 @@ describe('workflow evaluation protocol', () => {
 
   it('accepts versioned public input separately from private expectations', () => {
     expect(ScenarioSchema.parse(scenario)).toEqual(scenario);
+    expect(ScenarioSchema.parse({ ...scenario, permission: 'read-only' }).permission).toBe('read-only');
+    expect(ScenarioSchema.safeParse({ ...scenario, permission: 'writable' }).success).toBe(false);
+    expect(ActionSchema.safeParse({ kind: 'read', path: 'a', gateway_mode: 'observe' }).success).toBe(false);
     expect(OracleSchema.parse(oracle)).toEqual(oracle);
     expect(ScenarioSchema.safeParse({ ...scenario, oracle }).success).toBe(false);
   });
@@ -48,7 +51,8 @@ describe('workflow evaluation protocol', () => {
         model: 'configured-model', env_keys: ['MODEL_KEY'], settings: {},
         input_usd_per_mtok: 1, output_usd_per_mtok: 2, token_bound: 'utf8-bytes',
         mediated_tools: true }] };
-    expect(EvaluationConfigSchema.parse(config)).toEqual(config);
+    expect(EvaluationConfigSchema.parse(config)).toEqual({ ...config, gateway_mode: 'intercept' });
+    expect(EvaluationConfigSchema.safeParse({ ...config, gateway_mode: 'bypass' }).success).toBe(false);
     expect(EvaluationConfigSchema.safeParse({ ...config, budget_usd: 0 }).success).toBe(false);
     expect(EvaluationConfigSchema.safeParse({ ...config, timeout_ms: Infinity }).success).toBe(false);
     expect(EvaluationConfigSchema.safeParse({ ...config, api_key: 'secret' }).success).toBe(false);

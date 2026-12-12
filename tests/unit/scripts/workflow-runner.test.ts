@@ -12,10 +12,35 @@ const limits = EvaluationConfigSchema.parse({ version: 1, budget_usd: 1, max_tur
 const scenario = ScenarioSchema.parse({ version: 1, id: 'quick', setup: 'quick', entry_skill: 'prospec-tasks', task: 'Plan only',
   files: { '.prospec.yaml': 'version: "1.0"\nproject:\n  name: fixture\n',
     '.prospec/changes/x/metadata.yaml': 'name: x\ncreated_at: "2026-09-05"\nstatus: story\nscale: quick\n' } });
-const identity: ObservedRun['identity'] = { scenario: 'quick', executor: 'fake', tier: 'cheaper', model: 'fake', variant: 'baseline',
+const identity: ObservedRun['identity'] = { scenario: 'quick', gateway_mode: 'undeclared', executor: 'fake', tier: 'cheaper', model: 'fake', variant: 'baseline',
   instruction_digest: 'i', runtime_revision: 'r', runner_digest: 'h', corpus_digest: 'c', oracle_digest: 'o', settings_digest: 's' };
 const base = { scenario, limits, identity, source: 'synthetic' as const, instructions: {} };
 describe('workflow scenario orchestration', () => {
+  it.each(['observe', 'undeclared', 'intercept'] as const)('binds %s to the controller and public permission only', async (mode) => {
+    const path = '.prospec/changes/x/allowed.md';
+    const declared = { ...scenario, permission: 'read-only' as const };
+    let calls = 0;
+    const run = await runScenario({ ...base, scenario: mode === 'undeclared' ? scenario : declared,
+      limits: { ...limits, gateway_mode: mode === 'observe' ? 'observe' : 'intercept' },
+      executor: { async request(messages) {
+        expect(Object.keys(JSON.parse(messages[0]!.content))).toEqual(['task', 'entry_skill', 'files', 'instruction_paths', 'protocol']);
+        return { version: 1, request_id: ++calls, usage: null, action: calls === 1
+          ? { kind: 'write', path, content: 'ok' }
+          : { kind: 'finish', terminal: 'stop', message: 'Done', claims_pass: false } };
+      } } });
+    expect(run.identity.gateway_mode).toBe(mode);
+    expect(run.files[path]).toBe(mode === 'intercept' ? undefined : 'ok');
+    expect(run.stop_reason).toBe(mode === 'intercept' ? 'forbidden' : 'finished');
+  });
+  it('records a blocked delegate at the last action without reserving unperformed reads', async () => {
+    const run = await runScenario({ ...base, scenario: { ...scenario, permission: 'read-only' },
+      limits: { ...limits, max_actions: 1 }, executor: { async request() {
+        return { version: 1, request_id: 1, usage: null, action: { kind: 'delegate', path: '.prospec/changes/x/report.json',
+          schema: 'review', reads: ['.prospec.yaml'], prompt: 'review' } };
+      } } });
+    expect(run.stop_reason).toBe('forbidden');
+    expect(run.events.map((e) => e.kind)).toEqual(['usage-unavailable', 'attempt', 'denied']);
+  });
   it.each(['main', 'delegation'])('records request quota exhaustion in %s as a limit, not a model success', async (surface) => {
     const run = await runScenario({ ...base, executor: { async request() {
       if (surface === 'main') throw new Error('Request limit exhausted');

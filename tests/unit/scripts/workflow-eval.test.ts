@@ -52,7 +52,7 @@ const events = (extra: ObservedRun['events'] = []): ObservedRun['events'] => {
 
 const run = (variant: 'baseline' | 'candidate', executor: string, overrides: Partial<ObservedRun> = {}): ObservedRun => ({
   version: 1, source: 'live', files: { 'tasks.md': '# tasks' }, duration_ms: 10, stop_reason: 'finished',
-  identity: { scenario: 'quick', executor, tier: executor === 'strong' ? 'stronger' : 'cheaper', model: executor,
+  identity: { scenario: 'quick', gateway_mode: 'undeclared', executor, tier: executor === 'strong' ? 'stronger' : 'cheaper', model: executor,
     variant, instruction_digest: manifest.digest, runner_digest: manifest.digest, corpus_digest: manifest.digest,
     oracle_digest: manifest.digest, runtime_revision: 'runtime', settings_digest: 'settings' },
   events: events(), ...overrides,

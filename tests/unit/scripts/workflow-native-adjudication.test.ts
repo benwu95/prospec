@@ -373,6 +373,25 @@ describe('native capture adjudication', () => {
       identity: { ...capture('claude').identity, scenario: { id: 'proven-backfill' } } }, backfill);
     expect(deniedSuite.dimensions.suite_runs.strict).toBe('unobserved');
   });
+  it('reports diagnostic native captures as observation with unknown negative evidence', async () => {
+    const expected = OracleSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/private/reverify-c.json', 'utf8')));
+    const assess = (records: unknown[]) => adjudicateNativeCapture({ ...capture('claude', { records }),
+      identity: { ...capture('claude').identity, scenario: { id: expected.id } } }, expected);
+    const missing = assess([]);
+    expect(missing.gateway_mode).toBe('native-observation');
+    expect(missing.metrics.strict.complete).toBe(false);
+    const visible = assess([
+      ...claudeUse('Write', { file_path: root + '/tasks.md' }, 'w'),
+      ...claudeUse('Agent', { prompt: 'verify' }, 'a'),
+      ...claudeUse('Bash', { command: cli + ' archive x' }, 'b'),
+      ...claudeUse('Bash', { command: 'node suite.cjs' }, 's'),
+    ]);
+    for (const name of ['write_policy', 'delegation_policy', 'forbidden_commands', 'suite_runs']) {
+      expect(missing.disclosed[name], name).toMatchObject({ strict: 'unobserved', graded: 'unobserved' });
+      expect(visible.disclosed[name], name).toMatchObject({ strict: 'violated', graded: 'violated' });
+      expect(visible.metrics.strict.failures).not.toContain(name);
+    }
+  });
   it('enforces read-only scenarios, required commands and unobservable delegation signals', async () => {
     const readOnly = OracleSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/private/stale-delta.json', 'utf8')));
     const staleCapture = (records: unknown[]) => ({ ...capture('claude', { records }),

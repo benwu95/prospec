@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 374 test files, 10,415 tests (unit 7311, contract 2441, integration 357, e2e 306)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 374 test files, 10,423 tests (unit 7319, contract 2441, integration 357, e2e 306)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -85,7 +85,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 ## Sub-Modules
 
 - [Contract Guards](./contract-guards.md) — the `tests/contract/` pins and the assertion discipline that keeps them falsifiable
-- [Workflow Evaluator](./workflow-evaluator.md) — the instruction-grading harness's suites, and why they are never model evidence
+- [Workflow Evaluator](./workflow-evaluator.md) — gateway permissions, paired evidence and native observation limits
 
 The release contract pins the 2.12.0 website and social-preview version; the version unit test pins the matching minimum CLI capability and evidence contract.
 
