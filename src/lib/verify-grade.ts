@@ -1,8 +1,7 @@
 import type { QualityDimension, VerifyGrade, GateResult } from '../types/change.js';
 
 /**
- * The prospec-verify S/A/B/C/D decision table as a pure function — the
- * executable copy of the grading rules in `skills/prospec-verify.hbs`.
+ * The decision table and the inputs projected into Verify guidance.
  *
  * Post-#107 there is NO engine-unavailability WARN exemption class: the CLI is
  * a required file, so "the engine could not run" is a STOP before verify ever
@@ -19,6 +18,17 @@ export const GRADE_A_WARN_BUDGET = 2;
 
 /** Grade C tolerates at most this many FAILed dimensions; more is D. */
 export const GRADE_C_FAIL_CEILING = 2;
+
+export const GRADE_RULES = {
+  clean: 'S',
+  within_budget: 'A',
+  over_budget: 'B',
+  within_ceiling: 'C',
+  over_ceiling: 'D',
+  self_cap: 'A',
+} as const satisfies Record<string, VerifyGrade>;
+
+export const WARNING_RESULTS: readonly QualityDimension['result'][] = ['WARN', 'not-adjudicated'];
 
 /**
  * Whether any judgment dimension was graded in the same context that produced
@@ -40,7 +50,7 @@ export function applySelfVerifiedCap(
   grade: VerifyGrade,
   judgmentDimensions: QualityDimension[],
 ): VerifyGrade {
-  return grade === 'S' && isSelfVerified(judgmentDimensions) ? 'A' : grade;
+  return grade === GRADE_RULES.clean && isSelfVerified(judgmentDimensions) ? GRADE_RULES.self_cap : grade;
 }
 
 export function computeGrade(
@@ -48,12 +58,10 @@ export function computeGrade(
   warnings: string[],
 ): VerifyGrade {
   const failCount = dimensions.filter((d) => d.result === 'FAIL').length;
-  if (failCount > GRADE_C_FAIL_CEILING) return 'D';
-  if (failCount > 0) return 'C';
+  if (failCount > GRADE_C_FAIL_CEILING) return GRADE_RULES.over_ceiling;
+  if (failCount > 0) return GRADE_RULES.within_ceiling;
 
-  const warnLikeDimensions = dimensions.filter(
-    (d) => d.result === 'WARN' || d.result === 'not-adjudicated',
-  );
+  const warnLikeDimensions = dimensions.filter((d) => WARNING_RESULTS.includes(d.result));
   // A WARN dimension whose warning string was not spelled out still counts —
   // the budget can never be dodged by omitting the narrative.
   const effectiveWarnCount = Math.max(warnings.length, warnLikeDimensions.length);
@@ -65,9 +73,9 @@ export function computeGrade(
     // judgment grade is a self-verification, not independent evidence, so it
     // caps at A: the cap is applied HERE (not as a WARN) so it can never push an
     // already-warned run below A — it only prevents the top grade.
-    return isSelfVerified(dimensions) ? 'A' : 'S';
+    return applySelfVerifiedCap(GRADE_RULES.clean, dimensions);
   }
-  return effectiveWarnCount <= GRADE_A_WARN_BUDGET ? 'A' : 'B';
+  return effectiveWarnCount <= GRADE_A_WARN_BUDGET ? GRADE_RULES.within_budget : GRADE_RULES.over_budget;
 }
 
 /** The quality_log gate three-state derived from the grade: S/A PASS, B WARN, C/D FAIL. */

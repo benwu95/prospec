@@ -7347,6 +7347,50 @@ describe('Structured quality_log (issue #61)', () => {
     const verify = () => renderTemplate('skills/prospec-verify.hbs', TEMPLATE_CONTEXT);
     const review = () => renderTemplate('skills/prospec-review.hbs', TEMPLATE_CONTEXT);
 
+    it('keeps deployed grade guidance in sync with the current rules on every host', () => {
+      const fresh = verify();
+      const sections = ['### When a machine check skips', '## Report Format', '## Record & Status Update'];
+      for (const { skillPath } of Object.values(AGENT_CONFIGS)) {
+        const file = path.join(skillPath, 'prospec-verify', 'SKILL.md');
+        const deployed = fs.readFileSync(file, 'utf8');
+        let previous = -1;
+        for (const heading of sections) {
+          expect(deployed.indexOf(heading), file).toBeGreaterThan(previous);
+          previous = deployed.indexOf(heading);
+          const expected = sectionOf(fresh, heading);
+          expect(expected.trim(), heading).not.toBe('');
+          expect(sectionOf(deployed, heading), file).toBe(expected);
+        }
+      }
+    });
+
+    it('explains grade boundaries and the separate recording prerequisite', () => {
+      const content = verify();
+      const report = sectionOf(content, '## Report Format');
+      const rows = report.match(/^Quality Grade: .*?\n([\s\S]*?)^```/m)?.[1];
+      expect(rows?.trim().split(/\r?\n/)).toEqual([
+        'S (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment',
+        expect.stringMatching(/^A \(Good\): (?:(?:≤|<=) 2 WARN|at most two WARNs?), no FAIL, S unavailable$/i),
+        'B (Fair): > 2 WARN, no FAIL',
+        'C (Needs Improvement): Has FAIL (<= 2)',
+        'D (Poor): FAIL count (> 2)',
+        '',
+        'Deployment Recommendation:',
+        '- S, A: Ready to deploy',
+        '- B: Recommended to fix before deploying',
+        '- C, D: Not recommended for deployment',
+      ]);
+      expect(flat(report)).toContain('greater of two counts — warning strings and dimensions marked WARN or not-adjudicated. FAIL takes precedence.');
+      expect(flat(report)).toContain('a judgment the implementing session graded itself can reach at most A');
+      const record = sectionOf(content, '## Record & Status Update');
+      expect(flat(record)).toContain('Recording requires `implemented` or `verified`. S/A alone cannot skip implementation.');
+      expect(record.match(/^- on .+?\./gm)).toEqual([
+        '- on **S/A** atomically advances an implemented change to `status: verified`.',
+        '- on **B/C/D** leaves `status` unchanged.',
+      ]);
+      expect(flat(record)).toContain('A change whose latest grade is B/C/D is NOT archivable.');
+    });
+
     it('labels every dimension with its adjudicator and names the fact source', () => {
       const content = verify();
       // per-dimension labels — a reader must never have to guess who decided

@@ -2,10 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Handlebars from 'handlebars';
+import { VERIFY_GRADES } from '../types/change.js';
 import { REVIEW_LENSES } from '../types/review-lenses.js';
 import { TemplateError } from '../types/errors.js';
 import { BUNDLED_TEMPLATES } from './bundled-templates.js';
 import { renderStationReferenceSlot } from './skill-reference-map.js';
+import { GRADE_A_WARN_BUDGET, GRADE_C_FAIL_CEILING, GRADE_RULES, WARNING_RESULTS, gradeAdvancesStatus } from './verify-grade.js';
+import { REVIEWABLE_STATUSES } from './workflow-admission.js';
 
 // Singleton Handlebars instance with helpers and partials registered
 let initialized = false;
@@ -65,6 +68,16 @@ function registerHelpers(): void {
   );
 
   Handlebars.registerHelper('reviewLenses', () => REVIEW_LENSES);
+  Handlebars.registerHelper('verifyGrades', () => ({
+    ...GRADE_RULES,
+    grades: VERIFY_GRADES,
+    warn_budget: GRADE_A_WARN_BUDGET,
+    fail_ceiling: GRADE_C_FAIL_CEILING,
+    warning_results: WARNING_RESULTS,
+    advancing: VERIFY_GRADES.filter(gradeAdvancesStatus),
+    holding: VERIFY_GRADES.filter(grade => !gradeAdvancesStatus(grade)),
+    reviewable: REVIEWABLE_STATUSES,
+  }));
 
   // {{isoDate}} — current ISO 8601 date string
   Handlebars.registerHelper('isoDate', () => new Date().toISOString());

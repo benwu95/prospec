@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 374 test files, 10,411 tests (unit 7309, contract 2439, integration 357, e2e 306)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 374 test files, 10,415 tests (unit 7311, contract 2441, integration 357, e2e 306)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -16,7 +16,7 @@
 | `tests/contract/*.test.ts` | Format, registry, public-document and trust-zone pins, including bare Skill identities, host invocation matrices, registry↔program help completeness (both directions), skill negative-scope / bare-trigger hygiene, README parity, website release/version/social-preview readiness, and deployed artifacts — see [Contract Guards](./contract-guards.md). |
 | `tests/unit/scripts/counts-*.test.ts` | Registry targets (one inventory total per site language), stamped local report, queue fallback; in-suite `sync-counts` needs `--from`. |
 | `tests/integration/*.test.ts` | Init, change, upgrade, archive, four-host sync, station drift mutations. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |
-| `tests/e2e/cli-*.test.ts` | In-process CLI via `helpers/run-cli.ts`, including MCP cwd/stdout. See [verification choices](../../../../tests/workflow-verification.md), [workflow diagnostics](../../../../tests/workflow-invariants.md) and [TLC model](../../../../tests/workflow-model/README.md). |
+| `tests/e2e/cli-*.test.ts` | `helpers/run-cli.ts` (MCP cwd/stdout). [Methods](../../../../tests/workflow-verification.md), [diagnostics](../../../../tests/workflow-invariants.md), [TLC](../../../../tests/workflow-model/README.md), [grade drift](../../../../tests/verify-grade-guidance.md) |
 | `tests/e2e/cli-subprocess-smoke.test.ts` · `startup-modules.test.ts` | Real-subprocess coverage, including retired-command refusal in compiled and bundled entries, that lives outside the JS module boundary — shebang + bundled bin, exit-code propagation, non-TTY color (setup-color), mcp stdio startup; and the startup module-graph guard (REQ-CLI-045). Spawn `dist/cli/index.js`, so need `pnpm build`. |
 | `tests/helpers/` | `mandatory-loads` / `station-references` project baselines. `git-fixture` provides `GIT_ID`, `gitIn` (identity, maintenance off), `imageOf` (bytes/modes). `no-child-process` blocks spawns in memfs. Use `private-tmpdir`’s `usePrivateTmpdir(label)` per snapshot suite to isolate tmpdir and snapshotRoot until afterAll. Ticket cleanup races workers. `routing-facts-grid` supplies status facts. See workflow diagnostics for fast-check verify-record replay and `compare-workflow.ts`. It shares `grading-mutant.ts` with the [optional Lean checks](../../../../tests/lean-grade/README.md). Keep mutations local. |
 | `tests/setup-env.ts` | vitest `setupFiles`: deletes `PROSPEC_PAUSE_AT` so a developer's or CI runner's pause override never reroutes a `status` assertion (in-process and spawned alike); a test of the override passes `env` or `vi.stubEnv` explicitly |
@@ -37,7 +37,7 @@
 Lens changes require independent eight-lens expectations, alias/custom and threshold matrices, supplied/omitted/rejected merge identity checks, direct renderer and host-sync contracts. Mutations removing the must-run guard or a required lens/classification must fail behavior tests, independently of exact token baselines; retain both aggregate ceiling anchors.
 
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
-2. **Add a contract test** — see [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, guidance and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
+2. **Add a contract test** — [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, grade rows and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
 4. **Add an E2E case** — Use `runCli` against src. Pin startup, hints and outcomes. `cli-workflow-diagnostics` checks refusal, bytes and routes. Seed audits and merges via CLI helpers. Build before `cli-subprocess-smoke`.
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.

@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-12T18:14:45.318Z
-    source_digest: source-v1:3fbeee29e82c892958c36dec1df863d6b9ae2096d87afa529c5961adf08da995
+    last_verified: 2026-12-12T21:05:30.594Z
+    source_digest: source-v1:f1ced944443db653cbe687e5a8c9b7a6ac1b4f0a439f351b1a1d578ed8780811
   - name: services
     description: One `execute()` service per command, shared agent guidance — init /
       quickstart / upgrade, knowledge init + update, change story / plan / tasks
@@ -312,11 +312,11 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-12T17:58:54.656Z
-    source_digest: source-v1:adb8f3db307ddffd9a02c1ae7ae362595e7d8ccde683bdfc5144c732637a803e
+    last_verified: 2026-12-12T21:05:30.594Z
+    source_digest: source-v1:5343ab22ffdf40186015876da82870f0555c5043248b441c66c17732663b4573
   - name: tests
-    description: 4-layer test suite — 374 files, 10,411 tests (unit 7309 + contract
-      2439 + integration 357 + e2e 306). Covers format and public-document
+    description: 4-layer test suite — 374 files, 10,415 tests (unit 7311 + contract
+      2441 + integration 357 + e2e 306). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
       in-memory transport. Real-worktree history fixtures cover publication
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-12T20:32:16.253Z
-    source_digest: source-v1:38df3d3297e66c0c35b6d1695ad078301a2e96dd4ed377bec5f731fa2d15ab84
+    last_verified: 2026-12-12T21:19:25.112Z
+    source_digest: source-v1:31e4ff52ad31b3c0881407823cb83da85f2bceb05b19e39a641b26b2832e1a46

@@ -9,6 +9,7 @@ import {
   GRADE_C_FAIL_CEILING,
 } from '../../../src/lib/verify-grade.js';
 import type { QualityDimension } from '../../../src/types/change.js';
+import { gradeBelowBar, requireReviewableStatus } from '../../../src/lib/workflow-admission.js';
 
 const dim = (name: string, result: QualityDimension['result']): QualityDimension => ({
   name,
@@ -26,6 +27,27 @@ const allPass: QualityDimension[] = [
 ];
 
 describe('computeGrade', () => {
+  it('counts the larger of warning narratives and warning-like dimensions, after failures', () => {
+    const warnings = [dim('tests', 'not-adjudicated'), dim('knowledge', 'WARN')];
+    expect(computeGrade(warnings, ['one', 'two'])).toBe('A');
+    expect(computeGrade([...warnings, dim('constitution', 'WARN')], [])).toBe('B');
+    expect(computeGrade([dim('tests', 'FAIL'), dim('knowledge', 'FAIL')], ['a', 'b', 'c'])).toBe('C');
+  });
+
+  it('distinguishes an eligible grade from permission to record it', () => {
+    for (const grade of [computeGrade(allPass, []), computeGrade(allPass, ['one'])]) {
+      expect(gradeAdvancesStatus(grade)).toBe(true);
+      expect(gradeBelowBar(grade)).toBe(false);
+    }
+    expect(gradeBelowBar(computeGrade(allPass, ['one', 'two', 'three']))).toBe(true);
+    for (const status of ['story', 'plan', 'tasks', 'archived', 'abandoned'] as const) {
+      expect(() => requireReviewableStatus(status)).toThrow(/implemented or verified/);
+    }
+    for (const status of ['implemented', 'verified'] as const) {
+      expect(() => requireReviewableStatus(status)).not.toThrow();
+    }
+  });
+
   it.each(allPass.map(d => d.name))('never promotes an applicable %s failure, even under the self-review cap', name => {
     for (const graded_by of ['fresh-subagent', 'in-session'] as const) {
       const inputs = allPass.map(d => ({
