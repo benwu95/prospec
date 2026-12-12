@@ -432,6 +432,7 @@ The template library includes skill references for cascading execution, circuit 
 - WHEN `cascade-protocol.md` lists scale-driven paths, THEN a `Scale: Backfill` trajectory `promote → knowledge-update → review → verify → Tastemaker sign-off` is present alongside quick/standard/full
 - WHEN cascading and breaker references describe their mechanisms, THEN they state station instructions and stopping conditions without promising model reliability or a monetary cost bound
 - WHEN cascade or breaker references present escalation exits, THEN they echo the CLI decision under REQ-TEMPLATES-244 and do not prescribe another round or self-authorized bypass
+- WHEN the review transition row renders, THEN require successful review under REQ-TEMPLATES-066, passing tests and a recorded baseline before verify.
 
 ---
 
@@ -442,6 +443,7 @@ Prospec skill templates instruct AI agents to perform autonomous pipeline cascad
 - WHEN cascading enters a delegated station or receives its subagent result, THEN it MUST reload and follow that station's receipt/schema contract, MUST stop on a missing or invalid payload, and MUST NEVER use a verbal/mock shortcut or claim a fresh-context PASS without a verified physical report
 - WHEN `prospec-ff` Phase 2 runs the INVEST check, THEN it is advisory — concerns are recorded via `prospec change log --result WARN` and never pause the Story — consistent with `prospec-new-story` and `cascade-protocol`
 - WHEN `prospec-ff` Phase 3 or 4 runs, THEN it enters the `prospec-plan` / `prospec-tasks` station skill, records the verifier report via `prospec change log --skill <station> --verifier-report <file>`, and follows `prospec status`; the rendered skill carries no singular `FLAW` verdict
+- WHEN prospec-ff cascades through review, THEN its execution instructions, phase gate and NEVER rules defer to REQ-TEMPLATES-066 and bar advancement on unresolved criticals or majors.
 
 ---
 
