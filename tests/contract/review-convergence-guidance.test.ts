@@ -20,12 +20,17 @@ function bullets(body: string): string[] {
 describe('review convergence guidance', () => {
   it('defines exactly two recovery paths and preserves authorization and test gates', () => {
     const body = section(read(`${refs}circuit-breaker.hbs`), '## Findings-Based Recovery');
-    expect(bullets(body)).toEqual(['All resolved', 'Carried advisory', 'Boundaries', 'Authorization']);
+    expect(bullets(body)).toEqual(['All resolved', 'Inactive carry', 'Boundaries', 'Authorization']);
     expect(body).toMatch(/complete snapshot.*all resolved.*explicit empty snapshot/);
-    expect(body).toMatch(/only `minor` or `major`.*`round_activity=false`/);
-    expect(body).toMatch(/missing.*unknown.*never.*advisory/);
-    expect(body).toContain('persistent_test_failure');
-    expect(body).toMatch(/review grant.*never authorizes verify/);
+    expect(body).toContain('suppress only ratio/oscillation triggers through either path');
+    expect(body).toContain('only `minor` or `major` with `round_activity=false`. A major still blocks review.');
+    expect(body).toContain('New, reopened or severity-increased findings make the whole round active');
+    expect(body).toContain('a missing snapshot, unknown unresolved severity or missing/unknown activity never establishes inactive recovery');
+    expect(body).toContain('missing/unknown status remains unresolved.');
+    expect(body).toContain('Recovery never suppresses `persistent_test_failure` or bypasses the fresh-test gate.');
+    expect(body).toContain('An empty payload alone proves no convergence.');
+    expect(body).toContain('admission still requires any current-event review grant before the attempt.');
+    expect(body).toContain('a review grant never authorizes verify');
     expect(body).not.toMatch(/reset (?:the )?(?:ratio|history)|discard (?:the )?history/);
     const dimensions = section(read(`${refs}circuit-breaker.hbs`), '## Circuit Breaker Dimensions');
     expect(dimensions.match(/unless Findings-Based Recovery applies/g)).toHaveLength(2);
@@ -36,9 +41,37 @@ describe('review convergence guidance', () => {
     const text = read('src/templates/skills/prospec-review.hbs');
     const step = text.split('\n').find((line) => line.startsWith('5. **Circuit Breakers & Hard Cap**:'));
     expect(step).toBeDefined();
-    expect(step).toMatch(/Historical ratio and flip history remain recorded; findings-based triggers stop when the complete snapshot is all resolved, or only carried minor\/major advisories remain with explicitly inactive current-round activity/);
-    expect(step).toMatch(/Missing activity does not establish advisory convergence.*current-event review authorization and the test gate.*early-stop/);
-    expect(step).not.toMatch(/zero criticals.*(?:suffices|converged)/);
+    const check = (line: string) => {
+      expect(line).toContain('Hard cap: **3 rounds** (maximum 5). Check CLI trips first');
+      expect(line).toContain('Retain ratio and flip history but suppress ratio/flip triggers when the complete snapshot is all resolved or only carried minor/major rows remain with explicitly inactive round activity.');
+      expect(line).toContain('Missing activity cannot prove inactivity. Recovery never clears a major or bypasses current-event review authorization and the test gate. Apply skill early-stops');
+      expect(line).not.toMatch(/zero criticals.*(?:suffices|converged)/);
+    };
+    check(step!);
+    for (const clause of ['suppress ratio/flip triggers', 'all resolved', 'only carried minor/major',
+      'explicitly inactive', 'never clears a major', 'or bypasses']) {
+      const changed = step!.replace(clause, 'activate ratio/flip triggers');
+      expect(changed).not.toBe(step);
+      expect(() => check(changed)).toThrow();
+    }
+  });
+
+  it('separates the skill limit and critical-only zero delta from CLI trips', () => {
+    const dimensions = section(read(`${refs}circuit-breaker.hbs`), '## Circuit Breaker Dimensions');
+    const check = (text: string) => {
+      const [cap, , , stop] = text.split(/^### \d+\. /m).slice(1);
+      expect(cap).toContain('If unresolved `CRITICAL` findings remain after reaching the iteration cap, the loop MUST NOT continue.');
+      expect(cap).toContain('If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip.');
+      expect(stop).toContain('**Zero Delta**: Stop when the prior round required critical fixes and the fix round leaves none resolved, never a major-only batch.');
+      expect(stop).toContain('**Suite Regression**: Any fix turns previously passing unrelated tests red (immediately reverted).');
+      expect(stop).toContain('Confirmed criticals require a fail-then-pass mutation-verified test pin before fix application');
+    };
+    check(dimensions);
+    for (const clause of ['at the cap', 'without inventing a CLI trip', 'Stop when', 'never a major-only batch', 'Any fix']) {
+      const changed = dimensions.replace(clause, 'always');
+      expect(changed).not.toBe(dimensions);
+      expect(() => check(changed)).toThrow();
+    }
   });
 
   it('keeps activity tri-state, sticky within a round and stable on receipt repair', () => {

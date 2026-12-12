@@ -13,11 +13,11 @@ Delegating to a fresh context saves **search** cost — the sub-agent reads the 
 evidence whose actual job was to let the orchestrator confirm, once, that the finding is real. After
 that confirmation only two things matter: the claim, and a command that can be re-run.
 
-So the payload splits in two:
+The orchestrator receives the file path and a short result. The CLI writes claims and evidence from the file.
 
 | Half | Travels | Lands in |
 |------|---------|----------|
-| claim + `repro` + the payload file's path | back to the orchestrating context | the CLI's round report |
+| payload path + counts or verdicts | back to the orchestrating context | station receipt |
 | `evidence` (full prose) | never | `review.md` / `verify.md`, written by the CLI |
 
 ## What the delegated agent does
@@ -28,8 +28,7 @@ So the payload splits in two:
    (verify) — **never the evidence prose**.
 3. The orchestrator receives the file under its delegation ticket (see Physical Receipt below) before consuming it.
 4. The orchestrator runs `prospec review merge --findings <file>` / `prospec verify record
-   --dimensions <file>`. The CLI persists the evidence and prints the bounded digest that is the
-   orchestrator's whole intake for the round.
+   --dimensions <file>`. The CLI persists evidence and prints a bounded digest. For review, also read the merged findings table per Persistence.
 
 ## Executable schema projections
 
@@ -67,7 +66,9 @@ silently drift.
 Before a payload is consumed, the orchestrator applies the Physical Receipt Verification Protocol and, at
 review and verify, the delegation ticket flow — both defined in [`delegation-protocol.md`](delegation-protocol.md), together with
 the bounded wait, bounded re-spawn and disclosed degradation. The schemas it checks against are the
-projections above; never create a mock payload or an empty `[]` file.
+projections above. Reject missing, unreadable or zero-byte files.
+
+Only a completed reviewer or lens with no findings may submit `[]` under the same receipt rules. This leaves prior rows intact. Never substitute a placeholder, never fabricate a result.
 
 ## Relayed fields and their ceilings
 
@@ -85,7 +86,7 @@ naming the field, its actual length, and the ceiling.
 | `lens` | 100 | which lens surfaced it |
 | `evidence` | **no ceiling** | the full prose — it never travels back |
 
-`id` and `lens` are in the table for a reason worth stating: both are printed into
+`id` and `lens` are in the table for a reason worth stating: both appear for incoming criticals in
 the round digest the orchestrating agent reads and acts on, and `id` is
 additionally written as a **raw line** — it anchors the evidence block. A line
 break in `lens` mints an extra digest line (a fabricated `repro:` the loop is told
@@ -209,4 +210,4 @@ A reviewer reports a critical defect that does not survive verification:
 - **Location**: `src/db/pool.ts:88`
 - **Claim**: Alleged connection leak when query aborts on timeout.
 - **Alleged Repro**: `pnpm vitest run tests/integration/pool-timeout.test.ts`
-- **Outcome**: The orchestrator executes the repro command; the test passes cleanly and connection metrics show pool size remains bounded. The critical finding is dismissed with documented evidence that the repro failed to demonstrate the defect claim.
+- **Outcome**: The independent verifier runs the repro and checks the source. The test passes cleanly and connection metrics show pool size remains bounded. The critical finding is dismissed with documented evidence that the repro failed to demonstrate the defect claim.

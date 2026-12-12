@@ -2,10 +2,9 @@
  * Delegation tickets: issue → spawn → receive → (on a refusal, hand off to the
  * human) → settle (REQ-LIB-092).
  *
- * The mutation judgment runs at receipt — the moment a delegate returns — because
- * the review loop applies fixes to the working tree before it merges. A sink then
- * only asks whether every latest attempt has been settled. The judgment cores
- * (`judgeIssue`, `judgeReceipt`, `judgeFailure`, `judgeSettlement`) are pure; the
+ * Receipt checks the working tree as soon as the delegate returns. A later sink
+ * checks settlement without attributing intervening edits to the delegate.
+ * The judgment cores (`judgeIssue`, `judgeReceipt`, `judgeFailure`, `judgeSettlement`) are pure; the
  * rest collects their facts and writes their verdicts back to the ticket files.
  *
  * This module writes only under `.prospec/changes/<name>/.delegated/`, the change's

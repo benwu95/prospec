@@ -19,13 +19,13 @@ A critical must be one of:
 
 > REQ *completeness* ("this REQ is only partially covered") is **not** a review critical — it is left to `prospec-verify` dimension 1–2. Review checks correctness and spec-*contradiction*, not coverage.
 
-### major — does not block, proposed, passed to verify as WARN
+### major — required
 
-- **Performance** and **maintainability** concerns. Recorded and handed to `prospec-verify` as an advisory WARN (via `quality_log`); **not counted in verify's grade** — review and verify stay on separate axes. Never auto-fixed.
+- Resolve substantiated **performance** and **maintainability** defects in the loop. Majors never affect the verify grade.
 
-### minor — recorded, does not block
+### minor — required in a critical or major fix batch
 
-- Style, naming, formatting, speculative risk or already-handled concerns: leave **unfiled**. Filed minors are **recorded** (the CLI drops nothing), never block, are never auto-fixed and never affect verify's grade.
+- Style, naming, formatting, speculative risk or already-handled concerns stay **unfiled**. Filed minors are recorded, never block review on their own and never affect the verify grade. If a critical or major requires a fix, you must fix every unresolved minor in that batch before full-lens re-review. When only minors remain, list them and stop without edits.
 
 ---
 
@@ -33,7 +33,9 @@ A critical must be one of:
 
 A class predicate describes the failure mode's structure rather than a list of quoted instance strings.
 
-Auto-apply only a critical **confirmed to exist** by an independent verifier's `[confirmed]` verdict after running its `repro` and reading cited code, with a **fail-then-pass mutation-verified regression test (pin)** and a **concrete, local, drop-in** fix. With no mutation tool, red on unfixed code then green after fixing is the receipt. Every critical carries a `repro` and regression test. An **architectural, a large refactor, or ambiguous** fix is **escalated to the human** with analysis. Run the full suite after each fix; roll back fixes that turn tests red.
+Only statuses fixed, verified, not-found, dropped, invalid resolve a row (trim and lowercase, otherwise unresolved). Escalate unknown unresolved severity.
+
+Apply only concrete local drop-in fixes, minors included. Escalate architectural, broad or ambiguous required fixes. Check majors against source. Only criticals require independent confirmation (run `repro`, read cited code) and a fail-then-pass mutation-verified regression test (pin) before fixing. With no mutation tool show red before and green after. Run the full suite after each fix and roll back failing fixes.
 
 ---
 
@@ -49,7 +51,7 @@ Persisted at `.prospec/changes/{name}/review.md`, cumulative across rounds. The 
 | ID | Location | Severity | Lens | Status | Origin | Summary | Repro (JSON) |
 |---|---|---|---|---|---|---|---|
 | F-1 | src/lib/foo.ts:42 | critical | spec-architecture | fixed | 1 | off-by-one in loop bound | "<project test command> <pin selector>" |
-| F-2 | src/services/bar.ts:88 | major | maintainability | proposed | 1 | duplicated matcher |  |
+| F-2 | src/services/bar.ts:88 | major | maintainability | open | 1 | duplicated matcher |  |
 
 <!-- prospec:evidence-section -->
 ## Evidence
@@ -70,7 +72,7 @@ read foo.ts:38-46 — the `<=` bound overruns when n === len.
 - **Two surfaces carry the finding's evidence half.** Prose lives in marker-anchored `## Evidence`, keyed by `id`. Both are cumulative: a round that re-reports a finding without them keeps what the artifact holds. A round with no evidence writes no section at all. Optional author notes go below the closing marker; artifact generation follows `prospec review merge`. [`delegated-evidence-format.md`](delegated-evidence-format.md) owns payload, `repro` forms and relayed-field ceilings.
 
 - **Origin column** stores the first detection's integer `origin_round`; updates and carry-forward preserve it. In later rounds, origins after the loop's first round feed fix-induced defect density.
-- **Full-Lens Re-Review Default**: each re-review covers the cumulative diff in fresh minimal context (diff, lenses, pinned findings). Regression tests mechanically guard pinned findings.
+- **Full-Lens Re-Review Default**: always cover the cumulative diff, normally in fresh minimal context (diff, lenses, pinned findings). Regression tests mechanically guard pinned findings.
 
 - **Summary and evidence prose follow the artifact language** for `.prospec/changes/**`. Paths, identifiers, APIs, `Repro` commands and Severity/Lens/Status enums stay English. The CLI preserves payload language.
 - **A claim of mutation verification must name the mutations.** Its Summary names each mutation and whether it turned the test red; an unnamed set is indistinguishable from none. This governs the reviewer's output, not the change.
@@ -88,7 +90,7 @@ read foo.ts:38-46 — the `<=` bound overruns when n === len.
 
 ## Round Activity
 
-- **Meaning**: CLI-owned `round_activity="true|false"` accompanies a valid positive safe integer `round`. A new row, a resolved→unresolved transition or a severity increase sets activity, using the same identity merge loop. Later updates in the same payload or round cannot erase it. Unchanged advisory re-reports and location/prose edits alone are inactive.
+- **Meaning**: CLI-owned `round_activity="true|false"` accompanies a valid positive safe integer `round`. A new row, a resolved→unresolved transition or a severity increase sets activity, using the same identity merge loop. Later updates in the same payload or round cannot erase it. Unchanged re-reports and location/prose edits alone are inactive.
 - **Persistence**: new rounds initialize from merge activity; same-round true is sticky, false changes only on activity, and absent legacy activity stays unknown, never false by omission. A later round can establish false. Strict reads reject invalid values or missing rounds; lenient reads never convert invalid values to false.
 - **Receipt integrity**: metrics rendering, failure-only splices, receipt normalization and artifact digests preserve activity. Matching artifact-only repair and current accepted replay reuse the saved value; new same-round requests accumulate activity. An older accepted replay never replaces newer artifacts or metadata. Activity covers observed updates only; full review remains required.
 

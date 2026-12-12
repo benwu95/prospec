@@ -458,7 +458,7 @@ export const SKILL_DEFINITIONS: SkillConfig[] = [
   },
   {
     name: 'prospec-review',
-    description: 'Adversarial Code Review → Fix Loop - Between implement and verify, an independent fresh-context reviewer audits the whole change diff; verifier-confirmed criticals are auto-fixed, majors are proposed, and a spec-aware lens checks delta-spec/dependency-direction — the SDD station between implement and verify, not ad-hoc PR review.',
+    description: 'Adversarial Code Review → Fix Loop - Audit the cumulative diff against the spec, resolve criticals and majors, and stop at the first clean full-lens round — between implement and verify, not ad-hoc PR review.',
     triggers: ['code review', 'adversarial review', 'find bugs'],
     exclude: ['ad-hoc PR review', 'general code critique'],
     type: 'Execution',

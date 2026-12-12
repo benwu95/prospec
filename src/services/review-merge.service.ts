@@ -110,7 +110,7 @@ export interface ReviewMergeResult {
   totalRows: number;
   /** Evidence blocks the document holds after the merge. */
   evidenceBlocks: number;
-  /** This ROUND's criticals as a bounded digest — the caller's whole intake. */
+  /** Incoming criticals only. Carried findings remain in the merged table. */
   criticals: ReviewCriticalDigest[];
   /** This ROUND's structured counts and metrics — the `change log` review fields. */
   round: ReviewRoundStats;

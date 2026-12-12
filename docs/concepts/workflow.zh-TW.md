@@ -11,7 +11,7 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 | **任務** | `prospec-tasks` | 拆分為可執行的任務 |
 | **快速前進** | `prospec-ff` | 一次生成 story → plan → tasks |
 | **實作** | `prospec-implement` | 逐項實作任務；UI 變更以 host 的工具讀取其宣告的 Design Source |
-| **審查** | `prospec-review` | 對抗式審查 → fix 迴圈；經驗證確認的 critical 自動修，帶 spec-aware lens |
+| **審查** | `prospec-review` | 依規格審查並修正，直到 critical 和 major 全數解決 |
 | **驗證** | `prospec-verify` | 5+1 維度稽核，含品質等級（S/A/B/C/D）；達 S/A 後提示 commit |
 | **歸檔** | `prospec-archive` | 歸檔變更 + Spec Sync + Knowledge 同步 Entry Gate |
 | **學習** | `prospec-learn` | 回饋晉升：反覆出現的教訓 → 團隊 `_playbook` / Constitution（可審計、人工核可） |
@@ -36,7 +36,7 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 - **Skill 指令品質** — 每個 numbered phase 帶自己的 gate checklist（比 skill 層 Entry/Exit gate 更細）；在 `prospec-ff` cascade 之外，線性流程 Skill（plan→tasks→implement→review→verify→archive）結尾有 status-aware 的**下一步 handoff**；新 session 偵測進行中的變更以接續；`prospec-implement` 每完成一個 task 後重錨 `Progress X/Y | Goal | Next`；`prospec-explore` 與 `prospec-knowledge-generate` 在 Constitution 仍實質空白時提醒（否則其 gate 形同 no-op）；選定技術方向前，`prospec-explore` 與 `prospec-plan` 以需求本身查找既有做法——優先第一手來源、每項主張標明是來源事實、推論或本專案實測、有停止條件，無搜尋能力時揭露限制；plan verifier 判 FLAWS 時，`prospec-plan` 依 proposal 分流每個 finding，並在同一機制的修補一再引入新問題時重新比較替代方案。各站也帶有迴圈的收斂紀律：先定義輸入的合法範圍，而不是繞著它的邊界值打補丁；只為下一張移除而保留的行為，與該移除放在同一個 change；讓外部工具自己產生判定；不把工具的最終結果寫成 Spec 宣稱；遵守已說好的停止條件；只剩措辭類 finding 時以一次逐子句稽核收斂。
 - **可執行 Constitution** — 規則帶 RFC-2119 嚴重度（MUST→FAIL／SHOULD→WARN／MAY→資訊性），由 `prospec-verify` 分級。
 - **確定性 drift 閘門** — `prospec check` 以零 token 機器驗證 spec ↔ code ↔ knowledge 的指涉完整性；`prospec-verify` 在開發期消費同一份報告，scaffold 出的 CI workflow 在每個 PR 強制執行。搭配選配的 `feature-map.yaml`（feature→module 索引，archive 時 bootstrap）再加兩條治理檢查：REQ-prefix 合法性（WARN）與 feature→module 邊（FAIL）。
-- **對抗式審查** — `prospec-review` 位於 implement 與 verify 之間：獨立 fresh-context reviewer 審整個 change diff；僅經驗證確認、可 drop-in 的 critical 自動修，其餘升級給人。**commit 邊界**在 verify 達 S/A **之後**，讓 implement + review + verify 的修正落入單一 atomic commit（prospec 提示、絕不自動 commit）。 Findings 依同一失效模式歸為一條。每次修正掃描該類別與受影響平行站點，包含測試計數與擁有者規格；下一輪 reviewer 取得已修類別與判準並重跑。重複的宣稱措辭迴圈以刪除宣稱收斂。環境中已安裝且與 diff 相符的審查 skill 每輪在 prospec 契約與專案慣例之下加入其準則；沒有 production 資料量依據就接受的效能取捨，會被要求補上資料量。
+- **對抗式審查** — `prospec-review` 位於 implement 與 verify 之間。預設由獨立 reviewer 在全新 context 審查累積 diff，無子代理時在單一 context 執行相同迴圈。critical 和經查證的 major 都必須解決。修正 critical 前須獨立確認並建立經 mutation 驗證的回歸測試。只自動處理能直接套用的局部修正，必要修正有風險或不明確就交由人處理。只要有 critical 或 major 需要修正，就必須同批修完所有未解決的 minor，包含前輪保留的項目。每批完成後執行測試並完整重審。通過各項閘門後，在第一輪沒有未解決 critical 與 major 時停止，列出剩餘 minor。**commit 邊界**在 verify 達 S/A **之後**，讓 implement + review + verify 的修正落入單一 atomic commit（prospec 提示、絕不自動 commit）。 Findings 依同一失效模式歸為一條。每次修正掃描該類別與受影響平行站點，包含測試計數與擁有者規格；下一輪 reviewer 取得已修類別與判準並重跑。重複的宣稱措辭迴圈以刪除宣稱收斂。環境中已安裝且與 diff 相符的審查 skill 每輪在 prospec 契約與專案慣例之下加入其準則。若接受隨資料量成長的成本，提供 production 資料量或可執行的量測方法即可保留原決定並解除該要求。
 - **回饋晉升** — 每個 **Archive** 都自動 harvest 該變更反覆出現的教訓進版控的 `_lessons-ledger.md`；`prospec-learn` 以明文可重現準則（頻次 + 影響模組數）評分，**僅在顯式人工核可後**晉升進團隊 `_playbook.md` 或 Constitution；Archive 也會把由已安裝審查 skill 的準則抓到且已修正的 finding 收進 ledger 成為 lesson。每次收集前它還會**掃描兩份檔案裡專案已經長大而不再需要的條目** —— 規則已由某道閘門執行、規則的主體已不存在、或與 Constitution 互相矛盾 —— 並帶著證據交由人工退役；退役一律就地標記（ledger 列保留所有計數、playbook 編號永不重用），清理不會損及稽核軌跡。
 
 ## 相稱流程（Scale）
