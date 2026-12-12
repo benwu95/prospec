@@ -141,7 +141,11 @@ export function readArchivedQualityLog(metadataPath: string, changeName: string)
   if (!fs.existsSync(metadataPath)) return [];
   const doc = parseYamlDocument(fs.readFileSync(metadataPath, 'utf8'), metadataPath);
   const value = doc.toJS() as { quality_log?: unknown } | null;
-  const parsed = QualityLogEntrySchema.array().safeParse(value?.quality_log ?? []);
+  return parseArchivedQualityLog(value?.quality_log, changeName);
+}
+
+export function parseArchivedQualityLog(log: unknown, changeName: string): NewQualityLogEntry[] {
+  const parsed = QualityLogEntrySchema.array().safeParse(log ?? []);
   if (!parsed.success) throw new MetadataValidationError(changeName, parsed.error.message);
   return parsed.data;
 }

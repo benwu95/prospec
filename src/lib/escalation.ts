@@ -110,6 +110,12 @@ export interface EscalationLogEntry {
   accepted?: AcceptedAttempt;
 }
 
+// Legacy metadata-completeness trims the skill name. Restrict this
+// normalization to graded rows so it cannot broaden grant or replay identity.
+export function hasVerificationGrade(entry: Pick<EscalationLogEntry, 'skill' | 'grade'>): boolean {
+  return entry.grade !== undefined && entry.skill.trim() === 'prospec-verify';
+}
+
 /** A reason is data; only the explicit composed-entry service path may turn it into a grant. */
 export function manualOverrideReason(warnings: readonly string[] | undefined): string | undefined {
   for (const warning of warnings ?? []) {
@@ -214,7 +220,9 @@ export function reduceEscalationHistory(
         }, index);
       }
     }
-    const station = ESCALATION_STATIONS.find((value) => value === entry.skill);
+    const station = hasVerificationGrade(entry)
+      ? 'prospec-verify'
+      : ESCALATION_STATIONS.find((value) => value === entry.skill);
     if (station === undefined) return;
     if (entry.attempt_id === undefined && (entry.verifier_verdict !== undefined || entry.grade !== undefined)) {
       history.completeness = 'legacy-partial';
@@ -504,7 +512,7 @@ export function verifyBelowBarStreak(
   let streak = 0;
   for (let i = qualityLog.length - 1; i >= 0; i--) {
     const entry = qualityLog[i];
-    if (entry === undefined || entry.skill !== 'prospec-verify' || entry.grade === undefined) {
+    if (entry === undefined || !hasVerificationGrade(entry)) {
       continue;
     }
     if (entry.grade === 'B' || entry.grade === 'C' || entry.grade === 'D') {

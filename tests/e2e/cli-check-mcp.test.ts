@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { runCliInProcess } from './helpers/run-cli.js';
+import { mergeCliReview } from './helpers/evidence.js';
 import { gitIn } from '../helpers/git-fixture.js';
 
 // In-process runs still shell out to git via the drift/status/check services;
@@ -78,6 +79,7 @@ describe('prospec check E2E', () => {
       ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented'].join('\n') + '\n',
     );
     gitInitFixture();
+    await mergeCliReview(tmpDir, 'done');
     const recorded = await runCli([
       'check', '--record-review', '--graded-by', 'in-session', '--change', 'done',
     ]);

@@ -12,6 +12,15 @@ vi.mock('node:fs', async () => {
   return { ...memfs.fs, default: memfs.fs };
 });
 
+vi.mock('node:child_process', async (original) => {
+  const disabled = (await import('../../helpers/no-child-process.js')).withoutSpawns(await original<typeof import('node:child_process')>());
+  return {
+    ...disabled,
+    execFileSync: (command: string, args: string[]) =>
+      command === 'git' && args.includes('status') ? '' : disabled.execFileSync(command, args),
+  };
+});
+
 // memfs is invisible to git, so the whole-tree snapshot is injected: the gate's
 // freshness rule is what these tests pin, not Git's capture.
 const snapshot = vi.hoisted(() => ({ digest: 'D' as string | null, calls: 0, sequence: [] as Array<string | null> }));
@@ -64,15 +73,23 @@ test_attempt:
   after_digest: D
 `;
 
-function seed(status: string, evidence: string = FRESH_GREEN, config: string = WITH_COMMAND): void {
+function verifier(status: string): string {
+  return status === 'tasks' || status === 'plan'
+    ? `quality_log: [{ skill: prospec-${status}, date: "2026-07-13", result: PASS, warnings: [], verifier_verdict: PASS }]\n`
+    : '';
+}
+
+function seed(status: string, evidence: string = FRESH_GREEN, config: string = WITH_COMMAND, scale = 'standard'): void {
   vol.fromJSON({
     [CONFIG]: config,
+    ...(status === 'tasks' ? { '/repo/.prospec/changes/add-widget/tasks.md': '- [x] T1 done' } : {}),
+    ...(scale === 'quick' ? { '/repo/.prospec/changes/add-widget/proposal.md': '# Proposal' } : {}),
     [PATH]: `name: add-widget
 created_at: 2026-07-13T09:51:00.000Z
 # station note
 status: ${status}
-scale: standard
-${evidence}`,
+scale: ${scale}
+${verifier(status)}${evidence}`,
   });
 }
 
@@ -105,7 +122,7 @@ describe('change-status service', () => {
   });
 
   it('allows the quick-path jump (tasks is reachable from story)', async () => {
-    seed('story');
+    seed('story', FRESH_GREEN, WITH_COMMAND, 'quick');
     const result = await execute({ cwd: CWD, to: 'tasks' });
     expect(result.changed).toBe(true);
   });
@@ -128,7 +145,7 @@ describe('change-status service', () => {
     expect(caught).toBeInstanceOf(InvalidTransitionError);
     // gate-owned statuses (verified/archived) never appear in the suggestion
     expect((caught as InvalidTransitionError).suggestion).toBe(
-      'Valid transitions from plan: tasks, implemented',
+      'Valid transitions from plan: tasks',
     );
     expect(vol.readFileSync(PATH, 'utf-8')).toContain('status: plan');
   });
@@ -237,10 +254,16 @@ describe('change-status Gate C — implemented requires all code tasks checked',
 created_at: 2026-07-13T09:51:00.000Z
 status: ${opts.status ?? 'tasks'}
 scale: ${opts.scale ?? 'standard'}
-${opts.evidence ?? FRESH_GREEN}`,
+related_modules: [services]
+${verifier(opts.status ?? 'tasks')}${opts.evidence ?? FRESH_GREEN}`,
     };
     if (opts.tasks !== undefined) files[`${DIR}/tasks.md`] = opts.tasks;
-    if (opts.draft) files[`${DIR}/backfill-draft.md`] = '# draft\n';
+    if (opts.status === 'plan') files[`${DIR}/plan.md`] = '# Plan';
+    if (opts.draft) {
+      files[`${DIR}/backfill-draft.md`] = '# draft\n';
+      files[`${DIR}/proposal.md`] = '# proposal\n';
+      files[`${DIR}/delta-spec.md`] = '# delta\n';
+    }
     vol.fromJSON(files);
   }
 
@@ -273,7 +296,7 @@ ${opts.evidence ?? FRESH_GREEN}`,
   });
 
   it('exempts a backfill from the code-task check (no tasks.md by contract) — the test gate still applies', async () => {
-    seedWithTasks({ scale: 'backfill', status: 'story' });
+    seedWithTasks({ scale: 'backfill', status: 'story', draft: true });
     const result = await execute({ cwd: CWD, to: 'implemented' });
     expect(result.changed).toBe(true);
     // same shape, proven draft but no evidence: exempt with a WARN, not a silent pass
@@ -408,7 +431,7 @@ describe('change-status test gate — implemented requires fresh green evidence 
   });
 
   it('does not gate a transition that is not into implemented', async () => {
-    seed('story', '');
+    seed('story', '', WITH_COMMAND, 'quick');
     const result = await execute({ cwd: CWD, to: 'tasks' });
     expect(result.changed).toBe(true);
     expect(result.testGate).toBeUndefined();

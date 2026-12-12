@@ -17,7 +17,7 @@ export function registerChangeScaleCommand(program: Command): void {
 
   changeCmd
     .command('scale')
-    .description('Write the user-confirmed complexity scale to a change')
+    .description('Set the complexity scale. After story, preserve the required planning stations')
     .addArgument(new Argument('<scale>', 'Confirmed scale').choices(CHANGE_SCALES))
     .option('--change <name>', 'Specify the change name')
     .action(async (scale: ChangeScale, options: { change?: string }) => {

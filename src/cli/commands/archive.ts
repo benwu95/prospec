@@ -27,7 +27,7 @@ export function registerArchiveCommand(program: Command): void {
     .option('--dry-run', 'compute and print every planned mutation without writing anything')
     .option(
       '--allow-incomplete',
-      'exempt the metadata-completeness Entry-Gate condition only (for a pre-schema record); every other gate still applies',
+      'exempt the metadata-completeness Entry-Gate condition only (for a pre-schema record); pending escalations and known grades below A still block archive',
     )
     .action(async (names: string[], opts: { dryRun?: boolean; allowIncomplete?: boolean }) => {
       const globalOpts = program.opts<GlobalOptions>();

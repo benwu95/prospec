@@ -120,6 +120,7 @@ export const NewAcceptedAttemptSchema = z.object({
   request_id: z.string().min(1),
   artifact_digest: z.string().min(1).optional(),
   base_digest: z.string().min(1).optional(),
+  review_input_digest: z.string().min(1).optional(),
 });
 export const AcceptedAttemptSchema = readMetadataObject(NewAcceptedAttemptSchema.loose());
 export type AcceptedAttempt = z.infer<typeof NewAcceptedAttemptSchema>;
@@ -149,6 +150,7 @@ export interface ReviewAttemptInputs {
   specs: AttemptSpecInputs;
   breakerConfig: string;
   testEvidence: string;
+  reviewInputDigest?: string;
   delegation: string;
   priorState: string;
 }

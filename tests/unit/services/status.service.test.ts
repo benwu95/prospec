@@ -68,6 +68,17 @@ function metadataYaml(fields: { name: string; status: string; scale?: string; ex
   );
 }
 
+function passed(status: string): string {
+  if (status !== 'plan' && status !== 'tasks') return '';
+  return `quality_log:
+  - skill: prospec-${status}
+    date: 2026-01-02
+    result: PASS
+    verifier_verdict: PASS
+    warnings: []
+`;
+}
+
 describe('status.service — clean states', () => {
   it('reports clean when .prospec/changes/ does not exist', async () => {
     vol.fromJSON({ [`${CWD}/.prospec.yaml`]: 'project:\n  name: test\n' });
@@ -102,6 +113,7 @@ describe('status.service — routing in-flight changes', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     const report = await execute({ cwd: CWD });
@@ -139,6 +151,7 @@ describe('status.service — routing in-flight changes', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'tasks',
+        extra: passed('tasks'),
       }),
       [`${CWD}/.prospec/changes/add-auth/tasks.md`]: [
         '- [x] T1 code task done',
@@ -192,6 +205,7 @@ describe('status.service — routing in-flight changes', () => {
       [`${CWD}/.prospec/changes/add-ui/metadata.yaml`]: metadataYaml({
         name: 'add-ui',
         status: 'plan',
+        extra: passed('plan'),
       }),
       [`${CWD}/.prospec/changes/add-ui/proposal.md`]: proposal,
     });
@@ -778,6 +792,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     const report = await execute({ cwd: CWD });
@@ -791,6 +806,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     const report = await execute({ cwd: CWD });
@@ -803,6 +819,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     const report = await execute({ cwd: CWD });
@@ -816,6 +833,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     const report = await execute({ cwd: CWD });
@@ -831,6 +849,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'plan',
+        extra: passed('plan'),
       }),
     });
     // An unreadable config assumes the plan pause, so the run opts out explicitly.
@@ -852,7 +871,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       vol.reset();
       vol.fromJSON({
         [`${CWD}/.prospec.yaml`]: 'project:\n  name: test\nagents:\n  - claude\n',
-        [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({ name: 'add-auth', status }),
+        [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({ name: 'add-auth', status, extra: passed(status) }),
       });
       const report = await execute({ cwd: CWD });
       expect(report.changes[0]?.nextSkill, status).toBe(skill);
@@ -873,6 +892,7 @@ describe('status.service — actionable skill path (REQ-SERVICES-092)', () => {
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({
         name: 'add-auth',
         status: 'tasks',
+        extra: passed('tasks'),
       }),
     };
     vol.fromJSON(files);
@@ -903,6 +923,7 @@ describe('status.service — next-station reference map (REQ-SERVICES-111)', () 
         name: 'add-auth',
         status: options.status,
         scale: options.scale,
+        extra: passed(options.status),
       }),
     };
     vol.fromJSON(files);
@@ -1077,12 +1098,19 @@ describe('status.service — latest planning verifier result (REQ-SERVICES-070 /
   });
 
   // Review pin (C-2 / S-1): a station's Exit Gate FAIL (Constitution advisory, no
-  // verifier stamp) is not a verifier result and never routes the change back.
+  // verifier stamp) is not a verifier result. The missing result leaves this change pending.
   it('an Exit Gate FAIL without the verifier stamp is not read as a verifier FAIL', async () => {
     log(entry('prospec-plan', 'FAIL', ['layering: MUST rule concern']));
     const report = await execute({ cwd: CWD });
     expect(routedFacts[0]?.lastPlanVerifierResult).toBeNull();
-    expect(report.changes[0]?.next).toBe('tasks');
+    expect(report.changes[0]).toMatchObject({ next: 'plan', code: 'PLAN_VERIFIER_PENDING' });
+  });
+
+  it.each(['plan', 'tasks'] as const)('preserves the legacy standalone override at %s without pending escalation', async status => {
+    const extra = 'quality_log:\n' + entry(`prospec-${status}`, 'WARN', ['Manual override: legacy']);
+    vol.fromJSON({ [`${CWD}/.prospec/changes/example/metadata.yaml`]: metadataYaml({ name: 'example', status, extra }) });
+    const report = await execute({ cwd: CWD });
+    expect(report.changes[0]?.next).toBe(status === 'plan' ? 'tasks' : 'implement');
   });
 
   it('a Break-Glass WARN (Manual override:) supersedes the FAIL, as does a later PASS', async () => {
@@ -1550,6 +1578,21 @@ describe('planningFlawsStreak (REQ-SERVICES-070, REQ-TESTS-122)', () => {
 
 
 describe('status durable escalation history', () => {
+  it('normalizes padded legacy grades for routing and the retry limit', async () => {
+    const row = '  - { skill: " prospec-verify ", date: "2026-10-01", result: FAIL, grade: C, warnings: [] }\n';
+    for (const n of [1, 3]) {
+      vol.fromJSON({
+        [`${CWD}/.prospec.yaml`]: 'project: { name: test }\n',
+        [`${CWD}/.prospec/changes/example/metadata.yaml`]: metadataYaml({
+          name: 'example', status: 'verified', extra: 'quality_log:\n' + row.repeat(n),
+        }),
+      });
+      const route = (await execute({ cwd: CWD })).changes[0]!;
+      expect(route.code).toBe(n === 1 ? 'VERIFY_GRADE_BELOW_BAR' : 'ESCALATE_TO_HUMAN');
+      if (n === 3) expect(route.escalationHistory?.pending?.station).toBe('prospec-verify');
+    }
+  });
+
   it('uses a non-default retry bound and does not turn a legacy override into admission', async () => {
     const metadata = `${CWD}/.prospec/changes/escalating/metadata.yaml`;
     vol.fromJSON({

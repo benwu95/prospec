@@ -1,16 +1,20 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { readChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
+import { captureChangeMetadata, readChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
 import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TestPolicySchema, type TestAttempt, type DimensionGradedBy } from '../types/change.js';
 import { randomUUID } from 'node:crypto';
 import {
   readConfig,
+  resolveMaxStationRetries,
   resolveTestCommand,
   resolveTestQueueLeaseMs,
   resolveTestQueueWaitMs,
   resolveTestTimeoutMs,
 } from '../lib/config.js';
-import { atomicWrite } from '../lib/fs-utils.js';
+import { atomicWrite, captureFileInputs } from '../lib/fs-utils.js';
+import { reduceEscalationHistory } from '../lib/escalation.js';
+import { matchesAcceptedReview, reviewInputDigest } from '../lib/review-merge.js';
+import { pendingEscalation, requireReviewableStatus } from '../lib/workflow-admission.js';
 import { renderTemplate } from '../lib/template.js';
 import { computeChangeDigest, computeTestState, computeDeltaSpecDigest, isGitWorkTree } from '../lib/drift-sources.js';
 import { assessCurrentDrift } from '../lib/drift-assessment.js';
@@ -18,6 +22,7 @@ import { indexInputsHint } from '../lib/drift-checker.js';
 import { withTestQueue, type TestQueueWaitInfo } from '../lib/test-queue.js';
 import { runTestCommand, type TestRunResult } from '../lib/test-runner.js';
 import { resolveChange } from './change-resolver.js';
+import { captureWorkflowConfig } from './workflow-transition.js';
 import { DRIFT_REPORT_FILENAME, type DriftReport, type TestInputState } from '../types/drift-report.js';
 import { MetadataWriteError, PrerequisiteError, TestTimeoutInvalid } from '../types/errors.js';
 import type { AutoDraftResult } from '../types/auto-draft.js';
@@ -254,7 +259,18 @@ async function recordReviewProvenance(
   if (digest === null) {
     return { kind: 'record-review', change, recorded: false, reason: digestFailureReason(cwd) };
   }
-  const { doc } = readChangeMetadata(metadataPath, change);
+  const { doc, metadata, recheck } = captureChangeMetadata(metadataPath, change);
+  requireReviewableStatus(metadata.status);
+  const changeDir = path.dirname(metadataPath);
+  const settings = captureWorkflowConfig(cwd);
+  const files = captureFileInputs({
+    review: path.join(changeDir, 'review.md'), delta: path.join(changeDir, 'delta-spec.md'),
+  });
+  const retries = resolveMaxStationRetries(settings.config);
+  const log = metadata.quality_log ?? [];
+  if (pendingEscalation(reduceEscalationHistory(log, retries))) {
+    throw new PrerequisiteError('Pending escalation blocks review certification', 'Run `prospec status` and resolve the pending event');
+  }
   const date = new Date().toISOString().slice(0, 10);
   doc.set(
     'review_provenance',
@@ -265,18 +281,29 @@ async function recordReviewProvenance(
   // this fingerprint is to prove the landing blocks are the ones review saw.
   // A change with no delta-spec gets no field rather than a placeholder — the
   // evaluator skips it, and a fabricated value would make that skip impossible.
-  const deltaSpecDigest = computeDeltaSpecDigest(path.dirname(metadataPath));
+  const deltaSpecDigest = computeDeltaSpecDigest(changeDir);
   if (deltaSpecDigest !== null) {
     doc.set('delta_spec_provenance', doc.createNode({ digest: deltaSpecDigest, date }));
   }
-  const deltaPresent = existsSync(path.join(path.dirname(metadataPath), 'delta-spec.md'));
+  const inputDigest = reviewInputDigest(digest, deltaSpecDigest, files.values.delta != null);
   const recheckedDigest = computeChangeDigest(cwd);
-  if ((deltaPresent && deltaSpecDigest === null) || recheckedDigest !== digest ||
-      computeDeltaSpecDigest(path.dirname(metadataPath)) !== deltaSpecDigest) {
+  const stable = (current: string | null) => current === digest && computeDeltaSpecDigest(changeDir) === deltaSpecDigest &&
+    files.recheck() && settings.recheck() && recheck();
+  if (inputDigest === undefined || !stable(recheckedDigest)) {
     const hint = indexInputsHint(recheckedDigest !== null && recheckedDigest !== digest);
     return { kind: 'record-review', change, recorded: false, reason: `review inputs changed or are unprovable${hint} — complete a valid review before recording` };
   }
-  await writeChangeMetadataDoc(metadataPath, doc, change);
+  if (!matchesAcceptedReview(log, files.values.review ?? '', inputDigest)) {
+    throw new PrerequisiteError(
+      'A matching PASS from the latest review merge is required to record review evidence',
+      'Complete a fresh `prospec review merge` for the current inputs and review.md before recording',
+    );
+  }
+  await writeChangeMetadataDoc(metadataPath, doc, change, {
+    beforeCommit: () => {
+      if (!stable(computeChangeDigest(cwd))) throw new PrerequisiteError('Review inputs changed before recording', 'Repeat the review on stable inputs');
+    },
+  });
   return {
     kind: 'record-review',
     change,

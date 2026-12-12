@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSyn
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import { recordCleanReview } from '../helpers/review.js';
 import { execute as check } from '../../src/services/check.service.js';
 import { execute as verify } from '../../src/services/verify-record.service.js';
 import { execute as status } from '../../src/services/status.service.js';
@@ -62,8 +63,8 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('per-change gates (REQ-LIB-071, REQ-SERVICES-102, REQ-TEMPLATES-131)', () => {
   it("B's missing review and tests never block A's verify or archive, while B stays blocked and check still reports B", async () => {
-    await check({ cwd: root, change: 'a', recordReview: true });
     await check({ cwd: root, change: 'a', recordTests: true });
+    await recordCleanReview(root, 'a');
 
     // verify record: A records (grade A — the fixture's WARN budget); B is refused at Gate A
     expect((await record('a')).grade).toBe('A');
@@ -116,8 +117,8 @@ describe('per-change gates (REQ-LIB-071, REQ-SERVICES-102, REQ-TEMPLATES-131)', 
 
 describe('failed re-verify routing (REQ-LIB-035, REQ-SERVICES-070)', () => {
   it('a verified change re-verified to C is routed back to verify with the stable code, not to archive', async () => {
-    await check({ cwd: root, change: 'a', recordReview: true });
     await check({ cwd: root, change: 'a', recordTests: true });
+    await recordCleanReview(root, 'a');
     expect((await record('a')).grade).toBe('A');
     let report = await status({ cwd: root });
     const routeA = () => report.changes.find((c) => c.name === 'a')!;

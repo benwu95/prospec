@@ -22,6 +22,9 @@ const base = { cwd, change: 'example', warnings: [] };
 function metadata(status = 'story', scale = 'standard', version = 1) {
   fs.writeFileSync(`${dir}/metadata.yaml`, `name: example\ncreated_at: today\nstatus: ${status}\nscale: ${scale}\npremise_version: ${version}\n`);
 }
+function addPlanPass() {
+  fs.appendFileSync(`${dir}/metadata.yaml`, 'quality_log: [{ skill: prospec-plan, date: "2026-01-01", result: PASS, verifier_verdict: PASS, warnings: [] }]\n');
+}
 beforeEach(() => {
   vi.mocked(renderTemplate).mockReset().mockReturnValue('# Generated');
   vol.reset();
@@ -63,6 +66,7 @@ describe('premise lifecycle write admission', () => {
   it('allows complete premise to advance through plan/tasks/status', async () => {
     fs.writeFileSync(`${dir}/proposal.md`, premiseProposal());
     expect((await plan(base)).createdFiles).toHaveLength(2);
+    addPlanPass();
     expect((await tasks(base)).createdFiles).toHaveLength(1);
     expect((await status({ ...base, to: 'tasks' })).changed).toBe(false);
   });
@@ -78,7 +82,11 @@ describe('premise lifecycle write admission', () => {
 describe('premise write fence', () => {
   it.each([['plan', plan], ['tasks', tasks]] as const)('rechecks %s after rendering and before the first write', async (name, execute) => {
     fs.writeFileSync(`${dir}/proposal.md`, premiseProposal());
-    if (name === 'tasks') fs.writeFileSync(`${dir}/plan.md`, '# Existing');
+    if (name === 'tasks') {
+      metadata('plan');
+      addPlanPass();
+      fs.writeFileSync(`${dir}/plan.md`, '# Existing');
+    }
     const metadataBefore = fs.readFileSync(`${dir}/metadata.yaml`, 'utf8');
     vi.mocked(renderTemplate).mockImplementationOnce(() => {
       fs.writeFileSync(`${dir}/proposal.md`, '# Concurrent edit');

@@ -23,6 +23,7 @@ describe('frozen registries append-only (T16, REQ-TYPES-070, REQ-TYPES-086, REQ-
       'AWAITING_HUMAN_PLAN_SIGNOFF',
       'PLAN_VERIFIER_PENDING',
       'KNOWLEDGE_INPUT_INVALID',
+      'TASKS_VERIFIER_PENDING',
     ];
 
     const expectedGateCodes = [

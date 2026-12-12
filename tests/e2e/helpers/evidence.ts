@@ -19,8 +19,19 @@ export function configureEvidenceInputs(cwd: string): string {
   return knowledge;
 }
 
+async function requireSuccess(cwd: string, args: string[]): Promise<void> {
+  const result = await runCliInProcess(args, { cwd });
+  if (result.exitCode !== 0) throw new Error(`${args.join(' ')}: ${result.stderr}\n${result.stdout}`);
+}
+
+export async function mergeCliReview(cwd: string, change: string): Promise<void> {
+  const findings = path.join(cwd, '.prospec/changes', change, 'findings.json');
+  fs.writeFileSync(findings, '[]');
+  await requireSuccess(cwd, ['review', 'merge', '--change', change, '--findings', findings]);
+}
+
 /** Build real current evidence through command entry; saved reports are never a shortcut. */
-export async function recordCliEvidence(cwd: string, change: string, options: { mergeReview?: boolean } = {}): Promise<void> {
+export async function recordCliEvidence(cwd: string, change: string, options: { testsOnly?: boolean } = {}): Promise<void> {
   gitIn(cwd, 'init', '-q');
   const knowledge = configureEvidenceInputs(cwd);
   fs.writeFileSync(path.join(cwd, '.prospec/changes', change, 'tasks.md'), '- [x] T1 Fixture complete\n');
@@ -35,20 +46,13 @@ export async function recordCliEvidence(cwd: string, change: string, options: { 
   }
   gitIn(cwd, 'add', '.');
   gitIn(cwd, 'commit', '--allow-empty', '-qm', 'fixture inputs');
-  const tests = ['check', '--change', change, '--record-tests'];
-  const setup: string[][] = [];
-  if (options.mergeReview) {
-    const findings = path.join(cwd, '.prospec/changes', change, 'findings.json');
-    fs.writeFileSync(findings, '[]');
-    setup.push(tests, ['review', 'merge', '--change', change, '--findings', findings, '--round', '1']);
+  await requireSuccess(cwd, ['check', '--change', change, '--record-tests']);
+  if (options.testsOnly) return;
+  const metadata = parseDocument(fs.readFileSync(path.join(cwd, '.prospec/changes', change, 'metadata.yaml'), 'utf8'));
+  if (metadata.get('status') === 'tasks') {
+    await requireSuccess(cwd, ['change', 'status', 'implemented', '--change', change]);
   }
-  for (const args of [
-    ...setup,
-    ['change', 'log', '--change', change, '--skill', 'prospec-review', '--result', 'PASS'],
-    ['check', '--change', change, '--record-review', '--graded-by', 'fresh-subagent'],
-    ...(options.mergeReview ? [] : [tests]),
-  ]) {
-    const result = await runCliInProcess(args, { cwd });
-    if (result.exitCode !== 0) throw new Error(`${args.join(' ')}: ${result.stderr}\n${result.stdout}`);
-  }
+  await mergeCliReview(cwd, change);
+  await requireSuccess(cwd, ['change', 'log', '--change', change, '--skill', 'prospec-review', '--result', 'PASS']);
+  await requireSuccess(cwd, ['check', '--change', change, '--record-review', '--graded-by', 'fresh-subagent']);
 }

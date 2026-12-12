@@ -57,7 +57,7 @@ async function prepare(cwd: string, setup: Setup) {
     fs.writeFileSync(path.join(dir, 'tasks.md'), '- [x] T1 Fixture complete\n');
   }
   if (setup.status === 'verified') {
-    await recordCliEvidence(cwd, name, { mergeReview: true });
+    await recordCliEvidence(cwd, name);
     expect(fs.statSync(path.join(dir, 'review.md')).size).toBeGreaterThan(0);
     expect(state(dir).review).toBe(true);
     await requireSuccess(cwd, verify);
@@ -176,10 +176,11 @@ export async function observe(setup: Setup, target: Target, command: string[], p
     const next = moved ? null : await route(cwd);
     const refusal = result.exitCode === 0 ? undefined : (result.stderr || result.stdout).trim().slice(0, 400);
     let followUp;
-    if (setup.removePlan && after.scale === 'quick') {
+    if (setup.removePlan) {
       const args = ['change', 'tasks'];
       const attempt = await dispatch(cwd, 'tasks', args);
-      followUp = { command: args, exit: attempt.exitCode, after: state(dir), error: attempt.stderr };
+      followUp = { command: args, exit: attempt.exitCode, after: state(dir), error: attempt.stderr,
+        metadataChanged: fs.readFileSync(path.join(dir, 'metadata.yaml'), 'utf8') !== original };
     }
     return { revision, setup, start, precondition, before, route: initial, command, exit: result.exitCode,
       refusal, metadataChanged, moved, after, next, followUp };

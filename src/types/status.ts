@@ -104,6 +104,7 @@ export const WORKFLOW_REASON_CODES = [
   'AWAITING_HUMAN_PLAN_SIGNOFF',
   'PLAN_VERIFIER_PENDING',
   'KNOWLEDGE_INPUT_INVALID',
+  'TASKS_VERIFIER_PENDING',
   // archive Entry Gate
   'CHECK_UNPROVABLE',
   'TASKS_INCOMPLETE',
@@ -118,7 +119,7 @@ export type WorkflowReasonCode = (typeof WORKFLOW_REASON_CODES)[number];
 
 /**
  * The route codes that stop the loop for a human rather than naming a station:
- * a non-archived route with `next: null` carries one of these, never anything else.
+ * a non-terminal route with `next: null` carries one of these, never anything else.
  */
 export const HUMAN_HALT_CODES = ['ESCALATE_TO_HUMAN', 'AWAITING_HUMAN_PLAN_SIGNOFF', 'KNOWLEDGE_INPUT_INVALID'] as const;
 export type HumanHaltCode = (typeof HUMAN_HALT_CODES)[number];

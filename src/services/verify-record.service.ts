@@ -1,3 +1,4 @@
+import { requireReviewableStatus } from '../lib/workflow-admission.js';
 import { requirePremise } from '../lib/premise.js';
 import type { EscalationDecision } from '../types/cascade.js';
 import * as fs from 'node:fs';
@@ -398,6 +399,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   const metadataPath = path.join(cwd, '.prospec', 'changes', changeName, 'metadata.yaml');
   const metadataInput = fs.readFileSync(metadataPath, 'utf8');
   const { doc, metadata } = readChangeMetadata(metadataPath, changeName);
+  requireReviewableStatus(metadata.status);
   const provenBackfill = isProvenBackfill(path.dirname(metadataPath), metadata.scale);
   const notApplicableMachine = provenBackfill ? ['task-completion'] : [];
   const backfillHonestyWarning = metadata.scale === 'backfill' && !provenBackfill

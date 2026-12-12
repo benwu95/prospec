@@ -19,7 +19,7 @@ export function registerChangeStatusCommand(program: Command): void {
   changeCmd
     .command('status')
     .description(
-      'Advance a change to a later lifecycle status (forward-only; verified/archived are gate-owned)',
+      'Advance one applicable station after its gates pass (forward-only; verified/archived are gate-owned)',
     )
     .addArgument(new Argument('<to>', 'Target status').choices(STATION_SETTABLE_STATUSES))
     .option('--change <name>', 'Specify the change name')

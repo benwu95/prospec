@@ -1,8 +1,7 @@
+import { nextWorkflowTarget } from '../lib/workflow-admission.js';
 import { requirePremise } from '../lib/premise.js';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  CHANGE_STATUSES,
   forbiddenArtifacts,
   GATE_OWNED_STATUSES,
   isStatusBefore,
@@ -12,10 +11,12 @@ import { InvalidTransitionError, PrerequisiteError, TestGateError } from '../typ
 import type { TestGateOutcome } from '../types/station.js';
 import {
   appendTestGateWarning,
-  readChangeMetadata,
+  captureChangeMetadata,
   writeChangeMetadataDoc,
 } from '../lib/change-metadata.js';
 import { assessCurrentTestEvidence } from '../lib/drift-assessment.js';
+import { captureFileInputs } from '../lib/fs-utils.js';
+import { captureWorkflowConfig, prepareTransition } from './workflow-transition.js';
 import { resolveChange } from './change-resolver.js';
 import { execute as reportChangeProgress } from './change-progress.service.js';
 
@@ -75,50 +76,24 @@ export async function execute(options: ChangeStatusOptions): Promise<ChangeStatu
   }
 
   const metadataPath = path.join(cwd, '.prospec', 'changes', changeName, 'metadata.yaml');
-  const metadataBytes = fs.readFileSync(metadataPath);
-  const { doc, metadata } = readChangeMetadata(metadataPath, changeName);
+  const meta = captureChangeMetadata(metadataPath, changeName);
+  const { doc, metadata } = meta;
   const from = metadata.status;
 
   if (from === options.to) {
     return { changeName, from, to: options.to, changed: false };
   }
   if (!isStatusBefore(from, options.to)) {
-    const currentIndex = CHANGE_STATUSES.indexOf(from);
-    throw new InvalidTransitionError(
-      changeName,
-      from,
-      options.to,
-      CHANGE_STATUSES.slice(currentIndex + 1).filter(
-        (s) => !GATE_OWNED_STATUSES.includes(s),
-      ),
-    );
+    const next = nextWorkflowTarget(metadata);
+    throw new InvalidTransitionError(changeName, from, options.to, next ? [next] : []);
   }
 
-  const premise = requirePremise(path.dirname(metadataPath), cwd);
-
-  // Gate C — `implemented` requires every code task checked, so the status
-  // cannot be advanced past an unfinished implementation. Reuses change-progress
-  // (report-only) rather than re-parsing tasks.md. A scale whose contract has no
-  // tasks.md (backfill) is exempt, as is a non-backfill change with no tasks.md
-  // yet (the tasks station gates that upstream).
-  if (
-    options.to === 'implemented' &&
-    !forbiddenArtifacts(metadata.scale).includes('tasks.md') &&
-    fs.existsSync(path.join(cwd, '.prospec', 'changes', changeName, 'tasks.md'))
-  ) {
-    const progress = await reportChangeProgress({ change: changeName, cwd, quiet: true });
-    // Refuse only when there ARE code tasks left unchecked. A tasks.md with zero
-    // code tasks (only [M]/[V]) is vacuously complete — `allCodeDone` is false in
-    // that case (it requires codeTasks.length > 0), so gate on the count directly.
-    if (progress.progress.total > 0 && progress.progress.checked < progress.progress.total) {
-      throw new PrerequisiteError(
-        `implementation is not complete — ${progress.progress.checked}/${progress.progress.total} code tasks checked`,
-        progress.nextTask
-          ? `Finish the code tasks (next: ${progress.nextTask}), marking each with \`prospec change progress --complete\`, before setting status: implemented`
-          : 'Complete the code tasks before setting status: implemented',
-      );
-    }
-  }
+  const changeDir = path.dirname(metadataPath);
+  const premise = requirePremise(changeDir, cwd);
+  const settings = captureWorkflowConfig(cwd);
+  const transition = prepareTransition(changeDir, options.to, meta, premise, settings);
+  let recheckTests: (() => boolean) | undefined;
+  let recheckImplementation: (() => boolean) | undefined;
 
   // Test gate (REQ-LIB-080 / REQ-SERVICES-103) — independent of tasks.md: a
   // checkbox-only completion never certifies tests. Judged against the TARGET's
@@ -138,17 +113,50 @@ export async function execute(options: ChangeStatusOptions): Promise<ChangeStatu
     } else {
       testGate = { verdict: 'pass', warningRecorded: false, ...(decision.reuse ? { reuse: decision.reuse } : {}) };
     }
-    if (!assessment.recheck() || !metadataBytes.equals(fs.readFileSync(metadataPath))) {
+    recheckTests = assessment.recheck;
+  }
+
+  if (options.to === 'implemented' && forbiddenArtifacts(metadata.scale).includes('tasks.md')) {
+    const { capturePromoteScaffold } = await import('./validate.service.js');
+    const promotion = await capturePromoteScaffold(cwd, changeDir, { ...metadata, status: 'implemented' }, settings.config);
+    if (!promotion.verdict.ok || !promotion.probed) {
+      throw new PrerequisiteError(
+        promotion.verdict.findings.map(f => f.message).join('; '),
+        'Complete the reviewed backfill scaffold with prospec-promote-backfill',
+      );
+    }
+    recheckImplementation = promotion.recheck;
+  } else if (options.to === 'implemented') {
+    recheckImplementation = captureFileInputs({ tasks: path.join(changeDir, 'tasks.md') }).recheck;
+    const progress = await reportChangeProgress({ change: changeName, cwd, quiet: true });
+    // Refuse only when there ARE code tasks left unchecked. A tasks.md with zero
+    // code tasks (only [M]/[V]) is vacuously complete — `allCodeDone` is false in
+    // that case (it requires codeTasks.length > 0), so gate on the count directly.
+    if (progress.progress.total > 0 && progress.progress.checked < progress.progress.total) {
+      throw new PrerequisiteError(
+        `implementation is not complete — ${progress.progress.checked}/${progress.progress.total} code tasks checked`,
+        progress.nextTask
+          ? `Finish the code tasks (next: ${progress.nextTask}), marking each with \`prospec change progress --complete\`, before setting status: implemented`
+          : 'Complete the code tasks before setting status: implemented',
+      );
+    }
+  }
+
+  function beforeCommit(): void {
+    if (recheckTests && !recheckTests()) {
       throw new TestGateError({
         changeName,
         entrance: 'implemented',
         reason: 'test evidence, configuration or metadata changed before the write — nothing was written',
       });
     }
+    if (recheckImplementation && !recheckImplementation()) {
+      throw new PrerequisiteError('Implementation inputs changed before writing', 'Retry after the tasks or promotion scaffold and trust zone are stable');
+    }
+    transition.recheck();
   }
-
-  premise.recheck();
+  beforeCommit();
   doc.set('status', options.to);
-  await writeChangeMetadataDoc(metadataPath, doc, changeName);
+  await writeChangeMetadataDoc(metadataPath, doc, changeName, { beforeCommit });
   return { changeName, from, to: options.to, changed: true, premise: premise.assessment, ...(testGate ? { testGate } : {}) };
 }

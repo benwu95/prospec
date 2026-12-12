@@ -2,12 +2,11 @@ import { requirePremise } from '../lib/premise.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PrerequisiteError } from '../types/errors.js';
-import { readConfig } from '../lib/config.js';
 import { atomicWrite } from '../lib/fs-utils.js';
 import { renderTemplate } from '../lib/template.js';
-import { readChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
-import { forbiddenArtifacts, isStatusBefore } from '../types/change.js';
-import { checkAcceptanceReadiness } from '../lib/acceptance-baseline.js';
+import { captureChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
+import { forbiddenArtifacts } from '../types/change.js';
+import { captureWorkflowConfig, prepareTransition } from './workflow-transition.js';
 import { resolveChange } from './change-resolver.js';
 
 /** What this station writes — the set the scale contract is checked against. */
@@ -43,7 +42,7 @@ export async function execute(options: ChangePlanOptions): Promise<ChangePlanRes
   const cwd = options.cwd ?? process.cwd();
 
   // 1. Read config (validates .prospec.yaml exists)
-  await readConfig(cwd);
+  const settings = captureWorkflowConfig(cwd);
 
   // 2. Resolve change name
   const changeName = await resolveChange(
@@ -60,11 +59,9 @@ export async function execute(options: ChangePlanOptions): Promise<ChangePlanRes
   // because the scale it carries decides whether this station applies at all.
   const premise = requirePremise(changeDir, cwd);
   const metadataPath = path.join(changeDir, 'metadata.yaml');
-  const meta = fs.existsSync(metadataPath)
-    ? readChangeMetadata(metadataPath, changeName)
-    : null;
-  const relatedModules = meta?.metadata.related_modules ?? [];
-  const scale = meta?.metadata.scale;
+  const meta = captureChangeMetadata(metadataPath, changeName);
+  const relatedModules = meta.metadata.related_modules ?? [];
+  const scale = meta.metadata.scale;
 
   // 3a. A scale whose contract forbids either of THIS station's products closes
   // it: producing them would be the hollow artifact the light scales exist to
@@ -84,29 +81,7 @@ export async function execute(options: ChangePlanOptions): Promise<ChangePlanRes
     );
   }
 
-  // 3b. Validate proposal.md exists (prerequisite for plan)
-  const proposalPath = path.join(changeDir, 'proposal.md');
-  if (!fs.existsSync(proposalPath)) {
-    throw new PrerequisiteError(
-      `proposal.md does not exist in .prospec/changes/${changeName}/`,
-      'Run `prospec change story` first to create a change request',
-    );
-  }
-
-  // 3c. Check acceptance baseline readiness (REQ-SERVICES-114)
-  let legacyBaseline = false;
-  if (meta) {
-    const readiness = checkAcceptanceReadiness(meta.metadata);
-    if (!readiness.ready) {
-      throw new PrerequisiteError(
-        readiness.reason ?? 'acceptance scenarios have not been frozen',
-        readiness.suggestion,
-      );
-    }
-    if (readiness.legacy) {
-      legacyBaseline = true;
-    }
-  }
+  const { advancing, legacyBaseline, recheck } = prepareTransition(changeDir, 'plan', meta, premise, settings);
 
   // 3c. Refuse to clobber existing plan artifacts (which may carry hand/AI edits)
   // unless --force. Re-running the scaffold otherwise silently overwrites them.
@@ -131,20 +106,20 @@ export async function execute(options: ChangePlanOptions): Promise<ChangePlanRes
 
   // 6. Render plan.md
   const planContent = renderTemplate('change/plan.md.hbs', templateContext);
-  premise.recheck();
-  await atomicWrite(planPath, planContent);
+  recheck();
+  await atomicWrite(planPath, planContent, { beforeRename: recheck });
   createdFiles.push(`.prospec/changes/${changeName}/plan.md`);
 
   // 7. Render delta-spec.md
   const deltaSpecContent = renderTemplate('change/delta-spec.md.hbs', templateContext);
-  await atomicWrite(deltaSpecPath, deltaSpecContent);
+  await atomicWrite(deltaSpecPath, deltaSpecContent, { beforeRename: recheck });
   createdFiles.push(`.prospec/changes/${changeName}/delta-spec.md`);
 
   // 8. Advance status to 'plan' forward-only, preserving metadata comments.
   // A --force regenerate on an already-advanced change must not regress status.
-  if (meta && isStatusBefore(meta.metadata.status, 'plan')) {
+  if (advancing) {
     meta.doc.set('status', 'plan');
-    await writeChangeMetadataDoc(metadataPath, meta.doc, changeName);
+    await writeChangeMetadataDoc(metadataPath, meta.doc, changeName, { beforeCommit: recheck });
   }
 
   return {

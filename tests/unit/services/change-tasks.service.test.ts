@@ -32,6 +32,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const PLAN_PASS = 'quality_log: [{ skill: prospec-plan, date: "2026-01-01", result: PASS, verifier_verdict: PASS, warnings: [] }]';
+
 describe('change-tasks.service', () => {
   it('should create tasks.md', async () => {
     vol.fromJSON({
@@ -41,6 +43,7 @@ describe('change-tasks.service', () => {
       '/project/.prospec/changes/add-auth/metadata.yaml': `name: add-auth
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: Add auth
 `,
@@ -97,6 +100,7 @@ description: Add auth
       '/project/.prospec/changes/only-one/metadata.yaml': `name: only-one
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: Only change
 `,
@@ -114,6 +118,7 @@ description: Only change
       '/project/.prospec/changes/add-auth/metadata.yaml': `name: add-auth
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: Add auth
 `,
@@ -155,6 +160,7 @@ description: Add auth
       '/cwdroot/.prospec/changes/cwd-change/metadata.yaml': `name: cwd-change
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: cwd change
 `,
@@ -178,6 +184,7 @@ description: cwd change
       '/project/.prospec/changes/add-auth/metadata.yaml': `name: add-auth
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: Add auth
 `,
@@ -202,6 +209,7 @@ description: Add auth
       '/project/.prospec/changes/add-auth/metadata.yaml': `name: add-auth
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules: []
 description: Add auth
 `,
@@ -232,6 +240,7 @@ description: Add auth
       '/project/.prospec/changes/multi-mod/metadata.yaml': `name: multi-mod
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 related_modules:
   - auth
   - billing
@@ -258,6 +267,7 @@ description: multi module
       '/project/.prospec/changes/no-mods/metadata.yaml': `name: no-mods
 created_at: "2026-01-01T00:00:00.000Z"
 status: plan
+${PLAN_PASS}
 description: no modules key
 `,
     });

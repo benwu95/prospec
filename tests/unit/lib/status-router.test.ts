@@ -83,8 +83,21 @@ describe('status-router — lifecycle edges', () => {
     expect(route.blockingGates.join(' ')).not.toContain('plan.md');
   });
 
+  it.each(['standard', 'full', 'quick'] as const)('holds missing verdicts only for applicable stations at %s', scale => {
+    for (const status of ['plan', 'tasks'] as const) {
+      const route = routeChange(facts({ scale, status }));
+      if (status === 'plan' && scale === 'quick') {
+        expect(route.next).toBe('tasks');
+        continue;
+      }
+      expect(route).toMatchObject({ next: status, code: status === 'plan' ? 'PLAN_VERIFIER_PENDING' : 'TASKS_VERIFIER_PENDING' });
+      expect(route.blockingGates.join(' ')).toContain(`prospec change log --skill prospec-${status} --verifier-report <file>`);
+      expect(route.reasons.join(' ')).not.toMatch(/sign-off pause enabled/);
+    }
+  });
+
   it('plan → tasks with code LIFECYCLE_NEXT', () => {
-    const route = routeChange(facts({ status: 'plan' }));
+    const route = routeChange(facts({ status: 'plan', lastPlanVerifierResult: 'PASS' }));
     expect(route.current).toBe('plan');
     expect(route.next).toBe('tasks');
     expect(route.code).toBe('LIFECYCLE_NEXT');
@@ -92,7 +105,7 @@ describe('status-router — lifecycle edges', () => {
 
   it('tasks → implement with the checkbox completion gate', () => {
     const route = routeChange(
-      facts({ status: 'tasks', hasTasks: true, codeTasksTotal: 10, codeTasksDone: 4 }),
+      facts({ status: 'tasks', lastTasksVerifierResult: 'PASS', hasTasks: true, codeTasksTotal: 10, codeTasksDone: 4 }),
     );
     expect(route.current).toBe('tasks');
     expect(route.next).toBe('implement');
@@ -101,12 +114,12 @@ describe('status-router — lifecycle edges', () => {
   });
 
   it('tasks with a missing tasks.md surfaces the gap instead of passing vacuously', () => {
-    const route = routeChange(facts({ status: 'tasks', hasTasks: false }));
+    const route = routeChange(facts({ status: 'tasks', lastTasksVerifierResult: 'PASS', hasTasks: false }));
     expect(route.blockingGates.join(' ')).toContain('tasks.md not found');
   });
 
   it('tasks with zero code tasks is an honest empty gate, never "all done"', () => {
-    const route = routeChange(facts({ status: 'tasks', hasTasks: true, codeTasksTotal: 0 }));
+    const route = routeChange(facts({ status: 'tasks', lastTasksVerifierResult: 'PASS', hasTasks: true, codeTasksTotal: 0 }));
     expect(route.blockingGates.join(' ')).toContain('no code tasks');
   });
 
@@ -290,8 +303,8 @@ describe('status-router — lifecycle edges', () => {
     ]);
   });
 
-  it('plan with a recorded verifier PASS or WARN (or none) advances normally', () => {
-    for (const result of ['PASS', 'WARN', null] as const) {
+  it('plan with a recorded verifier PASS or WARN advances normally', () => {
+    for (const result of ['PASS', 'WARN'] as const) {
       expect(routeChange(facts({ status: 'plan', lastPlanVerifierResult: result })).next).toBe('tasks');
     }
   });
@@ -300,13 +313,13 @@ describe('status-router — lifecycle edges', () => {
     const route = routeChange(facts({ status: 'tasks', lastTasksVerifierResult: 'FAIL', hasTasks: true, codeTasksTotal: 3 }));
     expect(route.next).toBe('tasks');
     expect(route.code).toBe('TASKS_VERIFIER_FAILED');
-    for (const result of ['PASS', 'WARN', null] as const) {
+    for (const result of ['PASS', 'WARN'] as const) {
       expect(routeChange(facts({ status: 'tasks', lastTasksVerifierResult: result })).next).toBe('implement');
     }
   });
 
   it('a plan verifier FAIL does not leak into other statuses', () => {
-    expect(routeChange(facts({ status: 'tasks', lastPlanVerifierResult: 'FAIL' })).next).toBe('implement');
+    expect(routeChange(facts({ status: 'tasks', lastPlanVerifierResult: 'FAIL', lastTasksVerifierResult: 'PASS' })).next).toBe('implement');
     expect(routeChange(facts({ status: 'story', lastPlanVerifierResult: 'FAIL' })).next).toBe('plan');
   });
 
@@ -395,7 +408,7 @@ describe('status-router — escalation bounds on consecutive failures (REQ-LIB-0
             maxStationRetries: 3,
           }),
         );
-        expect(route.next).toBe('tasks');
+        expect(route.next).toBe(result === null ? 'plan' : 'tasks');
         expect(route.code).not.toBe('ESCALATE_TO_HUMAN');
       }
     });
@@ -484,7 +497,7 @@ describe('status-router — escalation bounds on consecutive failures (REQ-LIB-0
             codeTasksTotal: 3,
           }),
         );
-        expect(route.next).toBe('implement');
+        expect(route.next).toBe(result === null ? 'tasks' : 'implement');
         expect(route.code).not.toBe('ESCALATE_TO_HUMAN');
       }
     });
@@ -757,8 +770,8 @@ describe('status-router — full status × scale matrix stays lifecycle-consiste
   // `promote` once left `full × tasks` unpinned entirely).
   const NEXT_BY_STATUS_SCALE: Record<string, Record<string, string | null>> = {
     story: { quick: 'tasks', standard: 'plan', full: 'plan', backfill: 'promote' },
-    plan: { quick: 'tasks', standard: 'tasks', full: 'tasks', backfill: 'promote' },
-    tasks: { quick: 'implement', standard: 'implement', full: 'implement', backfill: 'promote' },
+    plan: { quick: 'tasks', standard: 'plan', full: 'plan', backfill: 'promote' },
+    tasks: { quick: 'tasks', standard: 'tasks', full: 'tasks', backfill: 'promote' },
     implemented: { quick: 'review', standard: 'review', full: 'review', backfill: 'review' },
     verified: { quick: 'archive', standard: 'archive', full: 'archive', backfill: 'archive' },
     archived: { quick: null, standard: null, full: null, backfill: null },

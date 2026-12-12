@@ -1,12 +1,8 @@
 # Autonomous Pipeline Cascading Protocol Reference
 
-This document defines the **Autonomous Pipeline Cascading Protocol** used by `prospec-ff` and cascading execution workflows.
-
----
-
 ## Scale-Driven Cascading Paths
 
-The cascading workflow dynamically adapts its trajectory based on `metadata.scale`:
+Follow `metadata.scale`.
 
 ### 1. Scale: Quick (`scale: quick`)
 - **Trajectory**: `story → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
@@ -15,7 +11,6 @@ The cascading workflow dynamically adapts its trajectory based on `metadata.scal
 
 ### 2. Scale: Standard (`scale: standard` or unset)
 - **Trajectory**: `story → plan → [plan sign-off, when paused] → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
-- **Linear Progression**: Each station advances immediately upon meeting its entry and exit gates.
 
 ### 3. Scale: Full (`scale: full`)
 - **Trajectory**: `story → plan (candidates + metrics) → [plan sign-off, when paused] → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
@@ -27,13 +22,13 @@ The cascading workflow dynamically adapts its trajectory based on `metadata.scal
 
 On standard and full, the plan sign-off pause (by default for a verified `ai-proposed` Premise, or via `workflow.pause_at: [plan]`; `PROSPEC_PAUSE_AT` decides alone per run, empty or `none` = no pause) has `prospec status` hold the change for a human plan sign-off — NEVER set `PROSPEC_PAUSE_AT` to skip it without an explicit human instruction.
 
-Every next station above is what `prospec status` computes — the cascade consults it at each Step 5 [NEXT] and never keeps a route table of its own.
+At Step 5 [NEXT], always follow `prospec status`.
 
 ---
 
 ## Per-Station Execution Loop
 
-Every station — whether reached via `prospec status` or by autonomous cascading — runs the SAME loop:
+At every station:
 
 1. **Step 1 [LOAD]** — Run `prospec status`, then load the station it names: {{#if skill_lifecycle_persistent}}invoke — or re-invoke — its `prospec-<name>` Skill through this host's own skill mechanism, and read the fallback file it prints when that mechanism is unavailable{{else}}read the `SKILL.md` at the fallback path it prints{{/if}} — on every transition and re-entry, never from memory. If {{#if skill_lifecycle_persistent}}neither route yields{{else}}that read does not yield{{/if}} the instructions, stop and name what is missing.
 2. **Step 2 [ENTRY]** — Check the station's Entry Gates; if any FAILs, stop and resolve it before acting.
@@ -46,16 +41,16 @@ Every station — whether reached via `prospec status` or by autonomous cascadin
 
 ## Station Transition Gates
 
-An autonomous transition to the next station occurs **only** when all preconditions for the current station are satisfied:
+Advance only after passing every applicable gate.
 
 | Current Station | Next Station | Transition Gate |
 |-----------------|--------------|-----------------|
 | **story** | `plan` — or `tasks` (`scale: quick`), or `promote` (`scale: backfill`) | `proposal.md` written with `## Stated Assumptions`; INVEST advisory check completed (recorded, never blocking). |
-| **plan** | `tasks` | Architecture Verifier PASS or WARN on five orthogonal dimensions, recorded via `prospec change log --skill prospec-plan --verifier-report <file>`. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. A Break-Glass grant alone never satisfies the verifier gate. It permits one retry. A pause also requires human sign-off on the current plan. |
-| **tasks** | `implement` | Task Contract Verifier PASS (or advisory WARN) on bidirectional coverage, DAG layering and TDD closure, recorded via `prospec change log --skill prospec-tasks --verifier-report <file>`; a recorded FLAWS keeps `prospec status` on tasks until a later PASS/WARN. |
+| **plan** | `tasks` | Architecture Verifier PASS or WARN on five orthogonal dimensions, recorded via `prospec change log --skill prospec-plan --verifier-report <file>`. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. A Break-Glass grant alone never satisfies the verifier gate. It permits one retry. A pause also requires human sign-off on the current plan. Missing result → `PLAN_VERIFIER_PENDING` even without a pause. Direct entry requires the verdict. Sign-off affects routing only. |
+| **tasks** | `implement` | Task Contract Verifier PASS (or advisory WARN) on bidirectional coverage, DAG layering and TDD closure, recorded via `prospec change log --skill prospec-tasks --verifier-report <file>`; a recorded FLAWS keeps `prospec status` on tasks until a later PASS/WARN. Missing result → `TASKS_VERIFIER_PENDING`. Direct entry requires the verdict and tasks.md. |
 | **promote** | `knowledge-update` (affected-module Knowledge unsynced) — otherwise `review` | Promotion scaffold complete (`prospec validate promote-scaffold`), Knowledge synced at its exit, and `status: implemented` set — the backfill entry. |
 | **implement** | `knowledge-update` (affected-module Knowledge unsynced) — otherwise `review` | 100% of code tasks checked off; Knowledge synced and stamped, then tests recorded and `prospec change status implemented` executed. |
-| **review** | `verify` | `prospec-review` completes at the first full-lens round with zero unresolved criticals and zero unresolved majors. No trips, tests pass and review baseline stamped via `prospec check --record-review`. |
+| **review** | `verify` | `prospec-review` completes at the first full-lens round with zero unresolved criticals and zero unresolved majors. No trips, tests pass and review baseline stamped via `prospec check --record-review` against the latest accepted PASS merge for the same code, delta and review.md. |
 | **verify** | `knowledge-update` — or `archive` when affected-module Knowledge is already synced — or back to `verify` | Quality Grade **S** or **A** achieved (`status: verified`); a B/C/D grade — even after an earlier S/A — is routed back to verify by `prospec status`, never to archive. |
 | **knowledge-update** | `review` — or `archive` when reached after verify (after Tastemaker sign-off and the human commit) | Affected-module Knowledge/count/generated assets synced and stamped. |
 

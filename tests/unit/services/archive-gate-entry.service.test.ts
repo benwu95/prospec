@@ -93,6 +93,51 @@ describe('archive Entry Gate (mechanized)', () => {
     expect(vol.readFileSync(META, 'utf8')).toBe(metadata);
   });
 
+  it.each(['B', 'C', 'D'])('retains the grade %s refusal over a later ungraded note and waiver', async grade => {
+    seed();
+    vol.appendFileSync(META, `quality_log:
+  - { skill: prospec-verify, date: 2026-07-01, result: WARN, warnings: [], grade: ${grade} }
+  - { skill: prospec-verify, date: 2026-07-02, result: PASS, warnings: [] }
+`);
+    const before = vol.readFileSync(META);
+    const result = await execute({ cwd: CWD, names: [CHANGE], dryRun: true, allowIncomplete: true });
+    expect(result.refused[0]?.reason).toContain(`Latest grade ${grade}`);
+    expect(result.planned).toEqual([]);
+    expect(vol.readFileSync(META)).toEqual(before);
+  });
+
+  it('refuses padded legacy verification grades even with the waiver', async () => {
+    seed();
+    vol.appendFileSync(META, `quality_log:
+  - { skill: prospec-verify, date: 2026-07-01, result: PASS, warnings: [], grade: A }
+  - { skill: " prospec-verify ", date: 2026-07-02, result: FAIL, warnings: [], grade: C }
+`);
+    const before = vol.readFileSync(META);
+    const result = await execute({ cwd: CWD, names: [CHANGE], allowIncomplete: true });
+    expect(result.refused[0]?.reason).toContain('Latest grade C');
+    expect(result.archived).toEqual([]);
+    expect(vol.readFileSync(META)).toEqual(before);
+  });
+
+  it('a retry grant plus the completeness waiver cannot authorize archive', async () => {
+    seed();
+    vol.appendFileSync(META, `quality_log:
+  - skill: prospec-escalation
+    date: 2026-07-01
+    result: WARN
+    warnings: []
+    escalation: { kind: trigger, event_id: e1, station: prospec-verify, trigger: station_retry_limit_exceeded }
+  - skill: prospec-escalation
+    date: 2026-07-02
+    result: WARN
+    warnings: []
+    escalation: { kind: override, event_id: e1, station: prospec-verify, grant_id: g1, reason: retry }
+`);
+    const result = await execute({ cwd: CWD, names: [CHANGE], dryRun: true, allowIncomplete: true });
+    expect(result.refused[0]?.reason).toContain('Pending escalation');
+    expect(result.planned).toEqual([]);
+  });
+
   it('refuses on metadata-completeness FAIL, naming it', async () => {
     seed({ reportJson: report({ 'metadata-completeness': 'fail' }) });
     const result = await run();

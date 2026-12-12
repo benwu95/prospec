@@ -36,7 +36,7 @@ import {
 } from '../lib/status-router.js';
 import { projectStatusReferenceMap } from '../lib/skill-reference-map.js';
 import { parseTaskLine } from '../lib/task-markers.js';
-import type { VerifyGrade } from '../types/change.js';
+import { lastVerifyGrade } from '../lib/workflow-admission.js';
 import {
   type ChangeRoute,
   type ChangeRouteError,
@@ -339,18 +339,4 @@ function unresolvedWarnings(
     }
   }
   return out;
-}
-
-/** Latest recorded `prospec-verify` grade, null when none. */
-function lastVerifyGrade(
-  qualityLog: Array<{ skill: string; grade?: VerifyGrade }> | undefined,
-): VerifyGrade | null {
-  if (qualityLog === undefined) return null;
-  for (let i = qualityLog.length - 1; i >= 0; i--) {
-    const entry = qualityLog[i];
-    if (entry !== undefined && entry.skill === 'prospec-verify' && entry.grade !== undefined) {
-      return entry.grade;
-    }
-  }
-  return null;
 }
