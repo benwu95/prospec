@@ -104,7 +104,7 @@ export function registerChangeLogCommand(program: Command): void {
     .addOption(
       new Option(
         '--verifier-report <file>',
-        'Plan/tasks verifier report (JSON) — validated, FLAWS recorded as FAIL; excludes --result and the composed-entry fields',
+        'JSON report for a full plan audit, scoped plan confirmation or tasks verification. Records FLAWS as FAIL. Excludes --result and the composed-entry fields.',
       ).conflicts(['result', 'warning', 'grade', 'dimension', 'criticalsFound', 'criticalsFixed', 'majors']),
     )
     .addOption(new Option('--warning <text>', 'Warning detail (repeatable)').argParser(collect).default([]))

@@ -3,6 +3,7 @@ import { vol } from 'memfs';
 import {
   assertValidChangeMetadata,
   readChangeMetadata,
+  captureChangeMetadata,
   writeChangeMetadataDoc,
   writeChangeMetadataObject,
   appendQualityLogEntry,
@@ -19,7 +20,7 @@ import {
   isReviewRoundCountsEntry,
 } from '../../../src/lib/change-metadata.js';
 import { MetadataValidationError, PrerequisiteError, YamlParseError } from '../../../src/types/errors.js';
-import { planningFlawsStreak, reduceEscalationHistory } from '../../../src/lib/escalation.js';
+import { planConfirmationBase, planningFlawsStreak, reduceEscalationHistory } from '../../../src/lib/escalation.js';
 
 vi.mock('node:fs', async () => {
   const memfs = await import('memfs');
@@ -40,6 +41,46 @@ related_modules:
   - lib
 description: adds a widget
 `;
+it('binds the parsed metadata to the bytes checked before publishing', () => {
+  expect(() => captureChangeMetadata(PATH, 'add-widget')).toThrow(PrerequisiteError);
+  vol.fromJSON({ [PATH]: VALID });
+  const { metadata, doc, recheck } = captureChangeMetadata(PATH, 'add-widget');
+  expect(metadata.name).toBe('add-widget');
+  expect(recheck()).toBe(true);
+  doc.set('description', 'Pending edit');
+  expect(recheck()).toBe(true);
+  vol.appendFileSync(PATH, '# Concurrent edit\n');
+  expect(recheck()).toBe(false);
+});
+
+describe('plan confirmation provenance', () => {
+  const base = {
+    skill: 'prospec-plan', date: '2026-12-12', result: 'WARN', warnings: [],
+    verifier_verdict: 'WARN', verifier_kind: 'full', audited_plan_digest: 'base',
+    attempt_id: 'a', accepted: { request_id: 'a' },
+  } as const;
+  const row = { ...base, warnings: [] };
+
+  it('serializes kind after digest and preserves a legacy entry without kind', () => {
+    vol.fromJSON({ [PATH]: VALID + 'quality_log: [{skill: prospec-plan, date: 2026-12-12, result: PASS, warnings: [], verifier_verdict: PASS}]\n' });
+    const { doc, metadata } = readChangeMetadata(PATH, 'add-widget');
+    expect(metadata.quality_log?.[0]).not.toHaveProperty('verifier_kind');
+    appendQualityLogEntry(doc, row);
+    expect(doc.toString()).toMatch(/audited_plan_digest: base,?\s+verifier_kind: full/);
+  });
+
+  it('looks through successful confirmations and unrelated entries only', () => {
+    const confirmed = { ...row, verifier_kind: 'confirmation' as const };
+    expect(planConfirmationBase([row, confirmed, { ...row, skill: 'prospec-tasks' }], 'a')).toBe(row);
+    expect(planConfirmationBase([row, confirmed, { ...row, verifier_verdict: undefined }], 'a')).toBe(row);
+    for (const last of [
+      { ...confirmed, verifier_verdict: 'FLAWS' as const }, { ...row, verifier_kind: undefined },
+      { ...row, attempt_id: 'b' }, { ...row, accepted: undefined }, { ...row, accepted: { request_id: 'b' } },
+      { ...row, audited_plan_digest: undefined },
+    ]) expect(planConfirmationBase([row, last], 'a')).toBeNull();
+  });
+});
+
 describe('metadata preservation through existing writers', () => {
   const nested = (extra = '') => VALID + [
     'custom_root: { untouched: true }',

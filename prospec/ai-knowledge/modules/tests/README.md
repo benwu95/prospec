@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 369 test files, 10,210 tests (unit 7188, contract 2407, integration 339, e2e 276)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 371 test files, 10,297 tests (unit 7220, contract 2436, integration 356, e2e 285)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -37,7 +37,7 @@
 Lens changes require independent eight-lens expectations, alias/custom and threshold matrices, supplied/omitted/rejected merge identity checks, direct renderer and host-sync contracts. Mutations removing the must-run guard or a required lens/classification must fail behavior tests, independently of exact token baselines; retain both aggregate ceiling anchors.
 
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
-2. **Add a contract test** — see [Contract Guards](./contract-guards.md). `skill-format` pins target baselines, audited claims, heading removal, retained guidance and mandatory minor batching on both review paths.
+2. **Add a contract test** — see [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, guidance and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
 4. **Add an E2E case** — retain existing startup ceilings and independently assert diagnostic paths, suggestions and original command outcomes; most cases run in-process: add to the matching `tests/e2e/cli-*.test.ts` using the shared `runCli` helper (no build needed, runs against `src`). Only genuinely subprocess-bound behavior goes in `cli-subprocess-smoke.test.ts` (spawns `dist/cli/index.js` — run `pnpm build` first).
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.
@@ -67,7 +67,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 
 - Premise coverage spans schema/parser/contained-reader, read/write services, rendered contracts and `cli-premise` E2E. `helpers/premise.ts` explicitly authors verified fixtures for workflows advancing newly created stories; never make the production scaffold ready to repair fixtures. Its default source is `ai-proposed`, which pauses a standard/full change at plan, so a fixture whose subject is not the pause passes `withVerifiedPremise(text, 'user-observation')`. Refusal tests compare artifact bytes, and template mutation checks must prove the edit landed before judging failure.
 
-- Publication fixtures pair pre-rename failure with post-rename claim-cleanup failure, checking actual bytes, acceptance/events/grants, warning-only state and untouched evidence. Resolve target oracles with native realpath semantics; JavaScript realpathSync may retain different Windows casing and miss injected faults. Sign-off interleaving invokes the real verifier writer; `metadata-claim.test.ts` runs competing real processes. Backfill integration runs real exit-0/exit-1 tests through check→verify and retains artifact FAIL versus eligible debt. Formatter/command fixtures retain nested private staging paths, cycle safety and nonzero typed errors. Escalation fixtures also pin chronology, one-use grants and repair.
+- `plan-confirmation` covers input races, grants and replay. Pair pre-rename and claim cleanup faults. Check bytes, acceptance/events/grants, warnings and retained evidence. Use native realpath for Windows casing. Sign-off interleaving invokes the real verifier writer; `metadata-claim.test.ts` runs competing real processes. Backfill integration runs real exit-0/exit-1 tests through check→verify and retains artifact FAIL versus eligible debt. Formatter/command fixtures retain nested private staging paths, cycle safety and nonzero typed errors. Escalation fixtures also pin chronology, one-use grants and repair.
 
 - Startup measurements use isolated real-Git status fixtures (no/current/stale report and in-flight change); assert the executed branch, not only a module ceiling, so archive cannot hide a report-dependent path. A node_modules ceiling cannot see project modules: an on-demand one (the git entry check) is pinned by name through the load counter's `lazy` list, with a positive control on a path that loads it.
 - Invalid UTF-8 path refusal uses a real Git index on macOS and Linux, with additional Linux worktree coverage, keeping both platforms' test counts aligned. Project-file adapters instead skip each undecodable index record; inventory-backed import scanning retains the inventory's whole-source refusal.

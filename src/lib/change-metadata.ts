@@ -68,7 +68,19 @@ export function readChangeMetadata(
   metadataPath: string,
   changeName: string,
 ): { doc: Document; metadata: ChangeMetadata } {
-  const doc = parseYamlDocument(fs.readFileSync(metadataPath, 'utf-8'), metadataPath);
+  return parseChangeMetadata(fs.readFileSync(metadataPath, 'utf-8'), metadataPath, changeName);
+}
+
+export function captureChangeMetadata(metadataPath: string, changeName: string) {
+  const { values, recheck } = captureFileInputs({ metadata: metadataPath });
+  if (values.metadata == null) {
+    throw new PrerequisiteError('Missing change metadata', 'Check the change name and metadata.yaml');
+  }
+  return { ...parseChangeMetadata(values.metadata, metadataPath, changeName), recheck };
+}
+
+function parseChangeMetadata(source: string, metadataPath: string, changeName: string) {
+  const doc = parseYamlDocument(source, metadataPath);
   const metadata = assertValidChangeMetadata(doc.toJS(), changeName);
   const bindings = new Map<Alias, Node | undefined>();
   visit(doc, { Alias(_key, alias) { bindings.set(alias, alias.resolve(doc)); } });
@@ -204,7 +216,7 @@ export async function writeChangeMetadataObject(
 /**
  * Build an entry object in canonical key order (skill → date → result → warnings →
  * grade → dimensions → criticals_found → criticals_fixed → majors → round → verifier_verdict →
- * audited_option → audited_plan_digest → signoff_option → signoff_plan_digest → context_id → baseline_revision → coverage_summary).
+ * audited_option → audited_plan_digest → verifier_kind → signoff_option → signoff_plan_digest → context_id → baseline_revision → coverage_summary).
  * Validated against NewQualityLogEntrySchema first.
  */
 export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<string, unknown> {
@@ -224,6 +236,7 @@ export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<s
   if (parsed.verifier_verdict !== undefined) ordered.verifier_verdict = parsed.verifier_verdict;
   if (parsed.audited_option !== undefined) ordered.audited_option = parsed.audited_option;
   if (parsed.audited_plan_digest !== undefined) ordered.audited_plan_digest = parsed.audited_plan_digest;
+  if (parsed.verifier_kind !== undefined) ordered.verifier_kind = parsed.verifier_kind;
   if (parsed.signoff_option !== undefined) ordered.signoff_option = parsed.signoff_option;
   if (parsed.signoff_plan_digest !== undefined) ordered.signoff_plan_digest = parsed.signoff_plan_digest;
   if (parsed.context_id !== undefined) ordered.context_id = parsed.context_id;

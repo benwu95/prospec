@@ -5,6 +5,7 @@ import * as candidateReader from '../../../src/lib/plan-candidates.js';
 import * as fsUtils from '../../../src/lib/fs-utils.js';
 import { PLAN_VERSION_SIGNOFF_REMEDIES } from '../../../src/types/status.js';
 import { execute } from '../../../src/services/change-log.service.js';
+import { sha256 } from '../../../src/lib/repo-state.js';
 import { planVersionDigest } from '../../../src/lib/escalation.js';
 import { readChangeMetadata } from '../../../src/lib/change-metadata.js';
 import { MetadataValidationError, PrerequisiteError } from '../../../src/types/errors.js';
@@ -140,10 +141,88 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
   const record = () => execute({ cwd: CWD, verifierReport: { skill: 'prospec-plan', path: REPORT } });
   const unchanged = () => expect(vol.readFileSync(PATH, 'utf-8')).toBe(METADATA);
 
+  describe('plan confirmation', () => {
+    const dir = '/repo/.prospec/changes/add-widget';
+    const plan = '修正\n';
+    const delta = 'Current Spec\n';
+    const submit = (data: object) => {
+      vol.writeFileSync(REPORT, JSON.stringify(data));
+      return record();
+    };
+    const prepare = async (scale = 'standard') => {
+      seedReport(payload());
+      vol.writeFileSync(PATH, METADATA.replace('standard', scale));
+      vol.writeFileSync(`${dir}/plan.md`, 'Original');
+      vol.writeFileSync(`${dir}/delta-spec.md`, delta);
+      const { entry } = await record();
+      vol.writeFileSync(`${dir}/plan.md`, plan);
+      return {
+        kind: 'confirmation', base_attempt_id: entry.attempt_id, plan_sha256: sha256(plan), delta_sha256: sha256(delta),
+        fixes: [{ item: 'Correct dependency', fixed: true }], diff_check: 'Only dependency changed',
+        spec_check: 'All clauses hold', evidence: 'Layering now follows conventions', verdict: 'WARN', warnings: ['Optional test'],
+      };
+    };
+
+    it('records only relayed warnings and replays before checking whether the base is superseded', async () => {
+      const report = await prepare();
+      const { entry } = await submit(report);
+      expect(entry).toMatchObject({
+        verifier_kind: 'confirmation', verifier_verdict: 'WARN', result: 'WARN', warnings: report.warnings,
+        audited_plan_digest: planVersionDigest(plan, delta),
+      });
+      await submit(payload());
+      const bytes = vol.readFileSync(PATH, 'utf8');
+      expect(await submit(report)).toMatchObject({ replay: true, entry });
+      await expect(submit({ ...report, evidence: 'New' })).rejects.toThrow(PrerequisiteError);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
+    });
+
+    it.each(['plan.md', 'delta-spec.md', 'wrong id', 'missing base', 'quick', 'backfill', 'full without decision', 'tasks'])(
+      'refuses %s without writing', async scenario => {
+        const report = await prepare(scenario === 'full without decision' ? 'full' :
+          ['quick', 'backfill'].includes(scenario) ? scenario : 'standard');
+        if (scenario.endsWith('.md')) vol.unlinkSync(`${dir}/${scenario}`);
+        if (scenario === 'wrong id') report.base_attempt_id = 'other';
+        if (scenario === 'missing base') vol.writeFileSync(PATH, METADATA);
+        vol.writeFileSync(REPORT, JSON.stringify(report));
+        const bytes = vol.readFileSync(PATH, 'utf8');
+        await expect(execute({ cwd: CWD, verifierReport: {
+          skill: scenario === 'tasks' ? 'prospec-tasks' : 'prospec-plan', path: REPORT,
+        } })).rejects.toThrow(PrerequisiteError);
+        expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
+      },
+    );
+
+    it.each(['plan_sha256', 'delta_sha256'])('rejects stale %s', async key => {
+      const report = await prepare();
+      const bytes = vol.readFileSync(PATH, 'utf8');
+      await expect(submit({ ...report, [key]: sha256('old') })).rejects.toThrow(PrerequisiteError);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
+    });
+
+    it('requires the same full-scale recommendation', async () => {
+      const report = await prepare('full');
+      vol.mkdirSync(`${dir}/candidates`, { recursive: true });
+      const recommend = (option: string) => vol.writeFileSync(`${dir}/candidates/decision.json`, JSON.stringify({
+        recommended_option: option, graded_by: 'in-session', rationale: 'x',
+        evaluation_matrix: ['blast_radius_complexity', 'constitution_layering', 'extensibility_simplicity']
+          .map(dimension => ({ dimension, winner: 'tie', score_rationale: 'x' })),
+      }));
+      recommend('option-a');
+      const base = await submit(payload());
+      report.base_attempt_id = base.entry.attempt_id;
+      expect(base.entry.audited_option).toBe('option-a');
+      recommend('option-b');
+      const bytes = vol.readFileSync(PATH, 'utf8');
+      await expect(submit(report)).rejects.toThrow(PrerequisiteError);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
+    });
+  });
+
   it('records a PASS report as result PASS under the station skill', async () => {
     seedReport(payload());
     const result = await record();
-    expect(result.entry).toMatchObject({ skill: 'prospec-plan', result: 'PASS', warnings: [], verifier_verdict: 'PASS' });
+    expect(result.entry).toMatchObject({ skill: 'prospec-plan', result: 'PASS', warnings: [], verifier_kind: 'full', verifier_verdict: 'PASS' });
     const written = vol.readFileSync(PATH, 'utf-8') as string;
     expect(written).toContain('skill: prospec-plan');
     // the sink's provenance stamp — what tells the router this entry IS the verifier's verdict
@@ -189,9 +268,10 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
     vol.writeFileSync(REPORT, JSON.stringify(tasksPayload));
     const tasksEntry = (await execute({ cwd: CWD, verifierReport: { skill: 'prospec-tasks', path: REPORT } })).entry;
     expect(tasksEntry.audited_plan_digest).toBeUndefined();
+    expect(tasksEntry.verifier_kind).toBeUndefined();
   });
 
-  it.each(['audited_plan_digest', 'signoff_plan_digest'])('refuses a composed entry forging %s', async (field) => {
+  it.each(['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind'])('refuses a composed entry forging %s', async (field) => {
     seed();
     await expect(
       execute({ cwd: CWD, entry: { skill: 'prospec-plan', result: 'PASS', warnings: [], [field]: 'abc' } }),

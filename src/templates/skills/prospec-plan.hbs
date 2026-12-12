@@ -98,7 +98,7 @@ When `metadata.scale` is `full` (or requested by the user under `standard`), exe
    - When `can_spawn_subagent` is available, parallelize candidate generation (Subagent A, Subagent B).
    - **Receipt**: apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) (bounded wait, bounded re-spawn) to each `candidates/<id>.json` before selection; `prospec validate candidates` checks their schema.
    - In single-context environments (or on spawn failure/crash), degrade to sequential candidate generation in isolated prompts, and notify the developer of the degraded path.
-5. **Selection Paths** (after the Phase 6 verifier is recorded, per `prospec status`): without a pause, keep the in-session selection and continue — NEVER ask the human to choose; on `AWAITING_HUMAN_PLAN_SIGNOFF`, HALT for the human's sign-off (Phase 8); if the human picks another option, revise plan.md, delta-spec.md and decision.json for it and re-record the verifier before the sign-off.
+5. **Selection Paths** (after completing Phase 6, per `prospec status`): without a pause, keep the in-session selection and continue — NEVER ask the human to choose. On `AWAITING_HUMAN_PLAN_SIGNOFF`, HALT for human sign-off (Phase 8). If the human picks another option, revise plan.md, delta-spec.md and decision.json and repeat Phase 6 with a new full plan audit before sign-off.
 6. **Record Trade-offs in `plan.md`**: Embed the metrics table and selection rationale in Technical Summary and record trade-off analysis / non-selected option summaries in Risk Assessment.
 
 Follow `references/plan-format.md` (read on demand at this step — not a Startup Loading item):
@@ -108,7 +108,7 @@ Follow `references/plan-format.md` (read on demand at this step — not a Startu
 - **Call Chain** (§4)
 - **User Story Flow** (conditional, §5)
 - **Implementation Steps**: 4-8 steps; name the existing owner you delegate to (or negative search) or argue the rewrite — see `references/plan-format.md` Section 6
-- **Risk Assessment**
+- **Risk Assessment** — incorporate this change's `quality_log` plan warnings (including verifier reports) by reference before audit.
 - **Simpler Alternative** (`standard`): see `references/plan-format.md` Section 8 (under `full`: covered by the recorded candidates)
 
 **Optional — Dependency-layer knowledge (on-demand, only when this change touches a third-party library):**
@@ -140,39 +140,34 @@ Each requirement in delta-spec.md must include **Feature** and **Story** routing
 
 ### Phase 6: Architecture Verification (site-specific: dependency/layering)
 
-Run an independent architecture verification of `plan.md` and `delta-spec.md` against project principles and the orthogonal verification criteria before proceeding to tasks.
-
 **Step 1 — Load Rubric & Rules:**
-Read [`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md) **on demand at this step** (In-Phase On-Demand read; NEVER in Startup Loading). Inspect `prospec constitution show --station plan` and `{{knowledge_base_path}}/_conventions.md` to evaluate the 5 orthogonal dimensions:
-1. **Project Layering & Dependency Direction**: Call Chain compliance with dependency-direction/layering rules (e.g. no business logic in entry/transport layers, no skipped layers, DAG dependency; inspect for layering violations).
-2. **Blast Radius & Ripple Effects**: Caller chain completeness and detection of breaking API/schema changes.
-3. **State Safety & Reversibility**: Error handling, rollback paths, and concurrency guards for critical mutations.
-4. **Delta-Spec Completeness & Traceability**: Bidirectional mapping between `proposal.md` and `delta-spec.md` REQ-IDs with testable criteria.
-5. **Reuse & Single-Source**: every new writer / creator / parser / formatter surface names its existing owner in the project's knowledge base (with retrieval evidence) or argues the rewrite explicitly; a `standard` plan carries its Simpler Alternative. Evidence collection may be delegated to a fast executor — the verdict stays with the verifier.
+Read [`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md) **on demand at this step**. Follow its Verdict & Severity Contract throughout, including on re-entry. Apply `prospec constitution show --station plan` and `{{knowledge_base_path}}/_conventions.md` for the 5 orthogonal dimensions:
+1. **Project Layering & Dependency Direction**: inspect the Call Chain for dependency-direction/layering violations.
+2. **Blast Radius & Ripple Effects**
+3. **State Safety & Reversibility**
+4. **Delta-Spec Completeness & Traceability**
+5. **Reuse & Single-Source**
 
 **Step 2 — Verifier Execution, Receipt Verification & Harness Degradation:**
-{{> harness-capabilities degraded_action="degrade to a two-phase prompt isolation in this context, invoking an independent Architecture Verifier persona to audit plan.md and delta-spec.md, and explicitly notify the developer of the degraded path"}}
+{{> harness-capabilities degraded_action="run the Architecture Verifier in-session with two-phase prompt isolation"}}
 
-Audit `plan.md` and `delta-spec.md` against the rubric in an independent, fresh verification context (Architecture Verifier persona). **Route this verification to the strongest model / agent tier the harness makes available** — a verifier's detection power is bounded by its grader, so the strongest available tier is the goal (named abstractly — never a specific model or vendor; "strongest available" is resolved by the harness).
-
-- **Receipt**: apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) to the verifier's JSON report (the 5-dimension schema) before acting on findings; a terminal failure runs in degraded single-context mode, disclosed as in-session (never claiming fresh-subagent PASS).
+Snapshot plan.md, delta-spec.md and external inputs per rubric before each full plan audit or scoped confirmation. Use a fresh strongest-available delegate when supported, otherwise run the same checks with two-phase prompt isolation. Disclose either path. Use the rubric's brief and apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) to each ticketless JSON report.
 
 **Step 3 — Record the Verdict (machine sink) & Break-Glass Override:**
-Record the report — whatever its verdict — to `metadata.yaml` `quality_log` via `prospec change log --skill prospec-plan --verifier-report <file>` (Bash). The CLI validates it against the rubric-owned schema (verdict {{planning_verdicts}}; exactly the five dimensions; `rationale` and each warning single-line, ≤ {{relayed_max_summary}} chars) and records `FLAWS` as `result: FAIL`, `WARN`/`PASS` as themselves; an invalid payload is refused before anything is written. Never relay the verdict by hand.
-- **PASS**: No structural flaws or unmitigated risks found. Proceed.
-- **WARN**: Advisory concerns identified. Append them to `plan.md` Risk Assessment with mitigations (the recorded entry already carries them).
+After receipt, immediately before submission, recheck all inputs against the snapshot and discard stale reports per rubric. Record every valid verdict in `quality_log` via `prospec change log --skill prospec-plan --verifier-report <file>`. Never relay the verdict by hand.
+- **PASS/WARN**: retain the full plan audit base before edits. Follow the rubric's confirmation loop and final Spec check. Advice alone needs no further check.
 - **FLAWS**: Revise and re-verify. Later sink-stamped PASS/WARN supersedes FAIL; Exit Gate notes cannot. Use guidance below; a grant permits one attempt, not verifier PASS or advancement.
   - **Re-compare first**: when a round's FLAWS are, for the second time, new problems that earlier fixes for FLAWS introduced into the same mechanism (the initial draft is not such a fix), stop patching it and re-compare the alternatives, external approaches included — under `full` through the existing candidate selection and `prospec validate candidates`. Do this only within an attempt the station may still make; once the CLI escalates, present the comparison as evidence for the developer's decision. List each alternative's new gate dependencies; one still interpreting the same tool's output is the same mechanism.
   - **Then triage each finding against the proposal**: one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question (mitigation: awaits the developer's decision) and is not added to the plan — no new decision point: name it in the sign-off material when the pause applies, otherwise in the Output Summary; a boundary finding on an input with no defined legal range, once a fix already patched it, is such a scope question too — define the range in a prerequisite change and stop patching its consumers; otherwise, one that holds as stated and meets a rubric FLAWS condition or violates an acceptance scenario or safety condition is fixed; any other limitation that leaves every scenario intact goes to Risk Assessment with its mitigation. Re-verify after each.
   - Severities, the Break-Glass grant, the escalation exits and the Phase 6 Gate are unchanged; a finding the verifier still grades FLAWS stays open for escalation or Break-Glass; research never substitutes for a recorded verifier verdict.
 
 > **Phase 6 Gate** — proceed when:
-> - [ ] Architecture Verifier audit completed against the 5 orthogonal dimensions and its report recorded via `prospec change log --verifier-report` with result PASS/WARN (a Break-Glass grant alone does not satisfy this gate)
-> - [ ] Any discovered risks/warnings recorded in plan.md Risk Assessment
+> - [ ] Audit of the 5 orthogonal dimensions recorded with result PASS/WARN (a Break-Glass grant alone does not satisfy this gate). Any mandatory corrections since then have a recorded successful confirmation.
+> - [ ] Current version has a recorded PASS/WARN, complete Spec check and no outstanding corrections. Risks and mitigations are in Risk Assessment.
 
 ### Phase 7: Knowledge Quality Gate
 
-Confirm Knowledge-loading completeness in **one line**: Context mode detected (Brownfield/Greenfield), related module READMEs read, Technical Summary synthesized, and existing Feature Specs checked. Any gap → WARN, noted in plan.md Risk Assessment (non-blocking). (The full per-station Quality-Gate table lives only in `prospec-verify`.)
+Confirm Knowledge-loading completeness in **one line**: Context mode detected (Brownfield/Greenfield), related module READMEs read, Technical Summary synthesized, and existing Feature Specs checked. For any gap, log a non-blocking WARN with mitigation via the Exit Gate for Risk Assessment by reference. Leave the audited files unchanged. (The full per-station Quality-Gate table lives only in `prospec-verify`.)
 
 > **Phase 7 Gate** — proceed when:
 > - [ ] the one-line Knowledge check is recorded PASS or WARN (WARNs noted in Risk Assessment)

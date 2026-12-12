@@ -133,8 +133,9 @@ quality_log:
     warnings:
       - "reuse: existing owner bypassed"
     verifier_verdict: FLAWS        # plan/tasks verifier sink only (`change log --verifier-report`)
-    audited_option: option-a       # plan verifier sink only: the decision.json recommendation audited
-    audited_plan_digest: 9b1e…     # plan verifier sink only: the plan version audited
+    audited_option: option-a       # audited recommendation
+    audited_plan_digest: 9b1e…     # audited plan version
+    verifier_kind: full
   - skill: prospec-plan
     date: 2026-07-14
     result: PASS
@@ -182,14 +183,13 @@ quality_log:
   caps the grade below S. `executor` is a free-string self-report (model / harness) — optional and
   non-blocking; it is recorded so a per-executor statistic can be aggregated later, and no station
   consumes it yet. prospec detects no model: both are self-declared.
-- **`verifier_verdict`** (plan/tasks only) is written solely by `prospec change log --verifier-report`
-  — the verifier's own verdict (`PASS` | `WARN` | `FLAWS`; `FLAWS` maps to `result: FAIL`). It is the
-  provenance stamp `prospec status` keys on: a stamped entry is the station's verifier result, a
-  later stamped `PASS`/`WARN` supersedes a stamped `FLAWS`, and a station's own Exit Gate entry under
-  the same skill (unstamped) is never read as one. Legacy unstamped Break-Glass `WARN` entries with `Manual override:` remain historical evidence,
+- **`verifier_verdict`** (plan/tasks only) is written solely by `prospec change log --verifier-report`.
+  For `prospec status`, a later stamped `PASS`/`WARN` supersedes `FLAWS` (`result: FAIL`). Unstamped
+  Exit Gate entries never count as verifier results. Legacy unstamped Break-Glass `WARN` entries with `Manual override:` remain historical evidence,
   but cannot unlock a pending escalation. New grants are explicit composed WARNs with a nonempty human reason, bound by the CLI to the current event and station; report warning text grants nothing.
 - **`audited_option`** / **`audited_plan_digest`** (plan only) are stamped by the same sink: the
   schema-valid `candidates/decision.json` recommendation, and the plan.md + delta-spec.md version, the verifier audited.
+- **`verifier_kind`** (plan only) marks `full` or `confirmation` reports from that sink. A legacy stamped plan report without it counts as `full` for statistics only and cannot anchor a confirmation.
 - **`signoff_option`** (plan only) is written solely by `prospec change log --signoff` — the human's
   plan sign-off: a candidate option (`option-a` | `option-b` | `option-c` | `hybrid`) at full scale, `plan` otherwise —
   with **`signoff_plan_digest`**, the plan version signed. The CLI states its own acceptance rules. It

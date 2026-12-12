@@ -22,12 +22,12 @@ On `AWAITING_HUMAN_PLAN_SIGNOFF`:
 | Human response | Next |
 |----------------|------|
 | Approves | Record the sign-off (`--signoff <option>` at full scale, `--signoff plan` otherwise) with the human's words as `--warning` notes |
-| Adjusts named details | Update the plan, re-run the verifier and record its new report, then sign off the updated version |
+| Adjusts named details | Update the plan, re-run the verifier and record its new report. A behavior change requires a new full audit. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then sign off the updated version |
 | Rejects the direction or a key assumption | Return to `prospec-explore`, then update through the Story and amendment flow |
 
 ## Delegation Boundary
 
 - A general delegation ("follow your recommendation") never decides a category in `.prospec.yaml` `workflow.always_escalate` (an `AWAITING_HUMAN_PLAN_SIGNOFF` route lists those in force; `breaking-change` takes back or narrows behavior a graduated requirement promises): ask, unless the human already named that specific change — a specific decision is reused, not asked again.
-- "Change X, then continue" authorizes the named change and the continuation once the plan is updated and the affected verification is recorded. A new scope, breaking-change or major trade-off decision is asked anew; an answer too vague to define the change is clarified first.
+- "Change X, then continue" authorizes the named change and the continuation once the plan is updated and the affected verification is recorded through Phase 6 completion. A new scope, breaking-change or major trade-off decision is asked anew; an answer too vague to define the change is clarified first.
 - Break-Glass overrides and acceptance amendments keep their own gates (escalation guidance, the amendment command). The CLI checks those structured records; whether a conversation is a specific authorization is the skill's judgment.
 - Releasing the plan pause with `PROSPEC_PAUSE_AT` releases no other gate or delegation boundary.
