@@ -11,12 +11,8 @@ import { formatTestGateWarning } from './test-gate-output.js';
  * Format the ReviewMergeResult: where the round landed, this round's counts, and
  * the round's criticals as a bounded digest.
  *
- * This output IS the orchestrating context's whole intake for a review round —
- * the reviewer wrote its findings (evidence included) to a file and returned
- * only that path, so what a caller acts on is printed here. The evidence prose
- * is deliberately absent: `review.md` holds it, and each critical carries the
- * command that shows the defect instead, so existence is confirmed by running
- * something rather than by reading a paragraph.
+ * The merged table in review.md also carries findings omitted from this round.
+ * Evidence prose stays there. Each critical includes its reproduction command.
  */
 export function formatReviewMergeOutput(
   result: ReviewMergeResult,

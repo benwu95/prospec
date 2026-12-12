@@ -11,7 +11,10 @@ import { execute as changeStatus } from '../../src/services/change-status.servic
 import { execute as reviewMerge } from '../../src/services/review-merge.service.js';
 import { TestGateError } from '../../src/types/errors.js';
 import { INDEX_INPUTS_HINT } from '../../src/lib/drift-checker.js';
+import { readChangeMetadata } from '../../src/lib/change-metadata.js';
+import { parseReviewDocument } from '../../src/lib/review-merge.js';
 import type { QualityDimension } from '../../src/types/change.js';
+import type { ReviewFinding } from '../../src/types/station.js';
 vi.setConfig({ testTimeout: 30_000 });
 let root: string;
 const write = (name: string, text: string) => { mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); writeFileSync(path.join(root, name), text); };
@@ -125,12 +128,45 @@ describe('fresh-test lifecycle gates over real Git evidence (REQ-LIB-080, REQ-LI
   const metadataPath = () => path.join(root, '.prospec/changes/x/metadata.yaml');
   const suiteRuns = () => Number(readFileSync(path.join(root, '.prospec/suite-count'), 'utf8'));
   const backToTasks = () => writeFileSync(metadataPath(), readFileSync(metadataPath(), 'utf8').replace('status: implemented', 'status: tasks'));
-  const findings = () => {
-    const p = path.join(root, '.prospec/round.json');
-    writeFileSync(p, JSON.stringify([{ id: 'F-1', location: 'suite.cjs:1', severity: 'major', lens: 'correctness', summary: 'fixture finding' }]));
-    return p;
+  const major: ReviewFinding = { id: 'F-1', location: 'suite.cjs:1', severity: 'major', lens: 'correctness', status: 'open', summary: 'fixture finding' };
+  const merge = (findings: ReviewFinding[] = [major], round?: number) => {
+    const findingsPath = path.join(root, '.prospec/round.json');
+    writeFileSync(findingsPath, JSON.stringify(findings));
+    return reviewMerge({ cwd: root, change: 'x', quiet: true, findingsPath, round });
   };
-  const merge = () => reviewMerge({ cwd: root, change: 'x', quiet: true, findingsPath: findings() });
+  const review = () => readFileSync(path.join(root, '.prospec/changes/x/review.md'), 'utf8');
+  const counts = (round: number) => readChangeMetadata(metadataPath(), 'x').metadata.quality_log
+    ?.find(entry => entry.skill === 'prospec-review' && entry.round === round);
+
+  it('records an empty first review as a clean table', async () => {
+    expect(await merge([])).toMatchObject({ totalRows: 0, round: { roundNumber: 1, majors: 0 } });
+    expect(parseReviewDocument(review()).rows).toEqual([]);
+    expect(review()).toContain('<!-- prospec:review-clean -->');
+    expect(counts(1)).toMatchObject({ result: 'PASS', majors: 0 });
+  });
+
+  it('carries a major through empty input, counts its fixed re-report and verifies only the reviewed inputs', async () => {
+    await merge();
+    expect(await merge([], 2)).toMatchObject({ totalRows: 1, round: { roundNumber: 2, majors: 0 } });
+    expect(parseReviewDocument(review()).rows).toMatchObject([{ ...major, origin_round: 1 }]);
+    expect(review()).not.toContain('<!-- prospec:review-clean -->');
+    expect(counts(2)).toMatchObject({ result: 'WARN', majors: 0 });
+
+    write('src/feature.ts', 'export const value = 1;\n');
+    git('add', 'src/feature.ts');
+    await check({ cwd: root, change: 'x', recordTests: true });
+    const fixed = { ...major, status: 'fixed' };
+    const minor: ReviewFinding = { id: 'F-2', location: 'src/feature.ts:1', severity: 'minor', lens: 'clarity', status: 'open', summary: 'rename value' };
+    expect(await merge([fixed, minor], 3)).toMatchObject({ totalRows: 2, round: { roundNumber: 3, majors: 1 } });
+    expect(parseReviewDocument(review()).rows).toMatchObject([{ ...fixed, origin_round: 1 }, { ...minor, origin_round: 3 }]);
+    expect(counts(3)).toMatchObject({ result: 'PASS', majors: 1 });
+
+    await expect(record()).rejects.toThrow(/review-provenance FAILs/);
+    expect(await check({ cwd: root, change: 'x', recordReview: true })).toMatchObject({ recorded: true });
+    expect((await record()).grade).toBe('A');
+    write('src/feature.ts', 'export const value = 2;\n');
+    await expect(record()).rejects.toThrow(/review-provenance FAILs/);
+  });
 
   it('record-tests → implemented → review merge certifies from the recorded run without spawning the suite again', async () => {
     const runs = suiteRuns();
@@ -185,7 +221,6 @@ describe('fresh-test lifecycle gates over real Git evidence (REQ-LIB-080, REQ-LI
     expect((refusal as TestGateError).reason).toMatch(/exited 1/);
     const runs = suiteRuns();
     await expect(merge()).rejects.toBeInstanceOf(TestGateError);
-    const review = () => readFileSync(path.join(root, '.prospec/changes/x/review.md'), 'utf8');
     expect(review()).toMatch(/^<!-- prospec:review-metrics test_failures="1" test_failure_ids="[^"]+" -->\n$/);
     // same attempt replayed: no increment; a second distinct failed attempt: two
     await expect(merge()).rejects.toBeInstanceOf(TestGateError);

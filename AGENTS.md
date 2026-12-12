@@ -88,7 +88,7 @@ Implementation - Execute tasks from the task list, implementing features one by 
 
 ### prospec-review
 
-Adversarial Code Review → Fix Loop - Between implement and verify, an independent fresh-context reviewer audits the whole change diff; verifier-confirmed criticals are auto-fixed, majors are proposed, and a spec-aware lens checks delta-spec/dependency-direction — the SDD station between implement and verify, not ad-hoc PR review.
+Adversarial Code Review → Fix Loop - Audit the cumulative diff against the spec, resolve criticals and majors, and stop at the first clean full-lens round — between implement and verify, not ad-hoc PR review.
 
 **Type**: Execution
 **Triggers**: code review, adversarial review, find bugs, 審查, 程式碼審查, 對抗式審查, 找 bug, 找問題

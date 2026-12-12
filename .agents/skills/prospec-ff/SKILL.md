@@ -120,19 +120,19 @@ Before scaffolding, the Agent judges scope (keywords are hints): pass the comple
 
 ### Phase 5: Autonomous Execution & Cascading (when cascading active)
 
-**Autonomous Pipeline Cascading**: Advance through stations as machine verifiers PASS, honoring Circuit Breakers and plan sign-off pauses. HALT at Tastemaker presentation.
+**Autonomous Pipeline Cascading**: Advance on PASS. Honor Circuit Breakers and plan sign-off pauses. HALT at Tastemaker presentation.
 
 **Station Transition & Receipt Protocol**: Re-read each downstream skill before entry and follow its gates and receipt contracts.
 
 Read [`references/cascade-protocol.md`](references/cascade-protocol.md), [`references/circuit-breaker.md`](references/circuit-breaker.md), and [`references/project-test-runner.md`](references/project-test-runner.md) on demand:
 1. **Implementation**: Follow `tasks.md` dependency order and [`references/tasks-format.md`](references/tasks-format.md) / `_conventions.md`. Close in the implement skill's order: Knowledge sync → `check --record-tests` → `status: implemented`.
-2. **Adversarial Review Loop**: Ticket and receive delegates via [`references/delegation-protocol.md`](references/delegation-protocol.md); `prospec review merge` receives `ReviewFindingsInputSchema`. Auto-fix verifier-confirmed criticals; follow [`references/circuit-breaker.md`](references/circuit-breaker.md).
+2. **Adversarial Review Loop**: Ticket and receive delegates via [`references/delegation-protocol.md`](references/delegation-protocol.md); `prospec review merge` receives `ReviewFindingsInputSchema`. Follow `prospec-review` for criticals and majors, full-lens re-review and [`references/circuit-breaker.md`](references/circuit-breaker.md).
 3. **Verify Audit**: Apply the **Physical Receipt Verification Protocol** in [`references/delegation-protocol.md`](references/delegation-protocol.md) to graders; `prospec verify record` receives `JudgmentDimensionsInputSchema`. Complete the 5+1 audit to Grade S/A (`status: verified`).
-4. **Tastemaker Presentation**: Present Git Diff, Verify report, and Delta-Spec summary. **HALT** for human sign-off; do not commit or archive automatically.
+4. **Tastemaker Presentation**: Show Git Diff, Verify report and Delta-Spec summary. **HALT** for human sign-off; do not commit or archive automatically.
 
 > **Phase 5 Gate** — proceed when:
 > - [ ] all code tasks implemented and test suite green (status: implemented)
-> - [ ] review loop clean (0 unresolved criticals) and verify 5+1 audit achieves Grade S/A
+> - [ ] review loop clean (0 unresolved criticals and 0 unresolved majors) and verify 5+1 audit achieves Grade S/A
 > - [ ] Tastemaker summary presented for human review without automated commit or archive
 
 ### Completion: Summary Report
@@ -209,6 +209,6 @@ Verify the output against each phase's **site-specific** Constitution rule (INVE
 - **NEVER** run `prospec change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction — both are the human's decision, not the agent's
 - **NEVER** relay a plan/tasks verifier verdict by hand — `prospec change log --skill <station> --verifier-report <file>` is the only sink; `prospec status` is the only transition authority the cascade consults
 - **NEVER** automatically commit, push, or archive during autonomous cascading without explicit human Tastemaker approval
-- **NEVER** continue cascading past a tripped circuit breaker or unresolved critical findings
+- **NEVER** continue cascading past a tripped circuit breaker or unresolved criticals or majors
 - **NEVER** use passive voice for confirmation wait points (e.g., "confirm before proceeding") — always use an active imperative ("STOP. Ask the user...").
 - **NEVER** treat clear intent as verified evidence; route a blocked premise to explore before advancing.

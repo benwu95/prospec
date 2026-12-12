@@ -226,7 +226,7 @@ const QualityLogEntryShape = {
   criticals_found: z.number().int().nonnegative().optional(),
   /** prospec-review criticals auto-fixed this round. */
   criticals_fixed: z.number().int().nonnegative().optional(),
-  /** prospec-review majors surfaced this round (advisory, never counted in grade). */
+  /** Incoming majors include resolved rows and never count toward the verify grade. */
   majors: z.number().int().nonnegative().optional(),
   /** prospec-review round this counts entry records (idempotency key for upsert,
    *  and discriminator that tells a merge-written counts entry from a round-less close entry). */

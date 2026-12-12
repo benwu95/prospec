@@ -3,10 +3,10 @@
  * delegate, and the facts the CLI records about it afterwards (REQ-TYPES-108).
  *
  * The lifecycle is issue → spawn → receive → (on a refusal, hand off to the human)
- * → settle. The mutation judgment runs at receipt, not at the sink: the review loop
- * applies fixes to the working tree before it merges, so by merge time the tree has
- * legitimately changed. The CLI detects and preserves; it never restores. Every
- * guarantee here is host-neutral — the CLI and git, never a host permission mechanism.
+ * → settle. Receipt records the mutation verdict when the delegate returns.
+ * Later edits cannot change that verdict during settlement. The CLI detects and
+ * preserves changes without restoring them. The CLI and git provide these
+ * guarantees independently of host permissions.
  */
 import { z } from 'zod';
 

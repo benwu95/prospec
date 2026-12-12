@@ -3404,7 +3404,7 @@ describe('Skill Format Contract', () => {
       expect(flow).toMatch(/escalat/i);
     });
 
-    it('persists findings to review.md via `prospec review merge`; only criticals block, major → quality_log (issue #107)', () => {
+    it('persists findings to review.md via `prospec review merge` and closes through quality_log', () => {
       const c = render();
       // Scope to the Persistence section — the MANDATORY-read and
       // Success-Criteria mentions of review.md must not satisfy this.
@@ -3420,7 +3420,7 @@ describe('Skill Format Contract', () => {
       // identity across rounds rides the reused `id` — the CLI never infers it from location
       expect(persist).toContain("reuse the prior round's `id`");
       expect(persist).toMatch(/carr(y|ied) forward/i);
-      // major findings hand off to verify via quality_log (Exit Gate), not graded
+      // the Exit Gate requires the round close
       const exit = c.slice(c.indexOf('### Exit Gate'));
       expect(exit).toContain('quality_log');
     });
@@ -3447,8 +3447,8 @@ describe('Skill Format Contract', () => {
       expect(degraded).toContain(NO_SPAWN_SENTINEL);
       // the capable branch's runtime-fallback wording must NOT survive here
       expect(degraded).not.toContain(RUNTIME_FALLBACK_SENTINEL);
-      // …and review's degraded action is still named, so the path is actionable
-      expect(degraded).toMatch(/harness'?s own reviewer/i);
+      expect(degraded).toContain('use a single context for review');
+      expect(degraded).not.toMatch(/harness'?s own reviewer|single-pass fresh-context review/i);
       expect(degraded).toContain(DEGRADE_FLOOR);
     });
 
@@ -11725,6 +11725,223 @@ describe('review defect-class sweep (REQ-TEMPLATES-249/250, REQ-TESTS-135)', () 
 });
 
 
+describe('review stopping rule', () => {
+  const review = 'prospec-review';
+  const loop = '### The Loop';
+  const clean = 'zero unresolved criticals and zero unresolved majors';
+  const ff = '### Phase 5: Autonomous Execution';
+  const batch = 'If any critical or major needs a fix, you must fix every unresolved minor in the same batch.';
+  const rules: SectionRule[] = [
+    {
+      name: 'review announcement', template: review, heading: '## Activation', item: /^Announce/,
+      clauses: ['Announce the actual path', `Stop at the first full-lens round with ${clean}`],
+    },
+    {
+      name: 'mandatory fixes', template: review, heading: '### Severity Routing', item: /^Resolve/,
+      clauses: ['Resolve both criticals and majors', batch, 'Majors and minors never affect the verify grade'],
+    },
+    {
+      name: 'reviewed inputs', template: review, heading: loop, item: /^1\. /,
+      clauses: [
+        'merge before fixing and apply steps 5–6 first on every merge',
+        `On the first full-lens round with ${clean}, close clean, list remaining minors without edits and stop.`,
+      ],
+    },
+    {
+      name: 'critical substantiation', template: review, heading: loop, item: /^2\. /,
+      clauses: [
+        'For each **critical** still unresolved and awaiting confirmation, run its `repro` and read cited code',
+        'an **independent verifier** writes', 'leave the critical unresolved and escalate',
+        'NEVER self-confirm or fabricate synthetic verdicts.',
+        'Only after closing the round and before fixing a confirmed critical, construct a **fail-then-pass regression test (pin)** with mutation verification',
+        'Fix only confirmed criticals.',
+      ],
+    },
+    {
+      name: 'required verdicts', template: review, heading: loop, step: 2, item: /^ {3}- Before any edit/,
+      clauses: [
+        'Before any edit, record changed verdicts for both severities by same-round merge under the same id',
+        'retain all other findings and never mark an unfixed defect resolved',
+        'Recheck gates and cleanliness on the updated table. Escalate uncertainty.',
+      ],
+    },
+    {
+      name: 'major substantiation', template: review, heading: loop, step: 2, item: /^ {3}- Check each major/,
+      clauses: ['Check each major against cited code and any available `repro`.', 'Fix every substantiated major.'],
+    },
+    {
+      name: 'fix batch', template: review, heading: loop, item: /^3\. /,
+      clauses: [
+        'Apply only local drop-in fixes to the **working tree** after closing the round.',
+        'Include all unresolved minors from the merged table, including carried rows.',
+        'Before edits, escalate broad, architectural or ambiguous required fixes.', 'Re-run tests after each fix.',
+        '`prospec review merge` refuses without a fresh green `test_attempt`',
+      ],
+    },
+    {
+      name: 'full re-review', template: review, heading: loop, item: /^4\. /,
+      clauses: [
+        'After every fix batch start a new round of **full-lens re-review** over the cumulative diff',
+        'Report explicit status updates under the same ids.', 'Same-round corrections cannot certify edits.',
+      ],
+    },
+    {
+      name: 'review escalation', template: review, heading: loop, item: /^6\. /,
+      clauses: [
+        'Stop on any CLI trip', 'For skill stops, unverifiable required fixes or majors alone at cap, halt with unresolved items for the human.',
+        'Never invent a CLI report.',
+      ],
+    },
+    {
+      name: 'review intake', template: review, heading: '### Persistence', item: /^Decide from/,
+      clauses: [
+        'Decide from the merged `review.md` table including carried rows',
+        'incoming counts include resolved rows and `[]` leaves prior rows intact', 'Exclude evidence prose',
+      ],
+    },
+    {
+      name: 'empty findings', template: review, heading: '### Persistence', item: /^Emit a /,
+      clauses: ['`[]` only for genuine zero findings'],
+    },
+    {
+      name: 'accepted close', template: review, heading: '### Review Provenance', item: /^1\. /,
+      clauses: ['close each accepted round once', 'WARN for unresolved criticals or majors or CLI trips, PASS otherwise'],
+    },
+    {
+      name: 'clean stamp', template: review, heading: '### Review Provenance', item: /^2\. /,
+      clauses: ['Only on review-clean, stamp `prospec check --record-review --graded-by', 'with the actual context', 'No baseline on escalation.'],
+    },
+    {
+      name: 'stale review', template: review, heading: '### Review Provenance', item: /^Later input edits/,
+      clauses: ['Later input edits stale `review-provenance` and require a fresh review.'],
+    },
+    {
+      name: 'unresolved blockers', template: review, heading: '### Failure Conditions', item: /findings unresolved/,
+      clauses: ['required findings unresolved, tests left red, or the loop exceeded the hard cap without escalating'],
+    },
+    {
+      name: 'clean result', template: review, heading: '### Success Criteria', item: /review-clean on unchanged inputs/,
+      clauses: ['no stops or unresolved criticals or majors', 'remaining minors listed'],
+    },
+    {
+      name: 'clean handoff', template: review, heading: '### Exit Gate', item: /suggest `prospec-verify`/,
+      clauses: ['Only after the clean baseline suggest `prospec-verify`.', 'For each accepted merge round, close the round'],
+    },
+    {
+      name: 'blocking severities', template: review, heading: '## NEVER', item: /loop without a hard cap/,
+      clauses: ['**NEVER** loop without a hard cap or pass unresolved criticals or majors'],
+    },
+    {
+      name: 'minor boundary', template: review, heading: '## NEVER', item: /^- \*\*NEVER\*\* open/,
+      clauses: ['**NEVER** open a round solely for minors or edit inputs after stopping', 'edits require fresh review'],
+    },
+    {
+      name: 'grade independence', template: review, heading: '## NEVER', item: /count majors or minors/,
+      clauses: ["**NEVER** count majors or minors in verify's grade"],
+    },
+    {
+      name: 'empty diff', template: review, heading: '## Error Handling', item: /^\| No change diff/,
+      clauses: ['Report no diff and check scope before proceeding. Never bypass the evidence gate'],
+    },
+    {
+      name: 'major disposition', template: 'references/review-format', heading: '### major — required', item: /^- Resolve/,
+      clauses: ['Resolve substantiated **performance** and **maintainability** defects in the loop.', 'Majors never affect the verify grade.'],
+    },
+    {
+      name: 'automatic fix boundary', template: 'references/review-format', heading: '## Auto-Fix Boundary', item: /^Apply only/,
+      clauses: [
+        'Apply only concrete local drop-in fixes, minors included.',
+        'Escalate architectural, broad or ambiguous required fixes.', 'Check majors against source.',
+        'Only criticals require independent confirmation (run `repro`, read cited code) and a fail-then-pass mutation-verified regression test (pin) before fixing.',
+        'Run the full suite after each fix and roll back failing fixes.',
+      ],
+    },
+    {
+      name: 'resolved set', template: 'references/review-format', heading: '## Auto-Fix Boundary', item: /^Only statuses/,
+      clauses: ['Only statuses fixed, verified, not-found, dropped, invalid resolve a row', 'trim and lowercase, otherwise unresolved', 'Escalate unknown unresolved severity.'],
+    },
+    {
+      name: 'minor batching', template: 'references/review-format', heading: '### minor — required in a critical or major fix batch', item: /^- Style/,
+      clauses: [
+        'Filed minors are recorded, never block review on their own and never affect the verify grade.',
+        'If a critical or major requires a fix, you must fix every unresolved minor in that batch before full-lens re-review.',
+        'When only minors remain, list them and stop without edits.',
+      ],
+    },
+    {
+      name: 'invalid review receipt', template: 'references/delegated-evidence-format', heading: '## Physical Receipt',
+      item: /zero-byte files/, clauses: ['Reject missing, unreadable or zero-byte files.'],
+    },
+    {
+      name: 'empty review receipt', template: 'references/delegated-evidence-format', heading: '## Physical Receipt',
+      item: /^Only a completed/, clauses: [
+        'Only a completed reviewer or lens with no findings may submit `[]` under the same receipt rules.',
+        'This leaves prior rows intact.', 'Never substitute a placeholder, never fabricate a result.',
+      ],
+    },
+    {
+      name: 'cascade execution', template: 'prospec-ff', heading: ff, item: /^2\. /,
+      clauses: ['Follow `prospec-review` for criticals and majors, full-lens re-review'],
+    },
+    {
+      name: 'cascade gate', template: 'prospec-ff', heading: ff, item: /^> - \[ \] review/,
+      clauses: ['review loop clean (0 unresolved criticals and 0 unresolved majors) and verify 5+1 audit achieves Grade S/A'],
+    },
+    {
+      name: 'cascade stop', template: 'prospec-ff', heading: '## NEVER', item: /continue cascading past/,
+      clauses: ['**NEVER** continue cascading past a tripped circuit breaker or unresolved criticals or majors'],
+    },
+    {
+      name: 'review transition', template: 'references/cascade-protocol', heading: '## Station Transition Gates',
+      item: /^\| \*\*review\*\*/, clauses: [
+        `\`verify\` | \`prospec-review\` completes at the first full-lens round with ${clean}.`,
+        'No trips, tests pass and review baseline stamped via `prospec check --record-review`.',
+      ],
+    },
+  ];
+  pinSectionRules(rules);
+
+  it.each([true, false])('binds severity and re-review to the actual path (spawn=%s)', (capable) => {
+    const description = SKILL_DEFINITIONS.find((skill) => skill.name === review)!.description;
+    const content = renderTemplate('skills/prospec-review.hbs', {
+      ...TEMPLATE_CONTEXT, skill_description: description, can_spawn_subagent: capable,
+    });
+    const check = (text: string) => {
+      expect(text.split('---')[1]).toContain('resolve criticals and majors');
+      const path = sectionOf(text, '### Harness Degradation');
+      for (const rule of rules) {
+        if (rule.template === review) assertSectionRule(text, rule);
+      }
+      expect(path).toContain('One pass is one round. All paths use the same severity, full-lens re-review and stopping rules.');
+      expect(path).toContain('Without independent confirmation escalate the unresolved critical');
+      const routes = path.split('\n').filter((line) => line.includes(DEGRADE_FLOOR));
+      expect(routes).toHaveLength(1);
+      const action = routes[0]!.split(/degrade — /i)[1]?.split(' — and name the path')[0];
+      expect(action).toBe(capable
+        ? "where the delegation protocol allows a fresh run, offer a choice between the harness's own reviewer command and a single-pass fresh-context review, and let the developer decide; otherwise review in-session"
+        : 'use a single context for review and record `--graded-by in-session`');
+      const steps = sectionOf(text, loop);
+      expect([...steps.matchAll(/^(\d+)\. /gm)].map((match) => match[1])).toEqual(['1', '2', '3', '4', '5', '6']);
+    };
+    check(content);
+    for (const weakened of [
+      batch.replace('or major', 'and major'),
+      batch.replace('must fix every', 'may fix every'),
+      batch.replace('must fix every', 'must fix some'),
+      batch.replace('minor in', 'minor except carried minors in'),
+    ]) {
+      const changed = content.replace(batch, weakened);
+      expect(changed).not.toBe(content);
+      expect(() => check(changed)).toThrow();
+    }
+    for (const clause of ['resolve criticals and majors', 'One pass is one round', 'Without independent confirmation', clean, capable ? 'single-pass fresh-context review' : 'use a single context for review']) {
+      const reversed = content.replaceAll(clause, 'stop when only majors remain');
+      expect(reversed).not.toBe(content);
+      expect(() => check(reversed)).toThrow();
+    }
+  });
+});
+
 describe('extended review criteria (REQ-TESTS-139/140/141)', () => {
   const DATA_VOLUME_ROW = /^\| A change or its plan accepts a cost that grows with data volume/;
   const REVIEW_CRITERIA_ITEM = /^ {3}- For review criteria/;
@@ -11733,8 +11950,11 @@ describe('extended review criteria (REQ-TESTS-139/140/141)', () => {
     {
       name: 'data-volume criterion', template: 'references/review-lenses-content', heading: '## Efficiency / Performance Lens',
       item: DATA_VOLUME_ROW, unique: true,
-      clauses: ['production data volume', 'ask for that data or a way to measure it', 'add the ask to that finding',
-        'higher of the two severities', 'never blocks the loop', 'overturns a decision recorded in the plan', '| major |'],
+      clauses: [
+        'with neither production data volume (rows, growth or work at run frequency) nor an actionable measurement method.',
+        'Then ask for that data or a way to measure it.', 'If already filed, add the ask to that finding at the higher of the two severities.',
+        'With either, do not repeat the ask.', 'Keep independent defects.', 'The ask never overturns a decision recorded in the plan | major |',
+      ],
     },
     {
       name: 'slow-path distinction', template: 'references/review-lenses-content', heading: '## Efficiency / Performance Lens',
