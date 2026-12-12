@@ -279,6 +279,7 @@ tests/
     scripts/
     services/
     types/
+  workflow-model/
 ```
 
 ## Directories Without Source Files
@@ -298,7 +299,7 @@ tests/
 > alphabetically first.
 
 - `tests/fixtures/` — 622 files: `.md`, `.yaml`, `.json`, `.txt`
-- `prospec/` — 428 files: `.md`, `(no extension)`, `.yaml`
+- `prospec/` — 430 files: `.md`, `(no extension)`, `.yaml`
 - `.agents/` — 68 files: `.md`
 - `.claude/` — 68 files: `.md`
 - `planning/` — 10 files: `.md`
@@ -311,5 +312,5 @@ tests/
 
 | Metric | Value |
 |--------|-------|
-| Total files | 2002 |
+| Total files | 2008 |
 | Directory Tree depth | 10 |
