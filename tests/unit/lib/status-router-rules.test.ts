@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import { sha256 } from '../../../src/lib/source-digest.js';
 import {
   OTHERWISE,
   ROUTING_TABLE,
@@ -146,4 +148,66 @@ describe('route arrays are owned by the caller', () => {
     expect(JSON.stringify(routeChange(facts))).toBe(pristine);
     expect(facts.premise?.findings ?? []).not.toContain('appended');
   });
+});
+
+function regradeRoutes(table: RoutingTable) {
+  let total = 0;
+  let archive = 0;
+  let example: ChangeRouteFacts | undefined;
+  const seen = new Set<string>();
+  for (const row of routingFactsGrid('verified')) {
+    if (row.lastVerifyGrade !== null) continue;
+    for (const lastVerifyGrade of ['B', 'C', 'D'] as const) {
+      const facts = { ...row, lastVerifyGrade };
+      const { next, code } = routeWith(table, facts);
+      total++;
+      if (next === 'archive') {
+        archive++;
+        example ??= facts;
+        continue;
+      }
+      // The negative control measures archive leakage only.
+      if (table !== ROUTING_TABLE) continue;
+      const history = facts.escalationHistory;
+      const pending = history?.pending;
+      if (pending) {
+        // The grid contains a single current, consumed or unrelated grant at most.
+        const grant = history.grants.find(g => g.event_id === pending.event_id && g.consumed_by === null);
+        seen.add(grant ? 'granted' : 'pending');
+        expect(next).toBe(grant ? pending.station.slice('prospec-'.length) : null);
+      } else if (facts.premise?.state === 'blocked') {
+        seen.add('premise');
+        expect(next).toBe('explore');
+      } else if (!history && facts.verifyBelowBarStreak >= facts.maxStationRetries) {
+        seen.add('legacy');
+        expect([next, code]).toEqual([null, 'ESCALATE_TO_HUMAN']);
+      } else {
+        seen.add('retry');
+        expect([next, code]).toEqual(['verify', 'VERIFY_GRADE_BELOW_BAR']);
+      }
+    }
+  }
+  return { total, archive, example, seen };
+}
+
+it('never recommends archive after a below-bar regrade and detects removal of the retry rule', () => {
+  const original = allRules(ROUTING_TABLE);
+  const mutant: RoutingTable = {
+    ...ROUTING_TABLE,
+    branches: ROUTING_TABLE.branches.map(branch => ({
+      ...branch, rules: branch.rules.filter(rule => rule.id !== 'reverify-below-bar'),
+    })),
+  };
+  expect(allRules(mutant)).toHaveLength(original.length - 1);
+  const baseline = regradeRoutes(ROUTING_TABLE);
+  expect(baseline.archive, JSON.stringify(baseline.example)).toBe(0);
+  expect(baseline.seen).toEqual(new Set(['granted', 'pending', 'premise', 'legacy', 'retry']));
+  const control = regradeRoutes(mutant);
+  expect(control.total).toBe(baseline.total);
+  expect(control.archive).toBeGreaterThan(0);
+  expect(allRules(ROUTING_TABLE)).toEqual(original);
+  console.info('Regrade control', JSON.stringify({
+    routerSha256: sha256(readFileSync('src/lib/status-router.ts')),
+    total: baseline.total, original: baseline.archive, mutant: control.archive, example: control.example,
+  }));
 });

@@ -26,6 +26,28 @@ const allPass: QualityDimension[] = [
 ];
 
 describe('computeGrade', () => {
+  it.each(allPass.map(d => d.name))('never promotes an applicable %s failure, even under the self-review cap', name => {
+    for (const graded_by of ['fresh-subagent', 'in-session'] as const) {
+      const inputs = allPass.map(d => ({
+        ...d,
+        ...(d.adjudicator === 'judgment' ? { graded_by } : {}),
+        ...(d.name === name ? { result: 'FAIL' as const } : {}),
+      }));
+      for (const warnings of [[], ['one'], ['one', 'two', 'three']]) {
+        const grade = computeGrade(inputs, warnings);
+        expect(grade).toBe('C');
+        expect(gradeAdvancesStatus(grade)).toBe(false);
+        expect(applySelfVerifiedCap(grade, inputs.filter(d => d.adjudicator === 'judgment'))).toBe('C');
+      }
+    }
+  });
+
+  it.each(allPass.filter(d => d.adjudicator === 'judgment').map(d => d.name))('caps any in-session judgment (%s)', name => {
+    const inputs = allPass.map(d => d.name === name ? { ...d, graded_by: 'in-session' as const } : d);
+    expect(computeGrade(inputs, [])).toBe('A');
+    expect(computeGrade(inputs, ['one', 'two', 'three'])).toBe('B');
+  });
+
   it('grades S when every dimension is PASS/not-applicable and no warnings', () => {
     expect(computeGrade(allPass, [])).toBe('S');
   });

@@ -77,6 +77,24 @@ ${evidence}`,
 }
 
 describe('change-status service', () => {
+  it('preserves metadata for the entire lower triangle of normal station transitions', async () => {
+    const order = ['story', 'plan', 'tasks', 'implemented', 'verified'] as const;
+    for (const [index, from] of order.entries()) {
+      seed(from);
+      const before = vol.readFileSync(PATH, 'utf8');
+      for (const to of order.slice(0, index + 1)) {
+        if (to === 'verified') continue; // Owned by verify record.
+        const transition = execute({ cwd: CWD, to });
+        if (to === from) {
+          await expect(transition).resolves.toMatchObject({ from, to, changed: false });
+        } else {
+          await expect(transition).rejects.toBeInstanceOf(InvalidTransitionError);
+        }
+        expect(vol.readFileSync(PATH, 'utf8'), `${from} → ${to}`).toBe(before);
+      }
+    }
+  });
+
   it('advances forward and preserves comments', async () => {
     seed('tasks');
     const result = await execute({ cwd: CWD, to: 'implemented' });

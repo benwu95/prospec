@@ -336,6 +336,23 @@ ${opts.scale ? `scale: ${opts.scale}\n` : ''}${acceptanceYaml}`,
 }
 
 describe('verify-record service', () => {
+  it.each([
+    { grade: 'B', checks: {}, warnings: ['one', 'two', 'three'] },
+    { grade: 'C', checks: { tp: 'fail' }, warnings: [] },
+    { grade: 'D', checks: { tc: 'fail', kh: 'fail', tp: 'fail' }, warnings: [] },
+  ])('keeps verified but persists the latest grade $grade after a successful verification', async ({ grade, checks, warnings }) => {
+    seed();
+    const { readChangeMetadata } = await import('../../../src/lib/change-metadata.js');
+    const first = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] });
+    expect(first.statusAdvanced).toBe(true);
+    live.report = JSON.parse(report(checks));
+    const next = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings });
+    expect(next).toMatchObject({ grade, statusAdvanced: false });
+    const { metadata } = readChangeMetadata(META, 'add-widget');
+    expect(metadata.status).toBe('verified');
+    expect(metadata.quality_log?.filter(e => e.skill === 'prospec-verify').map(e => e.grade)).toEqual([first.grade, grade]);
+  });
+
   it.each(['PASS', 'FAIL'] as const)('R277-7 normalizes quick %s to not-applicable in metadata and report', async (result) => {
     seed({ scale: 'quick' });
     const dimsPath = '/repo/dimensions.json';
@@ -1966,7 +1983,9 @@ describe('verify metadata-first repair boundary', () => {
     const evidence = String(vol.readFileSync(META.replace('metadata.yaml', 'verify.md'), 'utf8'));
     expect(evidence).toContain('## 2026-10-01 — grade A');
     expect(evidence.match(/prospec:evidence-attempt/g)).toHaveLength(1);
-    await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] });
+    const replay = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] });
+    expect(replay).toMatchObject({ replay: true, statusAdvanced: false });
+    expect(vol.readFileSync(META, 'utf8')).toBe(meta);
     expect(vol.readFileSync(META.replace('metadata.yaml', 'verify.md'), 'utf8')).toBe(evidence);
   });
   it('does not write evidence or consume a grant when metadata fails', async () => {
