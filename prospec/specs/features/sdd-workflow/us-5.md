@@ -12,6 +12,7 @@ so that quality is assured before archiving.
 - WHEN a dimension has no mechanical oracle (delta-spec compliance, design conformance) THEN it is graded in fresh context by a reviewer that does not share the implementation's context, and a harness that cannot provide independent grading must disclose in-session grading and its mechanical cap below S
 - WHEN preparing the final verification THEN finish all effective-input edits, including Knowledge and count sync, before recording tests and grading; a later content-equivalent commit preserves the resulting evidence
 - WHEN required live input observations cannot be proven THEN verify recording refuses before writing
+- WHEN a verified change receives a lower grade THEN only a drop below the S/A threshold (B/C/D) blocks archive on grade grounds, and its status stays verified
 - WHEN a machine check cannot run THEN its dimension is reported `not-adjudicated` (never PASS), grade S becomes unreachable, and that WARN counts against grade A's budget like any other
 
 - WHEN standard/full or backfill spec compliance is graded THEN bind per-REQ judgments to the prepared specification, frozen scenarios, actual test_attempt and code context
@@ -171,5 +172,26 @@ Tests cover acceptance capture, amendment, prepared-context freshness, per-requi
 - WHEN e2e runs, THEN a scenario/spec deviation reaches a dated verify report with both references and a finding; fixture graders submit structured judgments and do not claim a live model evaluation
 - WHEN rendered contracts run, THEN they pin the three fixed evidence examples, fixed grader inputs, checklist removal, shared schema ownership and downstream neutrality; targeted mutations are asserted applied before checking they fail
 - WHEN implementation is delivered, THEN Unit/Contract/integration/e2e and the repository standing lint, typecheck, coverage, counts, agents, knowledge and strict drift gates pass
+
+---
+
+#### REQ-LIB-116: Shared Verify grading inputs
+The Verify render context projects typed grading inputs and the status prerequisite used by verification.
+- WHEN preparing grade guidance, THEN reuse the CLI's WARN budget, FAIL ceiling, warning-like results, self-verification cap and grade advancement predicate.
+- WHEN naming the statuses eligible for recording, THEN reuse the workflow admission rule's status set and leave actual write admission to the CLI.
+
+---
+
+#### REQ-TEMPLATES-281: Render Verify grade eligibility separately from admission
+Verify sync renders grade guidance from the shared inputs while retaining evidence instructions, reference links and section order.
+- WHEN explaining the grades, THEN show both count boundaries, how not-adjudicated spends the warning budget and how in-session judgment caps the grade separately.
+- WHEN explaining status, THEN distinguish grade eligibility from recording prerequisites. A passing grade cannot skip implementation. A lower regrade retains verified status while blocking archive.
+
+---
+
+#### REQ-TESTS-165: Detect stale Verify guidance and synchronized grading faults
+Check deployed Verify guidance against fresh rendering and retain independently authored grade and workflow examples.
+- WHEN a threshold changes without synchronization, THEN the stale rendering fails comparison. When the incorrect threshold is synchronized, independent behavior expectations still fail.
+- WHEN checking generated instructions, THEN cover supported hosts and existing budgets, record paired versions and changed excerpts, and keep ordinary generation and downstream use independent of Lean.
 
 ---
