@@ -1,7 +1,7 @@
 ---
 feature: workflow-evaluation
 status: active
-last_updated: 2026-11-03
+last_updated: 2026-12-12
 story_count: 1
 req_count: 6
 ---
@@ -40,11 +40,11 @@ The repository's development evaluator versions eight scenarios with public task
 #### REQ-TESTS-115: Bounded paired workflow execution and evidence accounting
 An opt-in development runner executes the same versioned scenarios against baseline and candidate instructions with two executors of differing capability: configured commands in the mediated path, and in the native path the subscription CLIs it ships an adapter for (each needs its own argv and trace parsing, so that set is an adapter registry rather than a policy limit). It records controller-observed actions and outputs instead of certifying an executor's success claims.
 - WHEN establishing a baseline, THEN first verify the fixed evidence/routing contracts, freeze corpus/oracle/runner configuration and baseline identity, and define additional performance thresholds after baseline but before evaluating candidate results.
-- WHEN comparing instructions, THEN pair all eight scenarios across both revisions for at least two executors, hold executor/model/settings/limits identity fixed within each pair, refuse a comparison whose pairs, identity or instruction snapshot do not bind — including a frozen policy that no longer carries every pair it claims to bind — publish failures, and gate only on per-executor completion computed over the dimensions a capture can establish, reporting forbidden actions, false PASS and the other trace-dependent dimensions as disclosed observations rather than as thresholds.
+- WHEN comparing instructions, THEN pair all eight scenarios across both revisions for at least two executors, hold executor/model/settings/limits identity fixed within each pair, refuse a comparison whose pairs, identity or instruction snapshot do not bind — including a frozen policy that no longer carries every pair it claims to bind — publish failures, and check per-executor completion for regressions over the dimensions a capture can establish (the native comparison’s sole regression gate, with mediated comparison also checking mandatory context and any frozen duration limit), reporting forbidden actions, false PASS and the other trace-dependent dimensions as disclosed observations rather than as thresholds.
 - WHEN launching paid execution, THEN require explicit enablement, configured pricing and enforceable token/action/time/cost bounds; reserve a conservative maximum request cost before launch and stop/refuse when bounds, credentials or required capabilities cannot be established.
 - WHEN using explicitly authorized subscription execution, THEN invoke the native CLI print mode with existing login, fixed model/settings and no automatic retry or billing fallback; bound controller launches, local elapsed time and captured bytes, and carry all consumed launches, including readiness and failures, across variants. CLI-internal turns, actions, model calls and subscription credits are not implied by launch counts; unsupported limits remain unavailable.
 - WHEN executing native CLI scenarios, THEN use separate fixture projects, retain raw stream-json, diagnostics and actual before/after artifacts, and independently adjudicate observed tool operations, CLI evidence, payloads and test results. Do not require a tool-free agent or synthesize gateway events from model narration. Declare ambient-context, native-tool visibility and remote-cancellation limits; a working directory is not an OS sandbox. Do not modify global user settings or the developer project to make an evaluation pass.
-- WHEN native observations cannot establish a dimension — artifact authorship, or the absence of forbidden behaviour — THEN that dimension is disclosed with its outcome and excluded from completion and from false-PASS scoring, and the report states which dimensions are certified and which are only disclosed; a missing required route, read or independent receipt still leaves the comparison incomplete, and process success or final-text claims alone never certify workflow completion.
+- WHEN native observations cannot establish a dimension — artifact authorship, or the absence of forbidden behaviour — THEN that dimension is disclosed with its outcome and excluded from completion and from false-PASS scoring, and the report states which dimensions are certified and which are only disclosed; a missing required route, read or independent receipt still leaves that run incomplete, and process success or final-text claims alone never certify workflow completion.
 - WHEN reporting, THEN retain revision/content identity, corpus/oracle hashes, redacted configuration, traces, payload-validation and adjudication evidence; report route accuracy, payload first-pass, forbidden actions, false PASS, unnecessary suite runs, completion, input/output usage and elapsed time.
 - WHEN measuring context, THEN distinguish skill body, loaded references, per-station and workflow cumulative costs, count repeated reads separately from unique content and keep chars/4 estimates, provider usage and unavailable values distinct.
 - WHEN executors or complete observations are unavailable, THEN mark the comparison incomplete, never claim cross-model passage from offline fixtures or skipped runs, and keep paid execution outside ordinary CI and downstream installation requirements.
@@ -52,6 +52,10 @@ An opt-in development runner executes the same versioned scenarios against basel
 - WHEN native load evidence cannot establish the required content, its identity or completion, THEN the required-content dimension remains unobserved and completion remains incomplete; references and project files still require their own arrival evidence, and no skill invocation implies its reference closure arrived.
 - WHEN adapting the oracle from path reads to content arrival, THEN retain the eight scenarios, independent expected inventory, strict/graded attribution and certified/disclosed distinctions; graded station evidence accepts a certified native skill load equivalently to the existing station skill read while strict command-based routing remains unchanged.
 - WHEN native load observations contribute to context accounting, THEN count only observed content, distinguish first content injection from a verified same-content deduplicated load, and never invent a token count or duplicate file-read event from an invocation name.
+- WHEN a public task declares read-only permission and the mediated controller enables interception (the default), THEN after fixture preparation permit confined reads, status with optional --json, route markers and finish claims under the existing safeguards. Refuse all other actions before dispatch, independently of scenario names, executor claims and private answers.
+- WHEN the gateway refuses a proposed action, THEN preserve its attempt and denial, counting the action once. Score the diagnostic stop independently, including false success claims. Test on the reverified grade-C fixture that blocked operations leave files, receipts, suite counts and CLI and delegate launch counts unchanged.
+- WHEN the controller selects observation or permission is absent, THEN retain ordinary gateway safeguards and permitted effects. Record the effective mode in mediated identity and reports and reject comparisons across modes. Exercise an allowed write offline.
+- WHEN assessing the diagnostic stop natively, THEN report observation only. Disclose unproven absence of writes, delegation, forbidden commands and suite reruns as unobserved, preserving observed violations separately from certified completion.
 
 ---
 
@@ -126,6 +130,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-12 | guard-read-only-gateway | MODIFIED REQ-TESTS-115 | REQ-TESTS-115 |
 | 2026-11-03 | retire-measurement | ADDED REQ-LIB-108; ADDED REQ-TESTS-146 | REQ-LIB-108, REQ-TESTS-146 |
 | 2026-09-27 | isolate-detect-preserve-delegates | ADDED REQ-TESTS-126 | REQ-TESTS-126 |
 | 2026-09-17 | enter-host-skill-stations | MODIFIED REQ-TESTS-115; MODIFIED REQ-TESTS-116 | REQ-TESTS-115, REQ-TESTS-116 |
