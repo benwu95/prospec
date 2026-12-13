@@ -4,6 +4,31 @@ import base from '../../vitest.config.js';
 
 const mutations = {
   grading,
+  planGuidance: {
+    file: 'bundled-templates',
+    from: 'Sign-off affects routing only.',
+    to: 'Sign-off is required for direct entry.',
+  },
+  planPause: {
+    file: 'bundled-templates',
+    from: 'otherwise ff halts here',
+    to: 'otherwise ff continues here',
+  },
+  planHeading: {
+    file: 'bundled-templates',
+    from: '### Phase 3: Plan Generation (skipped when `scale: quick`)',
+    to: '### Phase 3: Plan Generation (skipped when `scale: full`)',
+  },
+  planRoute: {
+    file: 'status-router',
+    from: "verifierPending('plan', c.facts.scale, c.facts.lastPlanVerifierResult)",
+    to: 'false',
+  },
+  planWrite: {
+    file: 'workflow-admission',
+    from: 'verifierPending(status, scale, result)',
+    to: "(status !== 'plan' && verifierPending(status, scale, result))",
+  },
   routing: {
     file: 'status-router',
     from: "when: (c) => gradeBelowBar(c.facts.lastVerifyGrade),\n      code: 'VERIFY_GRADE_BELOW_BAR',\n      next: 'verify',\n      gates: () => [REVERIFY_GATE]",

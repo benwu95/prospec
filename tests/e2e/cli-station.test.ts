@@ -10,7 +10,7 @@ import { sha256 } from '../../src/lib/repo-state.js';
 import { parseReviewDocument } from '../../src/lib/review-merge.js';
 import { RELAYED_FIELD_MAX_CHARS } from '../../src/types/station.js';
 import { parseYaml } from '../../src/lib/yaml-utils.js';
-import { enterQuickTasks, freezeScenarios, passVerifier } from './helpers/planning.js';
+import { checkTransition, enterQuickTasks, freezeScenarios, initPlan, passVerifier } from './helpers/planning.js';
 import { mergeCliReview, recordCliEvidence } from './helpers/evidence.js';
 import { runCliInProcess } from './helpers/run-cli.js';
 import { gitIn, imageOf } from '../helpers/git-fixture.js';
@@ -1286,39 +1286,8 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
     ),
     evidence: 'audit',
   };
-  const candidate = (id: string, chain: string[]) => ({
-    id, title: id, overview: 'o', trade_offs: { pros: [], cons: [], blast_radius: 'b' }, call_chain: chain,
-  });
-  const decision = {
-    recommended_option: 'option-a',
-    evaluation_matrix: [
-      { dimension: 'blast_radius_complexity', winner: 'option-a', score_rationale: 'x' },
-      { dimension: 'constitution_layering', winner: 'tie', score_rationale: 'x' },
-      { dimension: 'extensibility_simplicity', winner: 'option-a', score_rationale: 'x' },
-    ],
-    rationale: 'in-session comparison',
-    graded_by: 'in-session',
-  };
   async function initAuditedPlan(scale: 'standard' | 'full', audit = planReport): Promise<string> {
-    await runCli(['init', '--name', 'e2e', '--agents', 'claude']);
-    await runCli(['change', 'story', 'pick-arch', '--no-related-modules', '--description', 'fixture']);
-      await authorPremise('pick-arch');
-    const dir = path.join(tmpDir, '.prospec/changes/pick-arch');
-    await fs.promises.writeFile(
-      path.join(dir, 'proposal.md'),
-      withVerifiedPremise('# Proposal: pick-arch\n\n## User Story\n\n### US-1: Title [P1]\n\n**Acceptance Scenarios:**\n- WHEN action THEN result\n'),
-    );
-    await runCli(['change', 'story', 'pick-arch', '--freeze-scenarios']);
-    expect((await runCli(['change', 'scale', scale])).exitCode).toBe(0);
-    await runCli(['change', 'plan']);
-    // Phase 4 writes the candidates and decision before Phase 6 records the verifier,
-    // which stamps the recommendation it audited.
-    if (scale === 'full') {
-      fs.mkdirSync(path.join(dir, 'candidates'));
-      fs.writeFileSync(path.join(dir, 'candidates/option-a.json'), JSON.stringify(candidate('option-a', ['src/lib/a.ts → src/types/a.ts'])));
-      fs.writeFileSync(path.join(dir, 'candidates/option-b.json'), JSON.stringify(candidate('option-b', ['src/types/a.ts → src/lib/a.ts'])));
-      fs.writeFileSync(path.join(dir, 'candidates/decision.json'), JSON.stringify(decision));
-    }
+    const dir = await initPlan(tmpDir, scale);
     const report = path.join(tmpDir, 'plan-verifier.json');
     fs.writeFileSync(report, JSON.stringify(audit));
     expect((await runCli(['change', 'log', '--skill', 'prospec-plan', '--verifier-report', report])).exitCode).toBe(0);
@@ -1326,6 +1295,30 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
   }
   const routeOf = async () =>
     (JSON.parse((await runCli(['status', '--json'])).stdout) as { changes: Array<{ next: string | null; code: string }> }).changes[0]!;
+
+  describe('Plan guidance matrix', () => {
+    const advance = { exit: 0, status: 'tasks' } as const;
+    it('quick skips Plan despite a configured pause', async () => {
+      vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
+      await runCli(['init', '--name', 'e2e', '--agents', 'claude']);
+      await runCli(['change', 'story', 'quick', '--no-related-modules', '--description', 'fixture']);
+      expect((await runCli(['change', 'scale', 'quick'])).exitCode).toBe(0);
+      await freezeScenarios(tmpDir, 'quick');
+      await checkTransition(tmpDir, path.join(tmpDir, '.prospec/changes/quick'), {
+        status: 'story', scale: 'quick', code: 'QUICK_SKIPS_PLAN', next: 'tasks', gate: 'tasks.md created',
+      }, ['change', 'tasks'], advance);
+    });
+
+    it('backfill promotes without Plan despite a configured pause', async () => {
+      vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
+      const dir = await initBackfill('promote');
+      fs.writeFileSync(path.join(dir, 'backfill-draft.md'), '# draft\n');
+      await checkTransition(tmpDir, dir, {
+        status: 'story', scale: 'backfill', code: 'PROMOTION_INCOMPLETE', next: 'promote',
+        gate: 'prospec validate promote-scaffold',
+      }, ['change', 'status', 'implemented'], { exit: 0, status: 'implemented' });
+    });
+  });
 
   describe.each(['standard', 'full'] as const)('%s plan confirmations', (scale) => {
     const sign = () => runCli(['change', 'log', '--skill', 'prospec-plan', '--signoff', scale === 'full' ? 'option-a' : 'plan']);
