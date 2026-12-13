@@ -10,7 +10,8 @@ import { sha256 } from '../../src/lib/repo-state.js';
 import { parseReviewDocument } from '../../src/lib/review-merge.js';
 import { RELAYED_FIELD_MAX_CHARS } from '../../src/types/station.js';
 import { parseYaml } from '../../src/lib/yaml-utils.js';
-import { recordCliEvidence } from './helpers/evidence.js';
+import { enterQuickTasks, freezeScenarios, passVerifier } from './helpers/planning.js';
+import { mergeCliReview, recordCliEvidence } from './helpers/evidence.js';
 import { runCliInProcess } from './helpers/run-cli.js';
 import { gitIn, imageOf } from '../helpers/git-fixture.js';
 import { usePrivateTmpdir } from '../helpers/private-tmpdir.js';
@@ -29,6 +30,19 @@ const runCli = (args: string[], options: { cwd?: string } = {}) =>
 async function authorPremise(name: string): Promise<void> {
   const file = path.join(tmpDir, '.prospec/changes', name, 'proposal.md');
   await fs.promises.writeFile(file, withVerifiedPremise(await fs.promises.readFile(file, 'utf8')));
+}
+
+async function initBackfill(name: string): Promise<string> {
+  fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'backfill' }));
+  await runCli(['init', '--name', 'backfill', '--agents', 'claude']);
+  await runCli(['change', 'story', name, '--related-module', 'lib', '--description', 'fixture']);
+  await authorPremise(name);
+  await runCli(['change', 'scale', 'backfill']);
+  const dir = path.join(tmpDir, '.prospec/changes', name);
+  fs.writeFileSync(path.join(dir, 'delta-spec.md'), '# Delta Spec\n');
+  gitIn(tmpDir, 'add', '.');
+  gitIn(tmpDir, 'commit', '--allow-empty', '-qm', 'fixture inputs');
+  return dir;
 }
 
 beforeEach(async () => {
@@ -52,11 +66,21 @@ describe('CLI E2E — station commands', () => {
     return path.join(tmpDir, '.prospec', 'changes', name);
   }
 
+  async function enterLegacyTasks(name: string) {
+    await freezeScenarios(tmpDir, name);
+    expect((await runCli(['change', 'plan'])).exitCode).toBe(0);
+    await passVerifier(tmpDir, 'plan');
+    expect((await runCli(['change', 'tasks'])).exitCode).toBe(0);
+    await passVerifier(tmpDir, 'tasks');
+    fs.rmSync(path.join(tmpDir, '.prospec/changes', name, 'delta-spec.md'));
+  }
+
   describe('cli-first station commands (issue #107)', () => {
 
     it('change scale + change status advance forward and refuse a backward jump', async () => {
       const changeDir = await initChange();
       expect((await runCli(['change', 'scale', 'quick'])).exitCode).toBe(0);
+      await freezeScenarios(tmpDir, 'my-change');
       expect((await runCli(['change', 'status', 'tasks'])).exitCode).toBe(0);
       const back = await runCli(['change', 'status', 'story']);
       expect(back.exitCode).not.toBe(0);
@@ -86,13 +110,12 @@ describe('CLI E2E — station commands', () => {
         'change', 'log',
         '--skill', 'prospec-verify',
         '--result', 'PASS',
-        '--grade', 'A',
         '--warning', 'tricky: [value] with #comment',
       ]);
       expect(exitCode).toBe(0);
       const metadata = await fs.promises.readFile(path.join(changeDir, 'metadata.yaml'), 'utf-8');
       expect(metadata).toContain('skill: prospec-verify');
-      expect(metadata).toContain('grade: A');
+      expect(metadata).toContain('tricky: [value] with #comment');
       // a malformed result is refused by commander's choices
       const bad = await runCli(['change', 'log', '--skill', 's', '--result', 'A']);
       expect(bad.exitCode).not.toBe(0);
@@ -171,9 +194,9 @@ describe('CLI E2E — station commands', () => {
       });
 
       it('backfill reaches verify with its backfill-only load points', async () => {
-        await initChange('backfill-change');
-        await runCli(['change', 'scale', 'backfill']);
-        await runCli(['change', 'status', 'implemented']);
+        const dir = await initBackfill('backfill-change');
+        fs.writeFileSync(path.join(dir, 'backfill-draft.md'), '# draft\n');
+        expect((await runCli(['change', 'status', 'implemented'])).exitCode).toBe(0);
         const change = await mapOf('backfill-change');
         expect(change.next).toBe('review');
         expect(change.nextReferenceMap?.map((row) => row.referencePath)).toContain(
@@ -188,7 +211,9 @@ describe('CLI E2E — station commands', () => {
           // a user-observed Premise: the AI-proposed default pause is not this test's subject
           withVerifiedPremise('# p\n\n## Design Source\n\nhttps://design.example/frame/1\n', 'user-observation'),
         );
-        await runCli(['change', 'status', 'plan']);
+        await freezeScenarios(tmpDir, 'ui-change');
+        await runCli(['change', 'plan']);
+        await passVerifier(tmpDir, 'plan');
         const change = await mapOf('ui-change');
         expect(change.next).toBe('tasks');
         expect((change.nextReferenceMap ?? []).map((row) => row.referencePath).join(' ')).not.toContain('prospec-design');
@@ -597,6 +622,7 @@ quality_log:
       await initChange();
       // review-provenance audits implemented changes; an input edit after the recorded
       // review leaves the change without a current review baseline.
+      await enterQuickTasks(tmpDir, 'my-change');
       await recordCliEvidence(tmpDir, 'my-change');
       expect((await runCli(['change', 'status', 'implemented'])).exitCode).toBe(0);
       await fs.promises.writeFile(path.join(tmpDir, 'suite.cjs'), 'process.exitCode = 0; // edited\n');
@@ -639,6 +665,7 @@ quality_log:
 
     it('verify record caps the grade below S and prints the remedy when graded in-session', async () => {
       await initChange();
+      await enterQuickTasks(tmpDir, 'my-change');
       await recordCliEvidence(tmpDir, 'my-change');
       const { exitCode, stdout, stderr } = await runCli([
         'verify', 'record',
@@ -662,6 +689,7 @@ quality_log:
 
     it('verify record carries run-level --executor onto each judgment dimension (flag form)', async () => {
       await initChange();
+      await enterLegacyTasks('my-change');
       await recordCliEvidence(tmpDir, 'my-change');
       const { exitCode, stdout, stderr } = await runCli([
         'verify', 'record',
@@ -685,6 +713,7 @@ quality_log:
 
     it('pins the default init Constitution (no declarations) running the unchanged audit path (REQ-SERVICES-113, REQ-TESTS-057)', async () => {
       await initChange('init-compat');
+      await enterLegacyTasks('init-compat');
       // Capture the authentic default Constitution generated by `prospec init`
       const initConstitution = await fs.promises.readFile(
         path.join(tmpDir, 'prospec', 'CONSTITUTION.md'),
@@ -733,12 +762,14 @@ quality_log:
       git('add', '.');
       git('commit', '--allow-empty', '-qm', 'fixture with init constitution');
 
+      expect((await runCli(['check', '--change', 'init-compat', '--record-tests'])).exitCode).toBe(0);
+      expect((await runCli(['change', 'status', 'implemented'])).exitCode).toBe(0);
+      await mergeCliReview(tmpDir, 'init-compat');
       const rReview = await runCli(['change', 'log', '--change', 'init-compat', '--skill', 'prospec-review', '--result', 'PASS']);
       expect(rReview.exitCode).toBe(0);
       const rRecReview = await runCli(['check', '--change', 'init-compat', '--record-review', '--graded-by', 'fresh-subagent']);
       expect(rRecReview.exitCode).toBe(0);
-      const rRecTests = await runCli(['check', '--change', 'init-compat', '--record-tests']);
-      expect(rRecTests.exitCode).toBe(0);
+
 
 
       const { exitCode, stdout, stderr } = await runCli([
@@ -792,6 +823,7 @@ quality_log:
       expect(empty.stderr).toContain('non-empty executor');
       // Evidence recorded and all three judgment verdicts supplied, so the only thing that
       // can refuse this invocation is the flag itself — an accepted --spend would exit 0.
+      await enterQuickTasks(tmpDir, 'my-change');
       await recordCliEvidence(tmpDir, 'my-change');
       const metadataPath = path.join(tmpDir, '.prospec', 'changes', 'my-change', 'metadata.yaml');
       const before = await fs.promises.readFile(metadataPath, 'utf-8');
@@ -1020,12 +1052,13 @@ it('reports source mutation during tests and refuses archive through normal comm
   await runCli(['init', '--name', 'mutation', '--agents', 'claude']);
   await runCli(['change', 'story', 'mutation', '--no-related-modules', '--description', 'fixture']);
       await authorPremise('mutation');
+  await enterQuickTasks(tmpDir, 'mutation');
   await recordCliEvidence(tmpDir, 'mutation');
   await runCli(['change', 'status', 'implemented']);
   fs.writeFileSync(path.join(tmpDir, 'suite.cjs'), "const fs=require('fs');require('assert').strictEqual(fs.readFileSync('input.txt','utf8'),'old');fs.writeFileSync('input.txt','new');");
   fs.writeFileSync(path.join(tmpDir, 'input.txt'), 'old');
   gitIn(tmpDir, 'add', 'suite.cjs', 'input.txt');
-  await runCli(['check', '--record-review']);
+  expect((await runCli(['check', '--record-review'])).exitCode).toBe(1);
   const result = await runCli(['check', '--record-tests']);
   expect(result.stdout + result.stderr).toContain('passing evidence is not certified');
   const metadataPath = path.join(tmpDir, '.prospec/changes/mutation/metadata.yaml');
@@ -1066,6 +1099,25 @@ describe('change log --verifier-report (REQ-CLI-053, issue #266)', () => {
     await runCli(['change', 'plan']);
     return path.join(tmpDir, '.prospec/changes/plan-me');
   }
+
+  it('holds each unaudited station without a pause and prints the report remedy', async () => {
+    await initChange();
+    for (const station of ['plan', 'tasks'] as const) {
+      const json = await runCli(['status', '--json']);
+      const change = JSON.parse(json.stdout).changes[0];
+      const code = `${station.toUpperCase()}_VERIFIER_PENDING`;
+      const remedy = `prospec change log --skill prospec-${station} --verifier-report <file>`;
+      expect(change).toMatchObject({ code, next: station });
+      expect(change.blockingGates.join(' ')).toContain(remedy);
+      const text = await runCli(['status']);
+      expect(text.stdout).toContain(code);
+      expect(text.stdout).toContain(remedy);
+      expect(text.stdout).not.toContain('sign-off pause enabled');
+      await passVerifier(tmpDir, station);
+      if (station === 'plan') expect((await runCli(['change', 'tasks'])).exitCode).toBe(0);
+    }
+    expect(JSON.parse((await runCli(['status', '--json'])).stdout).changes[0].next).toBe('implement');
+  });
 
   it('describes both plan report kinds and tasks under --verifier-report', async () => {
     const help = await runCli(['change', 'log', '--help']);
@@ -1341,9 +1393,9 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
     fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'gate-test' }));
     await runCli(['init', '--name', 'gate-test', '--agents', 'claude']);
     await runCli(['change', 'story', name, '--no-related-modules', '--description', 'gate fixture']);
-      await authorPremise(name);
+    await authorPremise(name);
+    await enterQuickTasks(tmpDir, name);
     fs.writeFileSync(path.join(tmpDir, '.prospec/changes', name, 'tasks.md'), '- [x] T1 done ~1 lines\n');
-    await runCli(['change', 'status', 'tasks']);
   }
   const setTestCommand = (command: string | null) => {
     const configPath = path.join(tmpDir, '.prospec.yaml');
@@ -1370,15 +1422,35 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
     expect((meta.match(/skill: prospec-review/g) ?? []).length).toBe(2); // counts + accepted receipt
   });
 
+  it('checks untracked promotion inputs despite Git preferences and pathspec syntax', async () => {
+    const dir = await initBackfill('bf');
+    fs.writeFileSync(path.join(dir, 'backfill-draft.md'), '# Reviewed\n');
+    const before = metadataOf('bf');
+    const configPath = path.join(tmpDir, '.prospec.yaml');
+    const config = parseDocument(fs.readFileSync(configPath, 'utf8'));
+    const cases: [string, string][] = [['prospec', 'no']];
+    if (process.platform !== 'win32') cases.push([':magic', 'all']);
+    for (const [base, mode] of cases) {
+      gitIn(tmpDir, 'config', 'status.showUntrackedFiles', mode);
+      config.setIn(['paths', 'base_dir'], base);
+      fs.writeFileSync(configPath, config.toString());
+      const specs = path.join(tmpDir, base, 'specs/features');
+      fs.mkdirSync(specs, { recursive: true });
+      fs.writeFileSync(path.join(specs, 'new.md'), '# Untracked\n');
+      const attempt = await runCli(['change', 'status', 'implemented']);
+      expect(attempt.exitCode, base).toBe(1);
+      expect(attempt.stderr).toContain('trust-zone path');
+      expect(metadataOf('bf')).toBe(before);
+    }
+  });
+
   it('a proven backfill passes with the backfill WARN; scale alone is refused with the remediation', async () => {
-    await initTasksDone('bf');
+    await initBackfill('bf');
     setTestCommand(`${process.execPath} -e 0`);
-    fs.rmSync(path.join(tmpDir, '.prospec/changes/bf/tasks.md'));
-    await runCli(['change', 'scale', 'backfill']);
     const unproven = await runCli(['change', 'status', 'implemented']);
     expect(unproven.exitCode).toBe(1);
     expect(unproven.stderr).toContain('prospec check --record-tests --change bf');
-    expect(metadataOf('bf')).toContain('status: tasks');
+    expect(metadataOf('bf')).toContain('status: story');
     fs.writeFileSync(path.join(tmpDir, '.prospec/changes/bf/backfill-draft.md'), '# draft\n');
     const proven = await runCli(['change', 'status', 'implemented']);
     expect(proven.exitCode).toBe(0);
@@ -1394,7 +1466,7 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
     fs.writeFileSync(path.join(tmpDir, '.agents/skills/demo/SKILL.md'), '# demo\n');
     fs.mkdirSync(path.join(tmpDir, '.claude'), { recursive: true });
     fs.symlinkSync('../.agents/skills', path.join(tmpDir, '.claude/skills'));
-    await recordCliEvidence(tmpDir, 'shared');
+    await recordCliEvidence(tmpDir, 'shared', { testsOnly: true });
     expect(parseYaml(metadataOf('shared'))).toMatchObject({ test_provenance: { digest: expect.any(String) } });
     const status = await runCli(['change', 'status', 'implemented']);
     expect(status.exitCode, status.stderr).toBe(0);
@@ -1403,7 +1475,7 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
 
   it('a known-red run is refused at both entrances even after the command stops resolving; a fresh green passes', async () => {
     await initTasksDone('red');
-    await recordCliEvidence(tmpDir, 'red');
+    await recordCliEvidence(tmpDir, 'red', { testsOnly: true });
     fs.writeFileSync(path.join(tmpDir, 'suite.cjs'), 'process.exitCode = 1;\n');
     const recorded = await runCli(['check', '--record-tests']);
     expect(recorded.exitCode).toBe(0);
@@ -1431,7 +1503,7 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
 
   it('three distinct failed attempts trip persistent_test_failure on review merge; a replayed attempt never counts twice', async () => {
     await initTasksDone('streak');
-    await recordCliEvidence(tmpDir, 'streak');
+    await recordCliEvidence(tmpDir, 'streak', { testsOnly: true });
     fs.writeFileSync(path.join(tmpDir, 'suite.cjs'), 'process.exitCode = 1;\n');
     const reviewPath = path.join(tmpDir, '.prospec/changes/streak/review.md');
     const findings = writeFindings();
@@ -1454,8 +1526,7 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
     const review = fs.readFileSync(reviewPath, 'utf8');
     expect(review).toContain('test_failures="3"');
     expect(review).not.toContain('| F-1 |');
-    // the only prospec-review entry is the fixture's own; no refused merge logged a round
-    expect((metadataOf('streak').match(/skill: prospec-review/g) ?? []).length).toBe(1);
+    expect(metadataOf('streak')).not.toContain('skill: prospec-review');
   });
 
   describe('CLI-owned review round counts (issue #274, REQ-TESTS-121)', () => {
@@ -1673,18 +1744,23 @@ describe('fresh-test gates through the CLI (REQ-SERVICES-103, REQ-CLI-028, REQ-C
       await fs.promises.writeFile(deltaPath, deltaContent);
 
       // 4. Code tasks & advance to implemented
+      await passVerifier(tmpDir, 'plan');
+      expect((await runCli(['change', 'tasks'])).exitCode).toBe(0);
       const tasksPath = path.join(tmpDir, '.prospec', 'changes', 'feat-auth', 'tasks.md');
       await fs.promises.writeFile(
         tasksPath,
         '- [x] T1 Implement login token\n- [x] T2 Implement 401 error\n',
       );
-      await runCli(['change', 'status', 'implemented']);
+      await passVerifier(tmpDir, 'tasks');
+      expect((await runCli(['check', '--change', 'feat-auth', '--record-tests'])).exitCode).toBe(0);
+      expect((await runCli(['change', 'status', 'implemented'])).exitCode).toBe(0);
 
       // 5. Fresh review and test prerequisites — init's .gitignore block ignores
       // .prospec/*, so this commit may carry no change of its own.
       git('add', '.');
       git('commit', '-qm', 'implemented code', '--allow-empty');
-      await runCli(['check', '--change', 'feat-auth', '--record-review']);
+      await mergeCliReview(tmpDir, 'feat-auth');
+      expect((await runCli(['check', '--change', 'feat-auth', '--record-review'])).exitCode).toBe(0);
       await runCli(['check', '--change', 'feat-auth', '--record-tests']);
 
       // 6. Verification context projection

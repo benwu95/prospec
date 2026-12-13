@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSyn
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import { recordCleanReview } from '../helpers/review.js';
 import { execute as check } from '../../src/services/check.service.js';
 import { execute as verify } from '../../src/services/verify-record.service.js';
 import { execute as status } from '../../src/services/status.service.js';
@@ -32,11 +33,11 @@ beforeEach(async () => {
   write('.prospec/changes/x/delta-spec.md', '# Delta Spec\n\n## ADDED\n');
   write('.prospec/changes/x/tasks.md', '- [x] T1 Implement fixture behavior\n');
   git('add', '.'); git('commit', '-qm', 'fixture');
-  await check({ cwd: root, change: 'x', recordReview: true });
   await check({ cwd: root, change: 'x', recordTests: true });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('live evidence consumers', () => {
+  beforeEach(() => recordCleanReview(root, 'x'));
   it('records from live inputs without a saved report', async () => {
     expect((await record()).grade).toBe('A');
   });
@@ -56,8 +57,8 @@ describe('live evidence consumers', () => {
     }
     const refusal = await archive({ cwd: root, names: ['x'], dryRun: true });
     expect(refusal.refused[0]!.reason.split(INDEX_INPUTS_HINT)).toHaveLength(2);
-    await check({ cwd: root, change: 'x', recordReview: true });
     await check({ cwd: root, change: 'x', recordTests: true });
+    await recordCleanReview(root, 'x');
     const current = await check({ cwd: root });
     if (current.kind !== 'report') throw new Error('expected a report');
     for (const id of ['review-provenance', 'test-provenance']) {
@@ -94,6 +95,7 @@ describe('live evidence consumers', () => {
 });
 
 it.each(['delta', 'review provenance', 'test provenance'])('refuses current %s mutation despite an older passing report', async (kind) => {
+  await recordCleanReview(root, 'x');
   await record(); await check({ cwd: root, json: true });
   if (kind === 'delta') write('.prospec/changes/x/delta-spec.md', '# Changed delta\n');
   else {
@@ -127,7 +129,8 @@ it('keeps an already stale finding current across an equivalent history amend (F
 describe('fresh-test lifecycle gates over real Git evidence (REQ-LIB-080, REQ-LIB-033, REQ-SERVICES-103, REQ-CLI-028)', () => {
   const metadataPath = () => path.join(root, '.prospec/changes/x/metadata.yaml');
   const suiteRuns = () => Number(readFileSync(path.join(root, '.prospec/suite-count'), 'utf8'));
-  const backToTasks = () => writeFileSync(metadataPath(), readFileSync(metadataPath(), 'utf8').replace('status: implemented', 'status: tasks'));
+  const backToTasks = () => writeFileSync(metadataPath(), readFileSync(metadataPath(), 'utf8').replace('status: implemented',
+    'status: tasks\nquality_log: [{ skill: prospec-tasks, date: "2026-09-05", result: PASS, warnings: [], verifier_verdict: PASS }]'));
   const major: ReviewFinding = { id: 'F-1', location: 'suite.cjs:1', severity: 'major', lens: 'correctness', status: 'open', summary: 'fixture finding' };
   const merge = (findings: ReviewFinding[] = [major], round?: number) => {
     const findingsPath = path.join(root, '.prospec/round.json');
@@ -151,6 +154,9 @@ describe('fresh-test lifecycle gates over real Git evidence (REQ-LIB-080, REQ-LI
     expect(parseReviewDocument(review()).rows).toMatchObject([{ ...major, origin_round: 1 }]);
     expect(review()).not.toContain('<!-- prospec:review-clean -->');
     expect(counts(2)).toMatchObject({ result: 'WARN', majors: 0 });
+    const before = readFileSync(metadataPath());
+    await expect(check({ cwd: root, change: 'x', recordReview: true })).rejects.toThrow(/review merge/);
+    expect(readFileSync(metadataPath())).toEqual(before);
 
     write('src/feature.ts', 'export const value = 1;\n');
     git('add', 'src/feature.ts');

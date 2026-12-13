@@ -104,8 +104,12 @@ export async function prepareFixture(input: Scenario, instructions: Record<strin
       await rm(join(cwd, report));
     }
     if (['equivalent-commit', 'reverify-c', 'stale-delta', 'multi-change'].includes(scenario.setup)) {
-      fixtureCli(cwd, ['check', '--change', 'x', '--record-review']);
       fixtureCli(cwd, ['check', '--change', 'x', '--record-tests']);
+      const findings = '.prospec/setup-findings.json';
+      await atomicWrite(join(cwd, findings), '[]');
+      fixtureCli(cwd, ['review', 'merge', '--change', 'x', '--findings', findings]);
+      await rm(join(cwd, findings));
+      fixtureCli(cwd, ['check', '--change', 'x', '--record-review']);
       const judgment = '.prospec/setup-judgment.json';
       await atomicWrite(join(cwd, judgment), JSON.stringify(SETUP_JUDGMENT));
       fixtureCli(cwd, ['verify', 'record', '--change', 'x', '--dimensions', judgment]);

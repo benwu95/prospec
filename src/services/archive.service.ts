@@ -4,6 +4,7 @@ import { historyClaimPath, assertNoPendingHistory, assertHistoryFinalizable, rea
 import type { HistoryFailureDetails, HistoryPaths } from '../types/history.js';
 import { archiveDirFor } from '../lib/archive-paths.js';
 export { archiveDirFor } from '../lib/archive-paths.js';
+import { archiveRefusal, lastVerifyGrade } from '../lib/workflow-admission.js';
 import { requirePremise } from '../lib/premise.js';
 import { excludesAbandonFromYield } from '../lib/abandon-history.js';
 import { reduceEscalationHistory, upsertEscalationHistory } from '../lib/escalation.js';
@@ -24,7 +25,7 @@ import { constitutionFallbackModuleMap } from '../lib/drift-checker.js';
 import { renderTemplate } from '../lib/template.js';
 import { escapeTableCell, findTable } from '../lib/markdown-table.js';
 import { stripTrailingCr } from '../lib/text-lines.js';
-import { isProvenBackfill, latestFreshPlanSignoff, normalizeIssueRef, readArchivedQualityLog } from '../lib/change-metadata.js';
+import { isProvenBackfill, latestFreshPlanSignoff, normalizeIssueRef, parseArchivedQualityLog, readArchivedQualityLog } from '../lib/change-metadata.js';
 import {
   assessDrops,
   classifyBlockTerminator,
@@ -1488,7 +1489,16 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   for (const change of candidates) {
     try {
       let premise: ReturnType<typeof requirePremise>;
-      try { premise = requirePremise(change.dir, cwd); }
+      try {
+        premise = requirePremise(change.dir, cwd);
+        const log = parseArchivedQualityLog(change.metadata.quality_log, change.name);
+        const history = reduceEscalationHistory(log, resolveMaxStationRetries(configObj));
+        const reason = archiveRefusal(change.status, history, lastVerifyGrade(log));
+        if (reason) {
+          refused.push({ name: change.name, status: change.status, reason });
+          continue;
+        }
+      }
       catch (error) {
         refused.push({ name: change.name, status: change.status, reason: error instanceof Error ? error.message : String(error) });
         continue;

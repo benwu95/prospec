@@ -10,6 +10,7 @@ import { execute as verifyRecord } from '../../src/services/verify-record.servic
 import { assessCurrentTestEvidence } from '../../src/lib/drift-assessment.js';
 import { readChangeMetadata } from '../../src/lib/change-metadata.js';
 import type { QualityDimension } from '../../src/types/change.js';
+import { mergeCleanReview, recordCleanReview } from '../helpers/review.js';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 30_000 });
 let root: string;
@@ -46,7 +47,8 @@ function seed(enabled = true, base = 'prospec', status = 'implemented'): string 
   write('suite.cjs', "const fs=require('node:fs');const p='.prospec/invocations';fs.writeFileSync(p,String(Number(fs.existsSync(p)?fs.readFileSync(p,'utf8'):0)+1));\n");
   write(`${base}/CONSTITUTION.md`, '# Constitution\n\n## Principles\n\n### [MUST] Tests\n\n**Description**: Test behavior.\n\n**Verify**: Tests pass.\n');
   write(`${knowledgeRoot}/modules/example/README.md`, '# Example\n\nExisting Knowledge.\n');
-  write(metadataFile, `name: ${change}\ncreated_at: "2026-10-13"\nstatus: ${status}\nscale: full\n`);
+  write(metadataFile, `name: ${change}\ncreated_at: "2026-10-13"\nstatus: ${status}\nscale: full\n` +
+    'quality_log: [{ skill: prospec-tasks, date: "2026-10-13", result: PASS, warnings: [], verifier_verdict: PASS }]\n');
   write(`.prospec/changes/${change}/delta-spec.md`, '# Delta Spec\n\n## ADDED\n');
   write(`.prospec/changes/${change}/tasks.md`, '- [x] T1 Implement behavior\n');
   write('src/example.ts', 'export const value = 1;\n');
@@ -63,10 +65,25 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('real recorded Knowledge evidence', () => {
+  it('binds review attempts to Knowledge even when tests exclude it, preserving equivalent replay', async () => {
+    const knowledgeRoot = seed();
+    await run();
+    await mergeCleanReview(root, change);
+    const original = read(metadataFile);
+    expect((await mergeCleanReview(root, change)).replay).toBe(true);
+    expect(read(metadataFile)).toBe(original);
+    write(`${knowledgeRoot}/modules/example/README.md`, '# Changed Knowledge\n');
+    await expect(check({ cwd: root, change, recordReview: true })).rejects.toThrow(/review merge/);
+    expect(read(metadataFile)).toBe(original);
+    expect((await mergeCleanReview(root, change)).replay).toBeUndefined();
+    expect(await check({ cwd: root, change, recordReview: true })).toMatchObject({ recorded: true });
+    expect(count()).toBe(1);
+  });
+
   it.each(['prospec', 'custom-docs'])('reuses Knowledge edits across Git states with base %s', async (base) => {
     const knowledgeRoot = seed(true, base);
-    await check({ cwd: root, change, recordReview: true });
     expect(await run()).toMatchObject({ recorded: true, exitCode: 0 });
+    await recordCleanReview(root, change);
     const original = records();
     const metadataBytes = read(metadataFile);
     write(`${knowledgeRoot}/modules/example/README.md`, '# Example\n\nUpdated Knowledge.\n');

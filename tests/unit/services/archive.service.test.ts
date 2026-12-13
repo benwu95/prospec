@@ -456,13 +456,15 @@ Details.
     expect(result.archived).toHaveLength(0);
   });
 
-  it('should archive changes with specified status', async () => {
+  it('does not let a custom status filter bypass verified admission', async () => {
     vol.fromJSON({
       '/project/.prospec/changes/feat-a/metadata.yaml': 'related_modules: []\nname: feat-a\nstatus: tasks\ncreated: "2026-01-01"\n',
     });
 
     const result = await execute({ cwd: '/project', status: 'tasks' });
-    expect(result.archived).toHaveLength(1);
+    expect(result.archived).toHaveLength(0);
+    expect(result.refused[0]?.reason).toContain('verified');
+    expect(fs.existsSync('/project/.prospec/changes/feat-a/metadata.yaml')).toBe(true);
   });
 
   it('should sync to Feature Specs when config and delta-spec exist', async () => {

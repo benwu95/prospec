@@ -42,6 +42,15 @@ function diagnostic(
     expect(observation.command.length).toBeGreaterThan(0);
     expect(observation.after.status).toBeTruthy();
     expect(observation.revision).toBeTruthy();
+    expect(observation.exit).not.toBe(0);
+    expect(observation).toMatchObject({ metadataChanged: false, moved: false, after: observation.before, next: observation.route });
+    expect(reproduced(observation)).toBe(false);
+    if (id === 'plan' || id === 'tasks') {
+      expect(observation.route).toEqual({ next: id, code: id === 'plan' ? 'PLAN_VERIFIER_PENDING' : 'TASKS_VERIFIER_PENDING' });
+    }
+    if (id === 'scale') {
+      expect(observation.followUp).toMatchObject({ exit: 1, after: observation.before, metadataChanged: false });
+    }
     const finding = reproduced(observation) ? 'reproduced' : 'not observed for this input';
     console.info('Workflow diagnostic', JSON.stringify({ id, source, expected: inventory[id], exception, finding, ...observation }));
   };
@@ -97,7 +106,7 @@ diagnostic('composed', { status: 'verified' },
   o => o.route.next === 'archive' && o.next?.code === 'VERIFY_GRADE_BELOW_BAR');
 
 diagnostic('incomplete', { status: 'verified' }, ['archive', 'sample', '--allow-incomplete'],
-  o => o.moved, 'REQ-TEMPLATES-142 waives metadata completeness. Issue 476 would retain the known-grade block.',
+  o => o.moved, 'REQ-TEMPLATES-142 waives metadata completeness. Issue 476 retains the known-grade block.',
   verify.map(arg => arg === 'constitution=PASS' ? 'constitution=FAIL' : arg));
 diagnostic('archive', { status: 'verified', pending: 'prospec-verify' }, ['archive', 'sample'], o => o.moved);
 

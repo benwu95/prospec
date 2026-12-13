@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { parse as parseYaml } from 'yaml';
+import { recordCleanReview } from '../helpers/review.js';
 import { execute as check } from '../../src/services/check.service.js';
 import { execute as verifyRecord } from '../../src/services/verify-record.service.js';
 import { execute as verifyContext } from '../../src/services/verify-context.service.js';
@@ -136,8 +137,8 @@ acceptance:
     git('add', '.');
     git('commit', '-qm', 'initial fixture setup');
 
-    await check({ cwd: root, change: changeName, recordReview: true });
     await check({ cwd: root, change: changeName, recordTests: true });
+    await recordCleanReview(root, changeName);
   });
 
   afterEach(() => {
@@ -535,9 +536,14 @@ acceptance:
       reason = 'Amending acceptance scenarios during implementation',
     ) {
       write(`.prospec/changes/${chainName}/proposal.md`, sampleProposal);
+      write(`.prospec/changes/${chainName}/plan.md`, '# Plan\n');
       write(`.prospec/changes/${chainName}/delta-spec.md`, sampleDelta);
       write(`.prospec/changes/${chainName}/tasks.md`, sampleTasks);
-      write(`.prospec/changes/${chainName}/metadata.yaml`, `name: ${chainName}\ncreated_at: '2026-09-20'\nstatus: story\nscale: standard\n`);
+      write(`.prospec/changes/${chainName}/metadata.yaml`, `name: ${chainName}\ncreated_at: '2026-09-20'\nstatus: story\nscale: standard
+quality_log:
+  - { skill: prospec-plan, date: "2026-09-20", result: PASS, warnings: [], verifier_verdict: PASS }
+  - { skill: prospec-tasks, date: "2026-09-20", result: PASS, warnings: [], verifier_verdict: PASS }
+`);
       // An empty module map lets the knowledge dimension adjudicate, so the baseline is the only grade cap under test.
       write('prospec/ai-knowledge/module-map.yaml', 'modules: []\n');
 
@@ -572,12 +578,10 @@ acceptance:
         expect(amendRes.capturedStatus).toBe(amendAt);
       };
 
-      if (amendAt !== 'implemented') {
-        await changeStatus({ cwd: root, change: chainName, to: 'plan', quiet: true });
-        if (amendAt === 'plan') await amend();
-        await changeStatus({ cwd: root, change: chainName, to: 'tasks', quiet: true });
-        if (amendAt === 'tasks') await amend();
-      }
+      await changeStatus({ cwd: root, change: chainName, to: 'plan', quiet: true });
+      if (amendAt === 'plan') await amend();
+      await changeStatus({ cwd: root, change: chainName, to: 'tasks', quiet: true });
+      if (amendAt === 'tasks') await amend();
 
       // Record tests and advance to implemented
       await check({ cwd: root, change: chainName, recordTests: true });
@@ -585,8 +589,8 @@ acceptance:
       if (amendAt === 'implemented') await amend();
 
       // Record review & fresh tests
-      await check({ cwd: root, change: chainName, recordReview: true });
       await check({ cwd: root, change: chainName, recordTests: true });
+      await recordCleanReview(root, chainName);
 
       const prep = await verifyContext({ cwd: root, change: chainName, quiet: true });
       const contextContent = JSON.parse(read(`.prospec/changes/${chainName}/verify-context.json`));
@@ -680,8 +684,8 @@ acceptance:
 `);
       git('add', '.');
       git('commit', '-qm', `setup ${chainName}`);
-      await check({ cwd: root, change: chainName, recordReview: true });
       await check({ cwd: root, change: chainName, recordTests: true });
+      await recordCleanReview(root, chainName);
       const prep = await verifyContext({ cwd: root, change: chainName, quiet: true });
 
       const rec = await recordAllPass(chainName, prep.contextId);

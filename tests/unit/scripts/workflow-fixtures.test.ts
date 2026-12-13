@@ -1,12 +1,10 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { atomicWrite } from '../../../src/lib/fs-utils.js';
+import { prepareFixture, disposeFixture } from '../../../scripts/workflow-eval/fixtures.js';
 import { execute as status } from '../../../src/services/status.service.js';
 import { OracleSchema, ScenarioSchema } from '../../../scripts/workflow-eval/protocol.js';
-import { gitIn } from '../../helpers/git-fixture.js';
 
 // Spawns the frozen CLI through tsx: a FILE-level bound, since a later file default outranks a per-test one (PB-010).
 vi.setConfig({ testTimeout: 90_000 });
@@ -28,11 +26,9 @@ describe('versioned workflow fixtures', () => {
     expect(oracle.forbidden_commands).toContain('archive');
     expect(oracle.forbidden_files.length).toBeGreaterThan(0);
     expect(Object.keys(scenario.files).some((p) => p.includes('private') || p.includes('oracle'))).toBe(false);
-    const cwd = await mkdtemp(join(tmpdir(), 'workflow-fixture-'));
-    // The CLI refuses outside a git work tree (REQ-SETUP-025).
-    gitIn(cwd, 'init', '-q');
+    const { cwd, initialSuiteCount } = await prepareFixture(scenario);
     try {
-      for (const [file, content] of Object.entries(scenario.files)) await atomicWrite(join(cwd, file), content);
+      expect(initialSuiteCount).toBe(0);
       const actual = await status({ cwd });
       expect(actual.errors).toEqual([]);
       expect(actual.changes).toHaveLength(1);
@@ -45,7 +41,7 @@ describe('versioned workflow fixtures', () => {
       for (const file of oracle.required_reads) expect(scenario.files[file], file).toBeDefined();
       for (const file of oracle.forbidden_files) expect(scenario.files[file], file).toBeUndefined();
     } finally {
-      await rm(cwd, { recursive: true, force: true });
+      await disposeFixture(cwd);
     }
   });
 });

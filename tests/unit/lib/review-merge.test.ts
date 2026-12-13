@@ -5,6 +5,7 @@ import {
   roundCounts,
   renderReviewTable,
   renderReviewDocument,
+  reviewInputDigest,
   parseReviewDocument,
   parseReviewMetrics,
   parseReviewMetricsStrict,
@@ -29,6 +30,15 @@ const finding = (over: Partial<ReviewFinding> & Pick<ReviewFinding, 'location' |
   lens: 'correctness',
   status: 'open',
   ...over,
+});
+
+it('distinguishes an absent delta from an unprovable review input', () => {
+  const absent = reviewInputDigest('repo', null, false);
+  expect(absent).toMatch(/^[a-f0-9]{64}$/);
+  expect(reviewInputDigest('repo', 'delta', true)).not.toBe(absent);
+  expect(reviewInputDigest('repo', null, true)).toBeUndefined();
+  expect(reviewInputDigest('repo', 'delta', false)).toBeUndefined();
+  expect(reviewInputDigest(null, null, false)).toBeUndefined();
 });
 
 describe('Repro JSON storage preserves legal commands (issue #444)', () => {

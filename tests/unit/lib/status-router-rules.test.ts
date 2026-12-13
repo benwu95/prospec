@@ -77,7 +77,7 @@ describe('routeWith first-match semantics', { timeout: 60_000 }, () => {
     gates: () => ['probe gate'], reasons: () => ['probe reason'],
   };
   const planBranch = ROUTING_TABLE.branches.find((b) => b.statuses.includes('plan'))!;
-  const insertAt = planBranch.rules.findIndex((r) => r.id === 'pause-no-verifier');
+  const insertAt = planBranch.rules.findIndex((r) => r.id === 'plan-no-verifier');
   const withProbe: RoutingTable = {
     ...ROUTING_TABLE,
     branches: ROUTING_TABLE.branches.map((b) => (b === planBranch
@@ -138,7 +138,7 @@ describe('route arrays are owned by the caller', () => {
 
   it.each([
     ['PREMISE_INCOMPLETE', premiseBlocked],
-    ['LIFECYCLE_NEXT', base],
+    ['LIFECYCLE_NEXT', { ...base, lastPlanVerifierResult: 'PASS' }],
   ] as const)('mutating a %s route leaves later routes and the facts untouched', (code, facts) => {
     const first = routeChange(facts);
     expect(first.code).toBe(code);

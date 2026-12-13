@@ -21,6 +21,7 @@ import type { ProspecConfig } from '../../../src/types/config.js';
 import { parseYaml } from '../../../src/lib/yaml-utils.js';
 import { readChangeMetadata } from '../../../src/lib/change-metadata.js';
 import { MetadataWriteError } from '../../../src/types/errors.js';
+import { mergeCleanReview } from '../../helpers/review.js';
 import {
   DriftReportSchema,
   DRIFT_CHECK_IDS,
@@ -483,8 +484,70 @@ describe('check.service review-provenance', () => {
     if (result.kind === 'report') expect(result.hasFail).toBe(true);
   });
 
+  it('refuses to mint a baseline without an accepted merge', async () => {
+    initGitChange();
+    const file = path.join(tmpDir, '.prospec/changes/c1/metadata.yaml');
+    const before = readFileSync(file);
+    await expect(execute({ cwd: tmpDir, recordReview: true })).rejects.toThrow(/review merge/);
+    expect(readFileSync(file)).toEqual(before);
+  });
+
+  it.each(['metadata.yaml', 'review.md', 'delta-spec.md'])('refuses a concurrent %s edit under the baseline write claim', async name => {
+    initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
+    const dir = path.join(tmpDir, '.prospec/changes/c1');
+    const file = path.join(dir, 'metadata.yaml');
+    const before = readFileSync(file, 'utf8');
+    const writeFile = fs.promises.writeFile;
+    const spy = vi.spyOn(fs.promises, 'writeFile').mockImplementation(async (...args) => {
+      await writeFile(...args);
+      if (path.basename(String(args[0])).startsWith('metadata.yaml.tmp.')) {
+        fs.appendFileSync(path.join(dir, name), '# concurrent edit\n');
+      }
+    });
+    try {
+      await expect(execute({ cwd: tmpDir, recordReview: true })).rejects.toMatchObject({ details: { metadata_published: false } });
+      expect(readFileSync(path.join(dir, name), 'utf8')).toContain('# concurrent edit');
+      expect(readFileSync(file, 'utf8')).toBe(before + (name === 'metadata.yaml' ? '# concurrent edit\n' : ''));
+    } finally { spy.mockRestore(); }
+  });
+
+  it.each(['code', 'delta', 'review', 'request_id', 'base_digest', 'artifact_digest', 'attempt_id', 'legacy', 'newer WARN', 'pending', 'status'])(
+    'preserves prior evidence when the latest review cannot be certified (%s)', async (kind) => {
+      initGitChange();
+      const dir = '.prospec/changes/c1';
+      const file = path.join(tmpDir, dir, 'metadata.yaml');
+      write(`${dir}/delta-spec.md`, '# Reviewed\n');
+      await mergeCleanReview(tmpDir, 'c1');
+      expect(await execute({ cwd: tmpDir, recordReview: true, gradedBy: 'in-session' })).toMatchObject({ recorded: true });
+      const { doc, metadata } = readChangeMetadata(file, 'c1');
+      const index = metadata.quality_log!.length - 1;
+      const accepted = metadata.quality_log![index]!;
+      const review = path.join(tmpDir, dir, 'review.md');
+      if (kind === 'code') write('src/lib/x.ts', 'export const a = 2;\n');
+      else if (kind === 'delta') write(`${dir}/delta-spec.md`, '# Changed\n');
+      else if (kind === 'review') writeFileSync(review, readFileSync(review, 'utf8') + 'Altered\n');
+      else {
+        if (kind === 'status') doc.set('status', 'tasks');
+        else if (kind === 'pending') doc.addIn(['quality_log'], {
+          skill: 'prospec-escalation', date: '2026-10-05', result: 'WARN', warnings: [],
+          escalation: { kind: 'trigger', station: 'prospec-verify', event_id: 'event', trigger: 'station_retry_limit_exceeded' },
+        });
+        else if (kind === 'newer WARN') doc.addIn(['quality_log'], { ...accepted, result: 'WARN' });
+        else if (kind === 'legacy') expect(doc.deleteIn(['quality_log', index, 'accepted', 'review_input_digest'])).toBe(true);
+        else if (kind === 'attempt_id') doc.setIn(['quality_log', index, kind], 'other');
+        else doc.setIn(['quality_log', index, 'accepted', kind], 'other');
+        writeFileSync(file, doc.toString());
+      }
+      const before = readFileSync(file);
+      await expect(execute({ cwd: tmpDir, recordReview: true, gradedBy: 'fresh-subagent' })).rejects.toThrow();
+      expect(readFileSync(file)).toEqual(before);
+    },
+  );
+
   it('--record-review writes the baseline and clears the gate', async () => {
     initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
     const rec = await execute({ cwd: tmpDir, recordReview: true });
     expect(rec.kind).toBe('record-review');
     if (rec.kind !== 'record-review') return;
@@ -497,6 +560,7 @@ describe('check.service review-provenance', () => {
 
   it('writes recognized review scope and keeps it current across commit', async () => {
     initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
     await execute({ cwd: tmpDir, recordReview: true });
     const meta = parseYaml<{ review_provenance: Record<string, unknown> }>(readFileSync(path.join(tmpDir, '.prospec/changes/c1/metadata.yaml'), 'utf8'));
     expect(meta.review_provenance).toMatchObject({ fingerprint_version: 'snapshot-v2', scope: 'repository-inputs-v2' });
@@ -506,6 +570,7 @@ describe('check.service review-provenance', () => {
 
   it('records review_provenance.graded_by when --graded-by is supplied', async () => {
     initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
     await execute({ cwd: tmpDir, recordReview: true, gradedBy: 'in-session' });
     const meta = readFileSync(path.join(tmpDir, '.prospec/changes/c1/metadata.yaml'), 'utf-8');
     // structural, not substring: the field must sit INSIDE review_provenance —
@@ -517,6 +582,7 @@ describe('check.service review-provenance', () => {
 
   it('omits review_provenance.graded_by when --graded-by is absent (backward-compatible)', async () => {
     initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
     await execute({ cwd: tmpDir, recordReview: true });
     const meta = readFileSync(path.join(tmpDir, '.prospec/changes/c1/metadata.yaml'), 'utf-8');
     const parsed = parseYaml<{ review_provenance?: Record<string, unknown> }>(meta);
@@ -527,6 +593,7 @@ describe('check.service review-provenance', () => {
 
   it('goes stale when code changes after the recorded review', async () => {
     initGitChange();
+    await mergeCleanReview(tmpDir, 'c1');
     await execute({ cwd: tmpDir, recordReview: true });
     write('src/lib/x.ts', 'export const a = 2;\n'); // edit after review
     expect(provenance(await execute({ cwd: tmpDir }))?.status).toBe('fail');
@@ -547,6 +614,7 @@ describe('check.service review-provenance', () => {
   it('--record-review stamps BOTH baselines in one write', async () => {
     initGitChange();
     write('.prospec/changes/c1/delta-spec.md', '**Spec:**\nbody\n');
+    await mergeCleanReview(tmpDir, 'c1');
     const rec = await execute({ cwd: tmpDir, recordReview: true });
     if (rec.kind !== 'record-review') throw new Error('expected record-review');
     expect(rec.recorded).toBe(true);
@@ -564,6 +632,7 @@ describe('check.service review-provenance', () => {
   it('goes stale when the delta-spec changes after the baseline, while review-provenance stays green', async () => {
     initGitChange();
     write('.prospec/changes/c1/delta-spec.md', '**Spec:**\npre-review body\n');
+    await mergeCleanReview(tmpDir, 'c1');
     await execute({ cwd: tmpDir, recordReview: true });
     write('.prospec/changes/c1/delta-spec.md', '**Spec:**\ncorrected body\n');
     const after = await execute({ cwd: tmpDir });
@@ -579,6 +648,7 @@ describe('check.service review-provenance', () => {
 
   it('passes a change with no delta-spec, and says so when recording', async () => {
     initGitChange('quick');
+    await mergeCleanReview(tmpDir, 'c1');
     const rec = await execute({ cwd: tmpDir, recordReview: true });
     if (rec.kind !== 'record-review') throw new Error('expected record-review');
     expect(rec.recorded).toBe(true);

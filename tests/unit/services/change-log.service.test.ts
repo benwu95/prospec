@@ -90,15 +90,23 @@ quality_log:
     });
     await execute({
       cwd: CWD,
-      entry: { skill: 'prospec-verify', result: 'PASS', warnings: [], grade: 'S', date: '2026-07-30' },
+      entry: { skill: 'prospec-verify', result: 'PASS', warnings: [], date: '2026-07-30' },
     });
     const written = vol.readFileSync(PATH, 'utf-8') as string;
     const ffIndex = written.indexOf('prospec-ff');
     const verifyIndex = written.indexOf('prospec-verify');
     expect(ffIndex).toBeGreaterThan(-1);
     expect(verifyIndex).toBeGreaterThan(ffIndex);
-    expect(written).toContain('grade: S');
+    expect(written).not.toContain('grade:');
     expect(written).toContain('date: 2026-07-30');
+  });
+
+  it.each(['S', 'A', 'B', 'C', 'D'] as const)('refuses composed verify grade %s before writing', async grade => {
+    seed();
+    const before = vol.toJSON();
+    await expect(execute({ cwd: CWD, entry: { skill: 'prospec-verify', result: 'PASS', warnings: [], grade } }))
+      .rejects.toThrow(/verify record/);
+    expect(vol.toJSON()).toEqual(before);
   });
 
   it('refuses a malformed entry and leaves the file untouched', async () => {

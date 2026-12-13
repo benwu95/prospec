@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 372 test files, 10,336 tests (unit 7240, contract 2436, integration 356, e2e 304)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 373 test files, 10,408 tests (unit 7306, contract 2439, integration 357, e2e 306)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -39,7 +39,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
 2. **Add a contract test** — see [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, guidance and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
-4. **Add an E2E case** — use shared `runCli` against src. Pin startup ceilings, diagnostic paths, suggestions and command outcomes. In `cli-workflow-diagnostics`, compare routes and persisted writes even on error. Reserve `cli-subprocess-smoke` for subprocess behavior (build first).
+4. **Add an E2E case** — Use `runCli` against src. Pin startup, hints and outcomes. `cli-workflow-diagnostics` checks refusal, bytes and routes. Seed audits and merges via CLI helpers. Build before `cli-subprocess-smoke`.
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.
 6. **Measure coverage** — `pnpm test:coverage --testTimeout=30000` (see Pitfalls).
 7. **Change a delegated-receipt rule** — edit `delegation-protocol.hbs` and its section-scoped predicate in `skill-format.test.ts`; the nine pointer surfaces must keep only a link (a negative guard refuses re-inlined steps, ticket-flow invariants and detection limits anywhere in them), the protocol must render the same for every host, the user-facing descriptions (both CLI references) claim detection and preservation only, and every physical, bounded-wait, degradation, zero-mock, pointer, claim and downstream-neutral predicate needs a killing mutation. The delegation lib suites run real git in temp repos, each judgment condition has its own killing mutation, and the e2e suite pins that every `change delegate` mode leaves `.git` and the five facets byte-identical under a read-only `.git`.

@@ -29,6 +29,16 @@ const MERGE_TOKENS = ['prospec check --record-tests --change', 'tests: not-adjud
 describe('docs/reference/cli-reference*.md — change status and review merge refusal conditions', () => {
   const docs = { en: read('docs/reference/cli-reference.md'), zh: read('docs/reference/cli-reference.zh-TW.md') };
 
+  it.each(Object.entries(docs))('%s: status upgrade guidance pairs each missing verdict with its remedy', (_lang, doc) => {
+    const entry = entryOf(doc, 'prospec status');
+    const guidance = entry.split('\n').find(line => /Planning stations after upgrade|升級後的規劃站/.test(line)) ?? '';
+    expect(guidance).toMatch(/plan ?[（(]`PLAN_VERIFIER_PENDING`.*tasks ?[（(]`TASKS_VERIFIER_PENDING`/);
+    expect(guidance.match(/prospec change log --skill prospec-\w+ --verifier-report <file>/g)).toEqual([
+      'prospec change log --skill prospec-plan --verifier-report <file>',
+      'prospec change log --skill prospec-tasks --verifier-report <file>',
+    ]);
+  });
+
   it.each(Object.entries(docs))('%s: change status documents the fresh-green refusal, remediation and explicit exemptions', (_lang, doc) => {
     const entry = entryOf(doc, 'prospec change status');
     for (const token of STATUS_TOKENS) expect(entry, token).toContain(token);

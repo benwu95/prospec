@@ -10,6 +10,7 @@ import { forbiddenArtifacts, isStatusBefore, type ChangeStatus } from '../types/
 import { AGENT_CONFIGS } from '../types/skill.js';
 import { RELATED_MODULE_HALT_CONDITION } from './knowledge-sync.js';
 import type { ValidAgent } from '../types/config.js';
+import { gradeBelowBar, pendingEscalation, verifierPending } from './workflow-admission.js';
 import { applicableGrant, escalationDecision } from './escalation.js';
 
 /**
@@ -43,7 +44,7 @@ import { applicableGrant, escalationDecision } from './escalation.js';
  *   status, says whether archive is next.
  * - plan / tasks: the station's latest recorded verifier result (the
  *   `change log --verifier-report` sink) — a FAIL routes back to that station
- *   until a PASS or a Break-Glass WARN supersedes it.
+ *   until an effective PASS/WARN supersedes it. Missing results hold applicable stations.
  * - plan, sign-off pause: a change whose scale has a plan and whose resolved pause
  *   stations include `plan` waits for a verifier result of the current plan
  *   version, then for a human sign-off that counts, before any forward edge. The
@@ -54,11 +55,6 @@ import { applicableGrant, escalationDecision } from './escalation.js';
  * - every route carries a stable `code` from `WORKFLOW_REASON_CODES`; `reasons`
  *   stays prose.
  */
-
-/** A recorded grade that did not (or would not) advance the status. */
-function gradeBelowBar(grade: ChangeRouteFacts['lastVerifyGrade']): boolean {
-  return grade !== null && grade !== 'S' && grade !== 'A';
-}
 
 /** `status` value → the station it marks as completed. */
 export const STATUS_STATION: Record<ChangeRouteFacts['status'], SddStation> = {
@@ -110,7 +106,7 @@ export interface RoutingTable {
 export const OTHERWISE = (): boolean => true;
 
 const isTerminal = (status: ChangeStatus): boolean => status === 'archived' || status === 'abandoned';
-const hasPendingEscalation = (c: RouteContext): boolean => !isTerminal(c.facts.status) && c.history?.pending != null;
+const hasPendingEscalation = (c: RouteContext): boolean => !isTerminal(c.facts.status) && pendingEscalation(c.history);
 const pendingGrant = (c: RouteContext) => applicableGrant(c.history!, c.history!.pending!.station);
 const pendingDecision = (c: RouteContext) => {
   const pending = c.history!.pending!;
@@ -210,7 +206,7 @@ const PLAN_BRANCH: RouteBranch = {
   rules: [
     // The plan verifier's recorded FLAWS (result FAIL) outranks every forward
     // edge: a plan that failed its own audit is revised before
-    // anything is built on it. Superseded only by a later PASS or Break-Glass
+    // anything is built on it. Superseded only by a later effective PASS or
     // WARN — the service applies that reading, the router just trusts the fact.
     {
       id: 'plan-verifier-streak',
@@ -237,14 +233,16 @@ const PLAN_BRANCH: RouteBranch = {
     // The pause rules sit after the FAIL rules, so a plan that failed its own
     // audit is revised before a human is asked to sign it.
     {
-      id: 'pause-no-verifier',
-      label: 'sign-off pause applies (enabled, scale has a plan),<br>no verifier result?',
-      when: (c) => c.pauseApplies && c.facts.lastPlanVerifierResult === null,
+      id: 'plan-no-verifier',
+      label: 'scale has a plan,<br>no verifier result?',
+      when: (c) => verifierPending('plan', c.facts.scale, c.facts.lastPlanVerifierResult),
       code: 'PLAN_VERIFIER_PENDING',
       next: 'plan',
-      gates: () => ['Architecture Verifier PASS/WARN recorded via `prospec change log --skill prospec-plan --verifier-report <file>`'],
+      gates: () => [PLAN_VERIFIER_GATE],
       reasons: (c) => [
-        `scale: ${c.facts.scale} with the plan sign-off pause enabled — no plan verifier result is recorded yet, so there is nothing for a human to sign off`,
+        c.pauseApplies
+          ? `scale: ${c.facts.scale} with the plan sign-off pause enabled — no plan verifier result is recorded yet, so there is nothing for a human to sign off`
+          : 'No plan verifier result is recorded yet. Run the Architecture Verifier and record its report before creating tasks.',
       ],
     },
     {
@@ -314,6 +312,15 @@ const TASKS_BRANCH: RouteBranch = {
       reasons: () => [
         'the latest recorded prospec-tasks verifier result is FAIL — revise tasks.md and re-run the Task Verifier; the status stays `tasks`',
       ],
+    },
+    {
+      id: 'tasks-no-verifier',
+      label: 'scale has tasks,<br>no verifier result?',
+      when: (c) => verifierPending('tasks', c.facts.scale, c.facts.lastTasksVerifierResult),
+      code: 'TASKS_VERIFIER_PENDING',
+      next: 'tasks',
+      gates: () => [TASKS_VERIFIER_GATE],
+      reasons: () => ['No tasks verifier result is recorded yet. Run the Task Verifier and record its report before implementation.'],
     },
     {
       id: 'tasks-next', label: 'otherwise', when: OTHERWISE, code: 'LIFECYCLE_NEXT', next: 'implement',

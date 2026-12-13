@@ -72,12 +72,14 @@ so that "review must precede verify" turns from process prose into a machine-che
 
 #### REQ-SERVICES-062: check.service injection + --record-review write path
 `check.service` injects `collectReviewProvenance` and `collectDeltaSpecProvenance` into `runChecks`; the `--record-review` branch uses `resolveChange` (`--change` can specify it, guarded by `existsSync`; if metadata is not found it honestly skips) → the versioned `computeChangeState` capture and `computeDeltaSpecDigest` → a comment-preserving Document that writes the metadata `review_provenance` and, when the change has a delta-spec, `delta_spec_provenance` in the same write (following the flag-gated side effects of `--json`/`--init-ci`; the pure check path stays read-only and deterministic). When a grading context is supplied, `review_provenance.graded_by` is written in that same document write; when it is not supplied, the field is absent (never a blank or null).
-- WHEN `--record-review` runs, THEN both fingerprints are stamped in one document write so they describe the same moment
-- WHEN the change has no delta-spec, THEN only the review baseline is written and the omission is reported
+- WHEN an admitted `--record-review` runs with a delta-spec, THEN both fingerprints are stamped in one document write so they describe the same moment
+- WHEN an admitted change has no delta-spec, THEN only the review baseline is written and the omission is reported
 - WHEN the pure check path runs, THEN neither fingerprint is written
-- WHEN a grading context is supplied to `--record-review`, THEN `review_provenance.graded_by` is written in the same document write; when omitted, the field is absent
+- WHEN a grading context is supplied to an admitted `--record-review`, THEN `review_provenance.graded_by` is written in the same document write; when omitted, the field is absent
 - WHEN a completed review is recorded, THEN capture and validate the current effective-input snapshot and delta-spec observation before the single metadata write, including recognized version/scope and optional HEAD trace; an unprovable or observed-changing input refuses certification
 - WHEN evidence is legacy or unknown, THEN this command records a newly completed valid review, never claims that rehashing a baseline proves an earlier review; an equivalent commit does not require another record
+- WHEN recording a fresh baseline, THEN require implemented or verified, no pending escalation, and the latest accepted review merge with PASS matching the review.md receipt and artifact digest. Require its review input digest over the full repository evidence snapshot and delta identity to match. Missing or changed proof does not mint a baseline.
+- WHEN merging a review, THEN include the review inputs in attempt identity and retain their digest on acceptance where provable. Preserve old metadata readability and require a new merge for a new stamp when proof is absent.
 
 #### REQ-CLI-012: prospec check --record-review flag
 `prospec check` adds `--record-review` (records the review baseline then exits) and `--change <name>` (targets record-review when multiple changes run in parallel), alongside `--json`/`--strict`/`--init-ci`; it also adds `--graded-by <fresh-subagent|in-session>` (validated against the two-value enum) which, with `--record-review`, records the review convergence's grading context into `review_provenance.graded_by`; when the flags are absent, behavior is completely identical to the current one.
@@ -135,6 +137,7 @@ so that incomplete or ungraded metadata cannot quietly enter the permanent recor
 #### REQ-TEMPLATES-142: archive Entry Gate consumes metadata-completeness
 `prospec archive` reads the drift report's `metadata-completeness` and refuses on FAIL, so incomplete or ungraded metadata cannot enter the permanent record; the `--allow-incomplete` flag exempts this condition only, for pre-schema records. The `prospec-archive` Entry Gate defers to that CLI refusal in one line.
 - WHEN `metadata-completeness` is FAIL and `--allow-incomplete` is not set, THEN archive refuses; WHEN the flag is set, THEN a completeness FAIL alone no longer blocks
+- WHEN --allow-incomplete is used, THEN keep the independent pending-escalation and known-grade checks in REQ-LIB-115.
 
 #### REQ-TESTS-045: metadata-completeness engine tests
 `evaluateMetadataCompleteness` (pass / each field missing / verified-no-grade / in-progress-exempt / both-findings), `collectMetadataCompleteness` (changes-dir fixture: complete / stub / present-but-empty / verified-no-grade / verified-with-A / empty-null-comment / unparseable), `check.service` injection + skipped-never-PASS across every check in `DRIFT_CHECK_IDS` (including knowledge-size, test-provenance, constitution-severity, artifact-language, spec-counters and delta-spec-provenance) — the S/A clause and the skill clause mutation-verified.

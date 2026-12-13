@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { parse as parseYamlRaw } from 'yaml';
-import { recordCliEvidence } from './helpers/evidence.js';
+import { enterQuickTasks, passVerifier } from './helpers/planning.js';
+import { mergeCliReview, recordCliEvidence } from './helpers/evidence.js';
 import { runCliInProcess } from './helpers/run-cli.js';
 import { gitIn } from '../helpers/git-fixture.js';
 
@@ -318,6 +319,7 @@ describe('CLI E2E — change & spec', () => {
       await runCli(['change', 'story', 'add-feature', '--freeze-scenarios']);
       await runCli(['change', 'tasks']);
 
+      await passVerifier(tmpDir, 'tasks');
       const tasksPath = path.join(tmpDir, '.prospec', 'changes', 'add-feature', 'tasks.md');
       const TASKS = ['- [x] T1 done', '- [ ] T2 pending', '- [ ] T3 [M] manual', ''].join('\n');
       const taskCompletion = async (): Promise<unknown> => {
@@ -449,6 +451,7 @@ describe('CLI E2E — change & spec', () => {
       await runCli(['init', '--name', 'gatec-test', '--agents', 'claude']);
       await runCli(['change', 'story', 'feat-c', '--no-related-modules', '--description', 'x']);
       await authorPremise('feat-c');
+      await enterQuickTasks(tmpDir, 'feat-c');
     }
     const tasksPath = (): string =>
       path.join(tmpDir, '.prospec', 'changes', 'feat-c', 'tasks.md');
@@ -658,6 +661,7 @@ describe('CLI E2E — change & spec', () => {
         ),
       );
 
+      await mergeCliReview(tmpDir, 'feat-recover');
       await runCli(['check', '--change', 'feat-recover', '--record-review']);
       const { exitCode, stderr } = await runCli(['archive', 'feat-recover']);
       expect(exitCode, stderr).toBe(0);

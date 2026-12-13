@@ -20,7 +20,7 @@ export function registerChangeTasksCommand(program: Command): void {
 
   changeCmd
     .command('tasks')
-    .description('Break down into a task list')
+    .description('Create tasks after the plan verifier reports PASS or WARN (quick skips plan)')
     .option('--change <name>', 'Specify the change name')
     .option('--force', 'Overwrite an existing tasks.md')
     .action(

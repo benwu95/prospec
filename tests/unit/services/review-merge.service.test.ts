@@ -1017,7 +1017,11 @@ describe('review-merge exemption WARN-first path — failure injection (REQ-SERV
     seedExempt();
     await execute({ cwd: CWD, findingsPath: FINDINGS });
     const { execute: status } = await import('../../../src/services/change-status.service.js');
-    vol.writeFileSync(METADATA, readMeta().replace('status: implemented', 'status: tasks'));
+    const { doc } = readChangeMetadata(METADATA, 'add-widget');
+    doc.set('status', 'tasks');
+    doc.addIn(['quality_log'], { skill: 'prospec-tasks', date: '2026-08-28', result: 'PASS', warnings: [], verifier_verdict: 'PASS' });
+    vol.writeFileSync(METADATA, doc.toString());
+    vol.writeFileSync('/repo/.prospec/changes/add-widget/tasks.md', '- [x] T1 Complete fixture\n');
     const advanced = await status({ cwd: CWD, to: 'implemented' });
     expect(advanced.testGate).toMatchObject({ verdict: 'exempt', warningRecorded: true });
     expect(warnCount()).toBe(2);

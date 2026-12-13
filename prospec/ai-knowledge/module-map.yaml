@@ -64,8 +64,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-12T12:36:35.286Z
-    source_digest: source-v1:195ff928b31bb2e34fc72fb79da4b39affe779b234baa17e1c137ace377fee7c
+    last_verified: 2026-12-12T17:58:54.656Z
+    source_digest: source-v1:5f7a3ff25d5f986d1b8e7c65c4cbac175faabed1bf2d062b94ee2f0d0d2118a1
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the zero-LLM
@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-12T12:55:44.227Z
-    source_digest: source-v1:6d9fd7e86e86ed429182fecbb1e6bc9ba845c78dbe88fbacbc9ffdb140cf9052
+    last_verified: 2026-12-12T18:14:45.318Z
+    source_digest: source-v1:3fbeee29e82c892958c36dec1df863d6b9ae2096d87afa529c5961adf08da995
   - name: services
     description: One `execute()` service per command, shared agent guidance — init /
       quickstart / upgrade, knowledge init + update, change story / plan / tasks
@@ -208,8 +208,8 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-12T12:55:44.227Z
-    source_digest: source-v1:ecf2b20eb40535933e4de34421533fcd589ed28216cea61b28cb41c0adbf9d9c
+    last_verified: 2026-12-12T18:25:58.537Z
+    source_digest: source-v1:4d12e3c46e3a90464de0795807df5637b5fc83fd1e8eb9324bd975f5ed1ec94a
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
       formatters that parse → call one service → format output; the cli-first
@@ -254,8 +254,8 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-12T12:36:35.286Z
-    source_digest: source-v1:b1a34dacfbf4dc40ab20b2a5598bae2c5ff4b6a2fdc520a7595ea2bcc899f348
+    last_verified: 2026-12-12T17:58:54.656Z
+    source_digest: source-v1:04e19de5210e7cbd4399dadf4eac9a90f8578162bfd369dc0aef98896511bdcd
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
       entry guidance, 12 shared partials, 27 references, 1 agent-config, 5
@@ -312,11 +312,11 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-12T12:55:44.227Z
-    source_digest: source-v1:32058b53587b89471e3030cd598b4915cff1568c7747151e90a7b68a1e97cd26
+    last_verified: 2026-12-12T17:58:54.656Z
+    source_digest: source-v1:adb8f3db307ddffd9a02c1ae7ae362595e7d8ccde683bdfc5144c732637a803e
   - name: tests
-    description: 4-layer test suite — 372 files, 10,336 tests (unit 7240 + contract
-      2436 + integration 356 + e2e 304). Covers format and public-document
+    description: 4-layer test suite — 373 files, 10,408 tests (unit 7306 + contract
+      2439 + integration 357 + e2e 306). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
       in-memory transport. Real-worktree history fixtures cover publication
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-12T17:09:11.352Z
-    source_digest: source-v1:e1558fcf03d595eab9d628c4a8875b77a751c8bd05dfdb2ab5c23a5ba3c4f6bc
+    last_verified: 2026-12-12T18:25:58.537Z
+    source_digest: source-v1:ceedf740357a9af27e66e37b0588526542542d95c4c6e1da642b768fcbdebdc3

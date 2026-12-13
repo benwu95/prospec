@@ -28,7 +28,7 @@ import { atomicWrite, captureFileInputs } from '../lib/fs-utils.js';
 import { resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
 import {
   admitEscalation, canonicalAttemptId, canonicalDigest, escalationTransitions, escalationFailureDetails, escalationDecision,
-  legacyEscalationRecords, manualOverrideReason, planningFlawsStreak, planConfirmationBase, planVersionDigest, reduceEscalationHistory,
+  hasVerificationGrade, legacyEscalationRecords, manualOverrideReason, planningFlawsStreak, planConfirmationBase, planVersionDigest, reduceEscalationHistory,
 } from '../lib/escalation.js';
 import { ESCALATION_STATIONS, type PlanningAttemptInputs } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
@@ -74,7 +74,7 @@ export interface ChangeLogResult {
 /**
  * `prospec change log` — append one structured quality_log entry.
  *
- * The judgment (result, warnings text, grade, counts) is the caller's; this
+ * The judgment (result, warnings text, counts) is the caller's; this
  * service owns the serialization: canonical key order, YAML escaping as data,
  * comment-preserving write-back. Skills stop hand-writing quality_log YAML.
  */
@@ -94,6 +94,9 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
     );
   }
   if (options.signoff !== undefined) return recordSignoff(options.signoff, options, cwd);
+  if (options.entry && hasVerificationGrade(options.entry)) {
+    throw new PrerequisiteError('Only `prospec verify record` can record a verification grade', 'Submit the judgment dimensions with `prospec verify record`');
+  }
   if (options.entry?.attempt_id !== undefined || options.entry?.accepted !== undefined || options.entry?.escalation !== undefined || options.entry?.skill === 'prospec-escalation') {
     throw new PrerequisiteError('A composed entry may not carry sink-owned attempt or escalation fields', 'Use the station sink, or an explicit reasoned Manual override WARN');
   }

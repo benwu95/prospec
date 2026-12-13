@@ -8342,6 +8342,26 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(paths).toMatch(/revise `plan\.md`, `delta-spec\.md`, and `decision\.json` for it, re-record the plan verifier/);
   });
 
+  it('publishes both missing-report routes and remedies in the lifecycle and cascade gate sections', () => {
+    const cascade = sectionOf(render('skills/references/cascade-protocol.hbs'), '## Station Transition Gates');
+    const stations = ['plan', 'tasks'];
+    const remedy = (station: string) => `prospec change log --skill prospec-${station} --verifier-report <file>`;
+    for (const station of stations) {
+      const row = cascade.split('\n').find(line => line.startsWith(`| **${station}** |`));
+      expect(row).toContain(`${station.toUpperCase()}_VERIFIER_PENDING`);
+      expect(row).toContain(remedy(station));
+    }
+    for (const text of [
+      fs.readFileSync(path.resolve('prospec/ai-knowledge/_status-lifecycle.md'), 'utf-8'),
+      render('init/status-lifecycle.md.hbs'),
+    ]) {
+      const gates = sectionOf(text, '## Gates (why some transitions are conditional)');
+      const guidance = gates.split('\n').find(line => line.startsWith('- **Upgrade and direct commands.**')) ?? '';
+      expect(guidance).toMatch(/plan ?[（(]`PLAN_VERIFIER_PENDING`.*tasks ?[（(]`TASKS_VERIFIER_PENDING`/);
+      expect(guidance.match(/prospec change log --skill prospec-\w+ --verifier-report <file>/g)).toEqual(stations.map(remedy));
+    }
+  });
+
   it('both lifecycle copies describe the pause, its override, both codes and the freshness rule — and the ff halt', () => {
     for (const text of [
       fs.readFileSync(path.resolve('prospec/ai-knowledge/_status-lifecycle.md'), 'utf-8'),
@@ -8354,7 +8374,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       expect(gates).toMatch(/also after plan \(it does not generate tasks until the human signs off\)/);
       // REQ-TEMPLATES-236: the precedence, the scales it covers and the version binding
       expect(gates).toMatch(/`PROSPEC_PAUSE_AT` decides alone for a run when set[^.]*; unset, a verified `ai-proposed` Premise pauses at plan by default, and `.prospec.yaml` `workflow.pause_at` including `plan` pauses the rest/);
-      expect(gates).toMatch(/A paused `standard` or `full` change at `plan` with no verifier result — or whose plan\.md\/delta-spec\.md changed after the verifier report audited it — routes back to plan \(`PLAN_VERIFIER_PENDING`\)/);
+      expect(gates).toMatch(/A paused `standard` or `full` change at `plan` whose plan\.md\/delta-spec\.md changed after the verifier report audited it also routes back to plan \(`PLAN_VERIFIER_PENDING`\)/);
       expect(gates).toMatch(/\(full: a candidate option; standard: `plan`\) records a sign-off positioned after that verifier entry in `quality_log` and bound to the current plan version/);
       expect(gates).toContain('Scales without a plan never pause.');
     }
@@ -10556,7 +10576,7 @@ describe('one verdict vocabulary, one station route (issue #266 — REQ-TEMPLATE
     const facts = (over: Partial<ChangeRouteFacts>): ChangeRouteFacts => ({
       name: 'c', status: 'story', scale: 'standard', hasTasks: true,
       codeTasksTotal: 1, codeTasksDone: 0, hasReviewProvenance: false, lastVerifyGrade: null,
-      lastPlanVerifierResult: null, lastTasksVerifierResult: null, knowledgeSyncReasons: [],
+      lastPlanVerifierResult: 'PASS', lastTasksVerifierResult: 'PASS', knowledgeSyncReasons: [],
       verifyBelowBarStreak: 0, planFlawsStreak: 0, tasksFlawsStreak: 0, maxStationRetries: 3,
       // The plan pause is a loop-exit, not a routed station: parity is judged without it.
       pauseAtPlan: false, planSignedOff: false, planChangedSinceVerifier: false, ...over,
@@ -11895,7 +11915,7 @@ describe('review stopping rule', () => {
       name: 'review transition', template: 'references/cascade-protocol', heading: '## Station Transition Gates',
       item: /^\| \*\*review\*\*/, clauses: [
         `\`verify\` | \`prospec-review\` completes at the first full-lens round with ${clean}.`,
-        'No trips, tests pass and review baseline stamped via `prospec check --record-review`.',
+        'No trips, tests pass and review baseline stamped via `prospec check --record-review` against the latest accepted PASS merge for the same code, delta and review.md.',
       ],
     },
   ];

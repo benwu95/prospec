@@ -10,6 +10,7 @@ import { vol } from 'memfs';
 import { execute as storyExecute } from '../../src/services/change-story.service.js';
 import { execute as acceptanceExecute } from '../../src/services/change-acceptance.service.js';
 import { execute as planExecute } from '../../src/services/change-plan.service.js';
+import { execute as changeLog } from '../../src/services/change-log.service.js';
 import { execute as tasksExecute } from '../../src/services/change-tasks.service.js';
 import { execute as scaleExecute } from '../../src/services/change-scale.service.js';
 import { PrerequisiteError } from '../../src/types/errors.js';
@@ -53,6 +54,17 @@ beforeEach(() => {
   vol.reset();
 });
 
+async function recordPlanVerifier() {
+  const report = '/project/plan-verifier.json';
+  fs.writeFileSync(report, JSON.stringify({
+    verdict: 'PASS',
+    dimensions: Object.fromEntries(['project_layering', 'blast_radius', 'state_safety', 'delta_spec', 'reuse']
+      .map(d => [d, { result: 'PASS', rationale: d }])),
+    evidence: 'Reviewed the generated plan',
+  }));
+  await changeLog({ cwd: '/project', change: 'add-feature', verifierReport: { skill: 'prospec-plan', path: report } });
+}
+
 describe('Change Management Flow Integration', () => {
   it('should complete the full story → plan → tasks workflow', async () => {
     // Setup: create .prospec.yaml
@@ -92,6 +104,8 @@ describe('Change Management Flow Integration', () => {
       'utf-8',
     );
     expect(metadataAfterPlan).toContain('status: plan');
+
+    await recordPlanVerifier();
 
     // Step 3: Create tasks
     const tasksResult = await tasksExecute({
@@ -141,6 +155,7 @@ describe('Change Management Flow Integration', () => {
     expect(afterPlan.success).toBe(true);
     if (afterPlan.success) expect(afterPlan.data.status).toBe('plan');
 
+    await recordPlanVerifier();
     await tasksExecute({ change: 'add-feature', cwd: '/project' });
     const afterTasks = parseMetadata();
     expect(afterTasks.success).toBe(true);

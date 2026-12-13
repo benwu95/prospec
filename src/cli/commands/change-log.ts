@@ -108,7 +108,7 @@ export function registerChangeLogCommand(program: Command): void {
       ).conflicts(['result', 'warning', 'grade', 'dimension', 'criticalsFound', 'criticalsFixed', 'majors']),
     )
     .addOption(new Option('--warning <text>', 'Warning detail (repeatable)').argParser(collect).default([]))
-    .addOption(new Option('--grade <grade>', 'Verify quality grade').choices(VERIFY_GRADES))
+    .addOption(new Option('--grade <grade>', 'Grade for a log entry (prospec-verify grades require `prospec verify record`)').choices(VERIFY_GRADES))
     .addOption(
       new Option(
         '--dimension <spec>',

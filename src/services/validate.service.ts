@@ -2,9 +2,13 @@ import type { PremiseAssessment } from '../types/premise.js';
 import { readPremiseAssessment } from '../lib/premise.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { gitRead } from '../lib/git-read.js';
+import { isDeepStrictEqual } from 'node:util';
 import { PrerequisiteError } from '../types/errors.js';
+import type { ChangeMetadata } from '../types/change.js';
+import type { ProspecConfig } from '../types/config.js';
 import type { ValidateKind } from '../types/station.js';
+import { captureFileInputs } from '../lib/fs-utils.js';
 import { readConfig, resolveBasePaths } from '../lib/config.js';
 import {
   validateSlug,
@@ -136,27 +140,13 @@ export async function execute(options: ValidateOptions): Promise<ValidateResult>
       'Which change is the promotion scaffold?',
     );
     const changeDir = path.join(cwd, '.prospec', 'changes', changeName);
-    let metadata: { scale?: string; status?: string; relatedModules?: string[] } | undefined;
+    let metadata: ChangeMetadata | undefined;
     try {
-      const read = readChangeMetadata(path.join(changeDir, 'metadata.yaml'), changeName);
-      metadata = {
-        scale: read.metadata.scale,
-        status: read.metadata.status,
-        relatedModules: read.metadata.related_modules ?? [],
-      };
+      metadata = readChangeMetadata(path.join(changeDir, 'metadata.yaml'), changeName).metadata;
     } catch {
       metadata = undefined;
     }
-    const verdict = validatePromoteScaffold({
-      slug: changeName,
-      hasBackfillDraft: fs.existsSync(path.join(changeDir, 'backfill-draft.md')),
-      hasProposal: fs.existsSync(path.join(changeDir, 'proposal.md')),
-      hasDeltaSpec: fs.existsSync(path.join(changeDir, 'delta-spec.md')),
-      hasPlan: fs.existsSync(path.join(changeDir, 'plan.md')),
-      hasTasks: fs.existsSync(path.join(changeDir, 'tasks.md')),
-      metadata,
-      trustZoneProbe: await collectTrustZoneProbe(cwd),
-    });
+    const { verdict } = await capturePromoteScaffold(cwd, changeDir, metadata);
     return { kind: 'promote-scaffold', target: changeName, ...verdict };
   }
 
@@ -257,6 +247,38 @@ async function collectCoverageGapFindings(cwd: string): Promise<ValidationFindin
   ];
 }
 
+export async function capturePromoteScaffold(
+  cwd: string,
+  changeDir: string,
+  metadata?: ChangeMetadata,
+  config?: ProspecConfig,
+) {
+  const inputs = captureFileInputs({
+    draft: path.join(changeDir, 'backfill-draft.md'),
+    proposal: path.join(changeDir, 'proposal.md'),
+    delta: path.join(changeDir, 'delta-spec.md'),
+    plan: path.join(changeDir, 'plan.md'),
+    tasks: path.join(changeDir, 'tasks.md'),
+  });
+  const probe = await trustZoneProbe(cwd, config);
+  const initial = probe();
+  const verdict = validatePromoteScaffold({
+    slug: path.basename(changeDir),
+    hasBackfillDraft: inputs.values.draft != null,
+    hasProposal: inputs.values.proposal != null,
+    hasDeltaSpec: inputs.values.delta != null,
+    hasPlan: inputs.values.plan != null,
+    hasTasks: inputs.values.tasks != null,
+    metadata: metadata && { scale: metadata.scale, status: metadata.status, relatedModules: metadata.related_modules },
+    trustZoneProbe: initial,
+  });
+  return {
+    verdict,
+    probed: 'dirty' in initial,
+    recheck: () => inputs.recheck() && isDeepStrictEqual(probe(), initial),
+  };
+}
+
 /**
  * Uncommitted paths under `specs/features/` (the trust zone promotion must
  * never write). A probe that cannot run (unreadable config, git failure —
@@ -264,22 +286,23 @@ async function collectCoverageGapFindings(cwd: string): Promise<ValidationFindin
  * `unavailable` with its reason, never as an empty dirty list: "could not
  * check" must not silently pass the promote-scaffold trust-zone gate.
  */
-async function collectTrustZoneProbe(cwd: string): Promise<TrustZoneProbe> {
+async function trustZoneProbe(cwd: string, config?: ProspecConfig): Promise<() => TrustZoneProbe> {
   let specsPath: string;
   try {
-    const config = await readConfig(cwd);
-    specsPath = resolveBasePaths(config, cwd).specsPath;
+    specsPath = resolveBasePaths(config ?? await readConfig(cwd), cwd).specsPath;
   } catch (err) {
-    return { unavailable: `config unreadable: ${err instanceof Error ? err.message : String(err)}` };
+    return () => ({ unavailable: `config unreadable: ${err instanceof Error ? err.message : String(err)}` });
   }
+  return () => collectTrustZoneProbe(cwd, specsPath);
+}
+
+function collectTrustZoneProbe(cwd: string, specsPath: string): TrustZoneProbe {
   const featuresDir = path.join(specsPath, 'features');
-  const rel = path.relative(cwd, featuresDir);
+  const rel = path.relative(cwd, featuresDir).split(path.sep).join('/');
   try {
-    const out = execFileSync('git', ['status', '--porcelain', '--', rel], {
-      cwd,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    const out = gitRead(cwd, 'status', [
+      '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none', '--no-renames', '--', `:(literal)${rel}`,
+    ]);
     return {
       dirty: out
         .split('\n')

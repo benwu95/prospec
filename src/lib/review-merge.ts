@@ -20,6 +20,7 @@ import {
 } from './markdown-table.js';
 import { trimTrailingNewlines } from './markdown-fences.js';
 import { EMPTY_TEST_FAILURE_STREAK, type TestFailureStreak } from '../types/cascade.js';
+import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type QualityLogEntry } from '../types/change.js';
 import { canonicalDigest } from './escalation.js';
 import { PrerequisiteError } from '../types/errors.js';
 
@@ -663,6 +664,23 @@ export function withReviewReceipt(content: string, receipt?: ReviewAttemptReceip
 
 export function reviewArtifactDigest(content: string): string {
   return canonicalDigest(withReviewReceipt(content));
+}
+
+export function reviewInputDigest(repository: string | null, delta: string | null, deltaPresent: boolean): string | undefined {
+  if (repository === null || deltaPresent !== (delta !== null)) return undefined;
+  return canonicalDigest({ version: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE, repository, delta });
+}
+
+export function matchesAcceptedReview(log: readonly QualityLogEntry[], content: string, inputDigest: string): boolean {
+  const latest = log.findLast(entry => entry.skill === 'prospec-review' && entry.accepted !== undefined);
+  const receipt = parseReviewMetricsStrict(content).receipt;
+  return latest?.result === 'PASS' && receipt !== undefined &&
+    latest.attempt_id === receipt.attempt_id &&
+    latest.accepted?.review_input_digest === inputDigest &&
+    latest.accepted.request_id === receipt.request_id &&
+    latest.accepted.base_digest === receipt.base_digest &&
+    latest.accepted.artifact_digest === receipt.artifact_digest &&
+    receipt.artifact_digest === reviewArtifactDigest(content);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 import {
   withReviewReceipt,
   reviewArtifactDigest,
+  reviewInputDigest,
   parseReviewDocument,
   mergeFindingsWithActivity,
   roundCounts,
@@ -46,11 +47,12 @@ import { resolveLanguageScope } from '../lib/language-policy.js';
 import { stringifyYamlDocument } from '../lib/yaml-utils.js';
 import { todayIso } from '../lib/date-utils.js';
 import { assessCurrentTestEvidence } from '../lib/drift-assessment.js';
+import { computeChangeDigest, computeDeltaSpecDigest } from '../lib/drift-sources.js';
 import { ReviewCircuitBreaker } from '../lib/review-circuit-breaker.js';
 import type { Document } from 'yaml';
 import type { CircuitBreakerState } from '../types/cascade.js';
 import { admitEscalation, canonicalAttemptId, canonicalDigest, escalationFailureDetails, escalationTransitions, legacyEscalationRecords, projectEscalationReport, reduceEscalationHistory } from '../lib/escalation.js';
-import type { ReviewAttemptInputs, ChangeMetadata, GateResult } from '../types/change.js';
+import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type ReviewAttemptInputs, type ChangeMetadata, type GateResult } from '../types/change.js';
 import { canonicalizeDeclaredLenses } from '../lib/lens-yield.js';
 import { resolveChange } from './change-resolver.js';
 
@@ -378,12 +380,21 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const inLoopRound = Math.max(1, finalRoundNumber - loopBase);
   const baseRound = loopBase + 1;
 
+  // The test fence already rechecks the full snapshot unless the test policy
+  // excludes Knowledge. That narrower digest can never certify a review.
+  const identity = assessment.facts.currentIdentity;
+  const fullScope = identity?.scope === EVIDENCE_SCOPE && identity.fingerprintVersion === FINGERPRINT_VERSION;
+  const reviewDigest = () => reviewInputDigest(
+    fullScope ? assessment.facts.currentDigest : computeChangeDigest(cwd),
+    computeDeltaSpecDigest(changeDir), inputSnapshot.values.deltaSpec != null,
+  );
   const causalInputs: ReviewAttemptInputs = {
     station: 'prospec-review', round: finalRoundNumber, baseRound,
     findings: canonicalDigest({ findings, lenses: options.lenses ?? null }),
     specs: { proposal: inputSnapshot.values.proposal ?? null, deltaSpec: inputSnapshot.values.deltaSpec ?? null, acceptance: metadata?.acceptance ?? null },
     breakerConfig: canonicalDigest({ config: parsedConfig, maxRounds: options.maxRounds ?? null, maxFlips: options.maxFlips ?? null, maxFixInducedRatio: options.maxFixInducedRatio ?? null, retryBound }),
-    testEvidence: canonicalDigest(assessment.facts), delegation: delegationDigest, priorState: '',
+    testEvidence: canonicalDigest(assessment.facts), reviewInputDigest: reviewDigest(),
+    delegation: delegationDigest, priorState: '',
   };
   const requestId = canonicalDigest(causalInputs);
   const priorAccepted = log.find(entry => entry.skill === 'prospec-review' && entry.accepted?.request_id === requestId);
@@ -403,7 +414,12 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     escalationFailureDetails(history, 'prospec-review'),
   );
   const replay = admission.kind === 'replay';
-  if (!inputsStable() || !assessment.recheck() || !reviewBytesStable() || !metadataBytesStable()) throw unstable(false);
+  const mergeInputsStable = () => inputsStable() && assessment.recheck() && metadataBytesStable() &&
+    reviewDigest() === causalInputs.reviewInputDigest;
+  const requireStableInputs = (warning: boolean) => {
+    if (!mergeInputsStable() || !reviewBytesStable()) throw unstable(warning);
+  };
+  requireStableInputs(false);
 
   // Exemption: the WARN lands FIRST through the metadata owner, then the facts are
   // re-assessed and the review bytes re-read; a refusal after that point keeps the
@@ -423,8 +439,8 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     }
     const warningRecorded = appendTestGateWarning(metadataDoc, metadata, 'review merge', decision.reason);
     if (warningRecorded) {
-      if (!inputsStable() || !assessment.recheck() || !reviewBytesStable() || !metadataBytesStable()) throw unstable(false);
-      try { await writeChangeMetadataDoc(metadataPath, metadataDoc, changeName); }
+      requireStableInputs(false);
+      try { await writeChangeMetadataDoc(metadataPath, metadataDoc, changeName, { beforeCommit: () => requireStableInputs(false) }); }
       catch (cause) {
         if (!(cause instanceof MetadataWriteError) || !cause.details.metadata_published) throw cause;
         throw new TestGateError({ changeName, entrance: 'review merge',
@@ -509,7 +525,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
 
   // Pre-write fence: the verdict, the target's metadata and review.md must be the
   // ones observed. After an exemption WARN the assessment is the re-obtained one.
-  if (!inputsStable() || !assessment.recheck() || !reviewBytesStable() || !metadataBytesStable()) throw unstable(warningRecorded);
+  requireStableInputs(warningRecorded);
   // Strip any stale clean-review block carried in `existingContent` before re-rendering:
   // renderReviewDocument carries the below-evidence region forward, so a prior 0-finding
   // round's sentence would otherwise persist into this round when it has findings.
@@ -538,10 +554,10 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   rendered = withReviewReceipt(rendered, {
     request_id: requestId, attempt_id: attemptId, base_digest: baseDigest, artifact_digest: reviewArtifactDigest(rendered),
   });
-  if (!inputsStable() || !assessment.recheck() || !reviewBytesStable() || !metadataBytesStable()) throw unstable(warningRecorded);
+  requireStableInputs(warningRecorded);
   if (!replay) {
     try {
-      if (!artifactMatches) await atomicWrite(reviewPath, rendered);
+      if (!artifactMatches) await atomicWrite(reviewPath, rendered, { beforeRename: () => requireStableInputs(warningRecorded) });
     } catch (err) {
       throw writeFailure(err, false);
     }
@@ -556,10 +572,9 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     const roundResult: GateResult =
       hasUnresolvedCritical || hasCarriedMajor || circuitBreaker?.tripped ? 'WARN' : 'PASS';
 
-    if (!inputsStable() || !assessment.recheck() || !metadataBytesStable() ||
-        fs.readFileSync(reviewPath, 'utf8') !== (artifactMatches ? existingContent : rendered)) {
-      throw writeFailure(unstable(warningRecorded), true);
-    }
+    const acceptanceStable = () => mergeInputsStable() &&
+      fs.readFileSync(reviewPath, 'utf8') === (artifactMatches ? existingContent : rendered);
+    if (!acceptanceStable()) throw writeFailure(unstable(warningRecorded), true);
 
     if (metadataDoc === undefined) {
       if (!fs.existsSync(metadataPath)) {
@@ -590,7 +605,10 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
 
     appendQualityLogEntry(metadataDoc, {
       skill: 'prospec-review', date: todayIso(), result: roundResult, warnings: [], attempt_id: attemptId,
-      accepted: { request_id: requestId, base_digest: baseDigest, artifact_digest: artifactMatches ? artifactDigest : reviewArtifactDigest(rendered) },
+      accepted: {
+        request_id: requestId, base_digest: baseDigest, artifact_digest: artifactMatches ? artifactDigest : reviewArtifactDigest(rendered),
+        review_input_digest: causalInputs.reviewInputDigest,
+      },
     });
 
     const records = [...legacyEscalationRecords(log, retryBound), ...escalationTransitions(history, {
@@ -601,7 +619,9 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     for (const entry of eventEntries) appendQualityLogEntry(metadataDoc, entry);
 
     try {
-      await writeChangeMetadataDoc(metadataPath, metadataDoc, changeName);
+      await writeChangeMetadataDoc(metadataPath, metadataDoc, changeName, {
+        beforeCommit: () => { if (!acceptanceStable()) throw unstable(warningRecorded); },
+      });
     } catch (err) {
       throw writeFailure(err, true, err instanceof MetadataWriteError && err.details.metadata_published);
     }
