@@ -47,7 +47,7 @@
   "operatingSystem":"macOS, Linux, Windows",
   "softwareRequirements":"Standalone binaries require no Node.js. Node.js >= 22.13 is required only for npx, devDependency, or source-development paths.",
   "softwareVersion":"2.13.0",
-  "dateModified":"2026-12-13",
+  "dateModified":"2026-12-14",
   "license":"https://opensource.org/licenses/MIT",
   "url":"https://benwu95.github.io/prospec/",
   "codeRepository":"https://github.com/benwu95/prospec",
@@ -175,16 +175,16 @@
       <div class="term__body">
         <p class="t-line" data-i18n="proof.l1"><span class="who">you ▸ </span>Ask prospec to rate-limit the public API</p>
         <p class="t-line t-dim t-indent" data-i18n="proof.l2">agent picks up the request and runs <span class="hl">prospec-ff</span> …</p>
-        <p class="t-line t-dim t-indent" data-i18n="proof.l3">• scoping &amp; acceptance questions → you answer in plain language</p>
-        <p class="t-line t-indent" data-i18n="proof.l4">• writes <span class="hl">story → plan → tasks</span>; machine gates pass automatically:</p>
+        <p class="t-line t-dim t-indent" data-i18n="proof.l3">• drafts the story and records assumptions</p>
+        <p class="t-line t-indent" data-i18n="proof.l4">• <span class="hl">story → plan → tasks</span> · machine gates pass automatically in this example</p>
         <div class="t-steps">
           <span class="t-desc" data-i18n="proof.s1">implement → <span class="hl">prospec-knowledge-update</span></span><span class="t-ans">synced ✓</span><span class="t-note"></span>
-          <span class="t-desc" data-i18n="proof.s2">synced inputs → <span class="hl">prospec-review</span></span><span class="t-ans">gate ✓</span><span class="t-note"></span>
-          <span class="t-desc" data-i18n="proof.s3">tests recorded once → <span class="hl">prospec-verify</span></span><span class="t-ans">gate ✓</span><span class="t-note"></span>
+          <span class="t-desc" data-i18n="proof.s2">record passing tests → <span class="hl">prospec-review</span></span><span class="t-ans">gate ✓</span><span class="t-note"></span>
+          <span class="t-desc" data-i18n="proof.s3">record review evidence → <span class="hl">prospec-verify</span></span><span class="t-ans">gate ✓</span><span class="t-note"></span>
           <span class="t-desc" data-i18n="proof.s4">final verify → <span class="grade">GRADE A ✓</span></span><span class="t-ans">gate ✓</span><span class="t-note"></span>
           <span class="t-desc" data-i18n="proof.s5">Tastemaker sign-off → commit + <span class="hl">prospec-archive</span>? (Y/n)</span><span class="t-ans">Y</span><span class="t-note t-ok" data-i18n="proof.s5note">✓ archived</span>
         </div>
-        <p class="t-line t-dim t-indent" data-i18n="proof.l5">AI Knowledge enriched · specs graduated · lessons harvested</p>
+        <p class="t-line t-dim t-indent" data-i18n="proof.l5">Specs updated · change archived</p>
       </div>
     </div>
   </div>
@@ -195,27 +195,27 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow" data-i18n="v2.eyebrow">Workflow capabilities</span>
-      <h2 data-i18n="v2.h2">Project context that carries work forward.</h2>
-      <p class="lede" data-i18n="v2.lede">Skills guide planning and review. The CLI records state and checks gates so the next agent can resume from project-local evidence.</p>
+      <h2 data-i18n="v2.h2">What lets a change move forward?</h2>
+      <p class="lede" data-i18n="v2.lede">Run <code>prospec status</code> to see where work stopped, which Skill to run and what evidence is missing.</p>
     </div>
     <div class="pieces reveal">
       <article class="piece">
         <span class="pk" data-i18n="v2.c1.k">Planning</span>
-        <h3 data-i18n="v2.c1.h">Plan before implementation</h3>
-        <p data-i18n="v2.c1.p">Independent architecture and task verifiers check layering, blast radius, reuse, REQ traceability, task order, and TDD closure before implementation.</p>
+        <h3 data-i18n="v2.c1.h">Confirm plan corrections</h3>
+        <p data-i18n="v2.c1.p">After a full plan audit returns PASS or WARN, the verifier checks mandatory fixes against the original audit, the cumulative diff and the Spec. A scope change requires a new full audit.</p>
       </article>
       <article class="piece">
         <span class="pk" data-i18n="v2.c2.k">Execution</span>
-        <h3 data-i18n="v2.c2.h">Gated and resumable</h3>
-        <p data-i18n="v2.c2.p"><code>prospec status</code> routes the next station; deterministic commands refuse illegal transitions. Knowledge Update is a formal station.</p>
+        <h3 data-i18n="v2.c2.h">Check before advancing</h3>
+        <p data-i18n="v2.c2.p">The CLI checks for a recorded PASS or WARN at each required plan and tasks gate. If a report is missing, run the indicated Skill even when human sign-off is optional.</p>
       </article>
       <article class="piece">
         <span class="pk" data-i18n="v2.c3.k">Quality</span>
-        <h3 data-i18n="v2.c3.h">Review with recorded evidence</h3>
-        <p data-i18n="v2.c3.p">Drift drafts bounded follow-ups, review loops carry circuit breakers, Verify records provenance, and Archive checks landing fidelity before trust-zone writes.</p>
+        <h3 data-i18n="v2.c3.h">Keep evidence current</h3>
+        <p data-i18n="v2.c3.p">Sync Knowledge and record passing tests before review. The CLI accepts review evidence only when the latest review merge passed for the same code, delta-spec and review report.</p>
       </article>
     </div>
-    <p class="note reveal" data-i18n="v2.upgrade.note">Updating an existing setup? See the <a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.md">upgrade guide</a>.</p>
+    <p class="note reveal" data-i18n="v2.upgrade.note">Already using Prospec? Update the CLI before running <code>prospec upgrade</code>. See the <a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.md">upgrade guide</a>.</p>
   </div>
 </section>
 
@@ -239,7 +239,7 @@
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r3.c">Every AI session improvises a different workflow.</p></div>
-        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r3.a">Structured Skills enforce one loop:</p><p class="ledger-pipe"><code>story → plan → tasks → implement → knowledge update → review → verify → archive</code></p></div>
+        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r3.a">Skills follow a standard workflow that adapts to the scope of the change.</p><p class="ledger-pipe"><code>story → plan → tasks → implement → knowledge update → review → verify → archive</code></p></div>
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r4.c">Vendor lock-in to one AI CLI.</p></div>
@@ -247,11 +247,11 @@
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r5.c">Verify passes, but subtle bugs still ship.</p></div>
-        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r5.a"><code>prospec-review</code> — an independent adversarial reviewer audits the whole diff between implement and verify.</p></div>
+        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r5.a"><code>prospec-review</code> checks the cumulative diff before verification and repeats the full review after each fix batch.</p></div>
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r6.c">Knowledge goes stale the moment it's written.</p></div>
-        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r6.a">The Archive Entry Gate refuses to close a change until AI Knowledge is updated to match the diff.</p></div>
+        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r6.a">Agents update affected module guides before recording final evidence. Archive checks the sync again.</p></div>
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r7.c">Lessons don't survive across sessions.</p></div>
@@ -270,8 +270,8 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow" data-i18n="how.eyebrow">§02 · How it works</span>
-      <h2 data-i18n="how.h2">One linear flow. Two loops that feed the next change.</h2>
-      <p class="lede" data-i18n="how.lede">A change moves through documented stations. Its specs, rules, and progress stay in the project, so the next agent can read the context and continue from the station <code>prospec status</code> reports.</p>
+      <h2 data-i18n="how.h2">How one change informs the next</h2>
+      <p class="lede" data-i18n="how.lede">Start each station from <code>prospec status</code> and the change files. At a handoff, record decisions that only exist in chat. A new session can then pick up the work. A request spanning several stations can stay in the same session.</p>
     </div>
 
     <div class="diagram-wrap reveal" role="img" aria-label="Prospec's lifecycle as a flow diagram. A linear pipeline runs Explore, Story, Plan, Tasks, Implement, Knowledge Update, Review, Verify, and Archive. Learn runs periodically. Knowledge Update feeds AI Knowledge; Archive graduates Feature Specs; Learn feeds the Constitution and Playbook. All three accumulating assets loop back as context into the next change's Plan." data-i18n-aria-label="how.diagramAria">
@@ -341,7 +341,7 @@
       <div class="principle"><span class="pn">1</span><span data-i18n="how.p1"><b>Knowledge on Demand</b>index first, details as needed</span></div>
       <div class="principle"><span class="pn">2</span><span data-i18n="how.p2"><b>Spec is Source of Truth</b>documented in specs before code</span></div>
       <div class="principle"><span class="pn">3</span><span data-i18n="how.p3"><b>Start from Existing Code</b>no pre-existing specs required</span></div>
-      <div class="principle"><span class="pn">4</span><span data-i18n="how.p4"><b>AI Agent Agnostic</b>any AI CLI via Markdown adapters</span></div>
+      <div class="principle"><span class="pn">4</span><span data-i18n="how.p4"><b>Shared project files</b>four supported agent hosts</span></div>
       <div class="principle"><span class="pn">5</span><span data-i18n="how.p5"><b>User Controls the Rules</b>define the Constitution used by checks and reviews</span></div>
       <div class="principle"><span class="pn">6</span><span data-i18n="how.p6"><b>Language Policy</b>configure change-artifact and trust-zone languages separately</span></div>
     </div>
@@ -392,7 +392,7 @@
         <div class="step__n" aria-hidden="true">1</div>
         <div>
           <h3 data-i18n="quickstart.s1.h">Install the CLI</h3>
-          <p data-i18n="quickstart.s1.p">Use the standalone installer below or download a binary from GitHub Releases.</p>
+          <p data-i18n="quickstart.s1.p">Use the installer or download a <a href="https://github.com/benwu95/prospec/releases/latest">standalone binary</a> for macOS (Apple silicon or Intel), Linux x64 or Windows x64. Check <code>prospec --version</code> in your agent’s shell.</p>
           <div class="cmds">
             <div class="option-label" data-i18n="quickstart.optA1">// Standalone binary — macOS &amp; Linux</div>
             <div class="cmd"><code><span class="pr">$ </span>curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash</code><button class="copy" data-copy="curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash">Copy</button></div>
@@ -407,19 +407,19 @@
         <div class="step__n" aria-hidden="true">2</div>
         <div>
           <h3 data-i18n="quickstart.s2.h">Bootstrap your project</h3>
-          <p data-i18n="quickstart.s2.p">Inside a git repository (<code>git init</code> a new project), one command chains <code>init</code> + <code>agent sync</code> — pick your AI assistants and doc language. Use <code>git add</code> to stage source files before generating Knowledge, then finish onboarding inside your agent.</p>
+          <p data-i18n="quickstart.s2.p">Run <code>prospec quickstart</code> inside a git repository. For a new project, run <code>git init</code> first. Choose the agents and documentation language, then stage new source files with <code>git add</code> before generating Knowledge.</p>
           <div class="cmds">
             <div class="cmd"><code><span class="pr">$ </span>cd my-project &amp;&amp; prospec quickstart</code><button class="copy" data-copy="cd my-project && prospec quickstart">Copy</button></div>
             <div class="cmd"><code><span class="pr">▸ </span>prospec-quickstart <span class="cm" data-i18n="quickstart.cm.inAgent"># use your host's invocation syntax</span></code><button class="copy" data-copy="prospec-quickstart">Copy</button></div>
           </div>
-          <p class="note" data-i18n="quickstart.s2.note">On an existing codebase, this reads your modules into AI Knowledge before your first change.</p>
+          <p class="note" data-i18n="quickstart.s2.note">Run the second line in your agent chat using the <a href="#skill-invocation">syntax for your host</a>. The Skill prepares the scan and hands it to <code>prospec-knowledge-generate</code>.</p>
         </div>
       </div>
       <div class="step">
         <div class="step__n" aria-hidden="true">3</div>
         <div>
           <h3 data-i18n="quickstart.s3.h">Describe a change — the agent drives the loop</h3>
-          <p data-i18n="quickstart.s3.p">You don't memorize steps. Talk in plain language; the agent runs the gated SDD cascade and pauses for questions, failed gates or circuit breakers, final Tastemaker sign-off, and a plan sign-off when you opt in or the AI proposed the problem.</p>
+          <p data-i18n="quickstart.s3.p">Describe the behavior you want. <code>prospec-ff</code> drafts a story and records assumptions. It pauses for required decisions, including plan sign-off when applicable, and stops for failed gates or circuit breakers. You approve commit and archive.</p>
           <div class="cmds">
             <div class="cmd"><code data-i18n="quickstart.prompt"><span class="pr">▸ </span>Ask prospec to add a dark-mode toggle</code><button class="copy" data-copy="Ask prospec to add a dark-mode toggle" data-i18n-copy="quickstart.prompt.copy">Copy</button></div>
           </div>
@@ -460,7 +460,7 @@
     <div class="sec-head reveal">
       <span class="eyebrow" data-i18n="verify.eyebrow">§05 · Verification</span>
       <h2 data-i18n="verify.h2">Quality you can read off a grade.</h2>
-      <p class="lede" data-i18n="verify.lede">Prospec grades each change across 5+1 dimensions. Grade S or A clears the workflow's commit handoff; B or below sends the agent back to fix the change. You remain in control of the actual commit.</p>
+      <p class="lede" data-i18n="verify.lede">Prospec checks five dimensions plus design when applicable. An S or A lets you review the change for commit. A later B, C or D blocks archive, even if the change was previously verified.</p>
     </div>
 
     <div class="verify__grid">
@@ -480,6 +480,7 @@
           <div class="gate"><span data-i18n="verify.gate.constitution">constitution</span><span class="chip pass" data-i18n="verify.pass">pass</span></div>
           <div class="gate"><span data-i18n="verify.gate.knowledge">knowledge consistency</span><span class="chip pass" data-i18n="verify.pass">pass</span></div>
           <div class="gate"><span data-i18n="verify.gate.tests">current test suite</span><span class="chip pass" data-i18n="verify.pass">pass</span></div>
+          <div class="gate"><span data-i18n="verify.gate.design">design</span><span class="chip" data-i18n="verify.na">N/A</span></div>
         </div>
         <span class="report__seal" aria-hidden="true" data-i18n="verify.seal">stamped</span>
       </aside>
@@ -487,7 +488,7 @@
       <div class="dims reveal">
         <div class="dim">
           <div class="dim__h"><span class="di">A</span><h3 data-i18n="verify.dimA.h">Adversarial review, then verify</h3></div>
-          <p class="dim-lead" data-i18n="verify.dimA.lead">An independent reviewer looks for issues before final verification.</p>
+          <p class="dim-lead" data-i18n="verify.dimA.lead">Review checks for defects. Verify grades the change against its requirements and project rules.</p>
           <p data-i18n="verify.dimA.p"><code>prospec-review</code> reviews the full diff after each fix batch. Resolve criticals and majors, with independent confirmation and a regression test for criticals. Each critical or major fix batch must include all unresolved minors. Escalate broad or ambiguous fixes. Stop at the first passing round and list remaining minors. Complete Knowledge Update and validate the resulting inputs before the grade S/A commit handoff. Prospec prompts; it never auto-commits.</p>
         </div>
         <div class="dim">
@@ -501,9 +502,9 @@
           <p data-i18n="verify.dimC.p"><code>prospec check</code> checks REQ references, links, import direction, and knowledge coverage, freshness, and validation records. Semantic consistency still requires review. Opt in to PR checks with <code>prospec check --init-ci</code>: <code>--strict</code> blocks on FAIL; WARN and <code>skipped</code> do not block.</p>
         </div>
         <div class="dim">
-          <div class="dim__h"><span class="di">D</span><h3 data-i18n="verify.dimD.h">Output Contract + Entry/Exit gates</h3></div>
-          <p class="dim-lead" data-i18n="verify.dimD.lead">Each stage proves it passed before the next one runs.</p>
-          <p data-i18n="verify.dimD.p">Every workflow Skill self-reports <code>Met N/M | Overall: PASS|WARN|FAIL</code> against objective criteria and checks preconditions before running. WARN/FAIL records persist to a cross-stage quality log, so an earlier stage's concern resurfaces at the next.</p>
+          <div class="dim__h"><span class="di">D</span><h3 data-i18n="verify.dimD.h">What a grade means</h3></div>
+          <p class="dim-lead" data-i18n="verify.dimD.lead">A change can pass every applicable check and still earn A.</p>
+          <p data-i18n="verify.dimD.p">In this example, the same session implemented the API change and assessed spec compliance. That caps the grade at A. An S requires independent judgment, no failures and no warnings.</p>
         </div>
       </div>
     </div>

@@ -103,7 +103,9 @@ Knowledge remains in review and verification-context snapshots. Knowledge checks
 | `workflow.pause_at` | string[] | `[]`, plus Premise-dependent pause | Stations requiring human sign-off; currently only `plan`, for `standard` and `full` changes. |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | Decision categories that a general delegation does not decide; `[]` disables this list. |
 
-The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` requires direction approval before tasks: full changes sign off a candidate option, standard changes the audited plan version. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
+The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` pauses the guided workflow for direction approval before tasks. Full changes sign off a candidate option, standard changes the audited plan version. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
+
+The pause controls routing. Direct `prospec change tasks` and `prospec change status` calls do not check human sign-off. With or without a pause, leaving a required plan or tasks station needs a recorded verifier PASS or WARN. Run `prospec status` to identify the missing report.
 
 `PROSPEC_PAUSE_AT` decides alone when set, using comma-separated station names. An empty value or `none` disables pausing; use `none` on Windows, whose shells unset an empty variable. Invalid pause values are errors. A `.prospec.yaml` that exists but cannot be read or parsed as YAML causes a conservative pause, disclosed by `prospec status`; a validation error in another field does not prevent reading `workflow.pause_at`.
 

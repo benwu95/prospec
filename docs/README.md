@@ -18,8 +18,7 @@ These pages hold the detail, grouped by what you are trying to do.
 
 ## Guides
 
-- [Upgrading Prospec](./guides/upgrading.md) — the two-pass upgrade, what changed in 2.0, and
-  upgrading from 1.3.
+- [Upgrading Prospec](./guides/upgrading.md) — update the CLI and Skills, [resume work on 2.13.0](./guides/upgrading.md#upgrade-to-2130), and migrate from earlier versions.
 - [Backfill](./guides/backfill.md) — bringing existing brownfield code into the spec trust zone.
 - [Customizing Module READMEs](./guides/customizing-module-readmes.md) — registering
   project-specific sections in module knowledge.

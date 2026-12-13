@@ -10,22 +10,22 @@
 因此，請確保系統 `PATH` 中可直接執行 `prospec`：
 
 **選項 A：獨立執行檔 (Standalone Binary)（強烈推薦，免安裝 Node.js 執行期環境）**
-對於 macOS 和 Linux，可執行一鍵安裝腳本（自動安裝至 `~/.prospec/bin` 並設定 `PATH`）：
+macOS（Apple Silicon 或 Intel）和 Linux x64 可執行安裝指令碼（自動安裝至 `~/.prospec/bin` 並設定 `PATH`）：
 ```bash
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
 ```
 
-對於 Windows，可執行一鍵 PowerShell 安裝腳本：
+Windows x64 可執行 PowerShell 安裝指令碼。
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex"
 ```
 
-兩個安裝腳本預設安裝最新 release。若要指定特定版本，傳入該 release 的 tag（tag 不帶 `v` 前綴）—— macOS/Linux 以參數傳入；當腳本以 pipe 方式執行、無法傳遞參數時（例如 PowerShell 的 `iex`），改用 `PROSPEC_INSTALL_VERSION` 環境變數：
+兩個安裝指令碼預設安裝最新 release。若要指定版本，請在 macOS/Linux 以參數傳入 tag（不含 `v` 前綴）。透過 PowerShell 的 `iex` 執行時，請改用 `PROSPEC_INSTALL_VERSION` 環境變數。
 ```bash
-curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.1.1
+curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.13.0
 ```
 ```powershell
-$env:PROSPEC_INSTALL_VERSION = "2.1.1"
+$env:PROSPEC_INSTALL_VERSION = "2.13.0"
 irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 ```
 
@@ -37,15 +37,15 @@ irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 - **Windows (x64)**: `prospec-windows-x64.zip`
 
 **選項 B：在專案內固定為開發期依賴 (devDependency)（Node.js 專案）**
-作為專案本地依賴進行安裝：
+從 Git tag 安裝。從原始碼建置會用到 pnpm。請確認 Agent 的 `PATH` 包含專案的 `node_modules/.bin`。
 ```bash
-npm install -D github:benwu95/prospec     # 或：pnpm add -D github:benwu95/prospec
+npm install -D github:benwu95/prospec#2.13.0     # 或：pnpm add -D github:benwu95/prospec#2.13.0
 ```
 
 **選項 C：使用 npx 執行單次命令（Node.js 環境）**
-不需全域安裝即可執行單次指令：
+只執行一次指令。後續 Skill 呼叫仍需在 Agent 的 `PATH` 中找到 `prospec`。
 ```bash
-npx github:benwu95/prospec <command>
+npx github:benwu95/prospec#2.13.0 --version
 ```
 
 > [!WARNING]
@@ -53,15 +53,17 @@ npx github:benwu95/prospec <command>
 
 ## 2. 建立專案骨架
 
+更新 `PATH` 後，請另開終端機或重新啟動 IDE，在 Agent 的 shell 執行 `prospec --version`。2.13.0 同步的 Skills 需要 CLI 2.13.0 以上。若看到舊版，請用 `command -v prospec`（macOS/Linux）或 `Get-Command prospec`（PowerShell）查出執行檔位置。
+
 在專案中執行 `prospec quickstart`，再到 AI Agent 內執行 `prospec-quickstart`，步驟見 [README 快速上手的第 2 步](../README.zh-TW.md#2-建立專案骨架)。這兩個命令在 Greenfield 與 Brownfield 專案上實際展開的步驟，見下方第 3 步的最後。
 
-`prospec quickstart` 會依序執行 `prospec init` 與 `prospec agent sync`。若要分開執行，先用 `init` 建立專案骨架並選擇 AI Agent，再用 `agent sync` 產生對應的操作指引與 Skills：Claude Code 使用 `CLAUDE.md` 與 `.claude/skills/`；Codex、GitHub Copilot 與 Antigravity 使用 `AGENTS.md` 與 `.agents/skills/`。
+`prospec quickstart` 會依序執行 `prospec init` 與 `prospec agent sync`。若已有 `.prospec.yaml`，會略過初始化，仍會同步已設定的 Agent。若要分開執行，先用 `init` 建立專案骨架並選擇 AI Agent，再用 `agent sync` 產生對應的操作指引與 Skills：Claude Code 使用 `CLAUDE.md` 與 `.claude/skills/`；Codex、GitHub Copilot 與 Antigravity 使用 `AGENTS.md` 與 `.agents/skills/`。
 
 ## 3. 跑你的第一個變更（在 AI Agent 中）
 
-用自然語言描述你要的變更，Agent 就會跑完有閘門的 SDD cascade；實際的執行過程見 [README 快速上手的第 3 步](../README.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)。 cascade 的暫停規則見 [AI Skills 與工作流程](./concepts/workflow.zh-TW.md#cascade-與暫停)。
+需求明確時，`prospec-ff` 會整合規劃步驟，可接續執行實作、審查與驗證。遇到需要核准的步驟就會暫停，包括 commit 或封存前的最終簽核。詳見[第一個變更範例](../README.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)與 [cascade 暫停規則](./concepts/workflow.zh-TW.md#cascade-與暫停)。
 
-想自己逐步驅動？也可以明確執行：
+若要自己逐站執行，請依 [Agent 的呼叫方式](../README.zh-TW.md#skill-呼叫方式)使用下列 Skills。若要在新工作階段接續，先在專案中執行 `prospec status`，照指示呼叫下一個 Skill 或先排除阻礙。
 
 ```text
 🤖 Run inside your AI Agent chat:
@@ -69,7 +71,6 @@ prospec-explore                   # （可選）先釐清需求
 prospec-new-story add-my-feature  # 把需求記錄成結構化 story
 prospec-plan                      # 設計實作（`quick` scale 的變更會跳過）
 prospec-tasks                     # 把計劃拆成有序的任務清單
-#   ↑ 用 prospec-ff add-my-feature 一次收合 story → plan → tasks
 prospec-implement                 # 逐項實作（先不 commit）
 prospec-knowledge-update          # 在 review 前同步受影響模組的 Knowledge（implement 收尾會執行）
 prospec-review                    # 對抗式審查 → fix 迴圈
@@ -112,8 +113,8 @@ prospec agent sync               # → 各 agent config + Skills（Claude Code �
                                  #   AGENTS.md + .agents/skills/）
 
 # `prospec-quickstart` 接著在你的 AI Agent 中：
-#   • 文件語言非英文？它會為 .prospec.yaml 的 `skill_triggers` 提議母語觸發詞，
-#     經你確認後重跑 agent sync —— skills 就能匹配你用母語描述的需求
+#   • 使用非英文且缺少觸發詞時，提議 skill_triggers 與 skill_exclusions 的翻譯，
+#     儲存核准的項目後重跑 agent sync
 #   • prospec knowledge init → prospec-knowledge-generate（生成 AI Knowledge）
 ```
 
@@ -140,12 +141,12 @@ prospec init          # → 自動偵測 Tech Stack；選擇 AI Assistant；選�
 prospec agent sync    # → 各 agent config + Skills
 
 # `prospec-quickstart` 接著在你的 AI Agent 中：
-prospec knowledge init       # → 生成 raw-scan.md + 空骨架（prospec/index.md、_conventions.md、module-map.yaml）
+prospec knowledge init       # → 更新 raw-scan.md，僅在檔案缺漏時建立模組對照表、索引與慣例文件
 prospec-knowledge-generate  # → AI 讀取 raw-scan.md，決定模組切割，
                              #   建立 modules/*/README.md + 填充 prospec/index.md
 ```
 
-這裡的 `knowledge init` 會讀取你既有的程式碼，所以 `prospec-knowledge-generate` 一開始就產出內容豐富的 Knowledge base。接著就照上面步驟 3 跑你的第一個變更 —— 開發迴圈與 Greenfield 完全相同。
+`knowledge init` 會掃描專案結構與套件清單。接著由 `prospec-knowledge-generate` Skill 讀取程式碼並撰寫各模組文件。完成後依步驟 3 執行第一個變更。
 
 `knowledge init` 捕捉的是程式碼*怎麼*組織，但 brownfield 模組通常仍缺少描述它*做什麼*的 Feature Spec。補上這個 WHAT 層缺口是一條獨立的一等流程 —— 見 **[Backfill：把既有程式碼納進信任區](./guides/backfill.zh-TW.md#backfill把既有程式碼納進信任區)**。它不屬於 bootstrap，可在任何時候執行。
 

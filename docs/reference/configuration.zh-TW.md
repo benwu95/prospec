@@ -103,7 +103,9 @@ Review 與 verification-context snapshots 仍包含 Knowledge。Knowledge 檢查
 | `workflow.pause_at` | string[] | `[]`，另依 Premise 加入暫停 | 需要人工 sign-off 的站點；目前只有 `plan`，適用 `standard` 與 `full` 變更。 |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | 一般性委派不代為決定的決策類別；`[]` 停用此清單。 |
 
-Retry 上限適用於 verify 未達門檻，以及 plan/tasks verifier 發現 flaws。`pause_at: [plan]` 要求進入 tasks 前核准方向：full 變更 sign-off candidate option，standard 變更 sign-off 經稽核的 plan 版本。沒有環境變數覆寫時，verified Premise 為 `ai-proposed` 的變更即使未設定 `pause_at` 或設為空陣列，仍在 plan 暫停。
+Retry 上限適用於 verify 未達門檻，以及 plan/tasks verifier 發現 flaws。設定 `pause_at: [plan]` 後，引導流程會在進入 tasks 前暫停，等待人工核准方向。full 變更簽核候選方案，standard 變更簽核經稽核的 plan 版本。沒有環境變數覆寫時，verified Premise 為 `ai-proposed` 的變更即使未設定 `pause_at` 或設為空陣列，仍在 plan 暫停。
+
+這項暫停設定只控制路由。直接執行 `prospec change tasks` 或 `prospec change status` 不會檢查人工簽核。無論是否暫停，離開必要的 plan 或 tasks 站前都須記錄 verifier 的 PASS 或 WARN。執行 `prospec status` 可確認缺少哪份報告。
 
 `PROSPEC_PAUSE_AT` 一旦設定即單獨決定結果，站點名稱以逗號分隔。空值或 `none` 會停用暫停；Windows shell 會移除空值變數，因此使用 `none`。非法 pause 值會報錯。若 `.prospec.yaml` 存在但無法讀取或解析為 YAML，會保守採用暫停，並由 `prospec status` 揭露；其他欄位的驗證錯誤不會阻止讀取 `workflow.pause_at`。
 

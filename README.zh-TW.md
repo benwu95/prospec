@@ -12,9 +12,9 @@
 
 *專案內的規格、規則與變更歷史 · Skills 指引判斷 · CLI 執行確定性步驟*
 
-[English](./README.md) • [快速上手](#快速上手) • [為什麼選擇 Prospec？](#為什麼選擇-prospec) • [文件](./docs/README.zh-TW.md) • [運作原理](./docs/concepts/how-it-works.zh-TW.md) • [CLI 參考](./docs/reference/cli-reference.zh-TW.md)
+[English](./README.md) • [專案網站](https://benwu95.github.io/prospec/) • [快速上手](#快速上手) • [為什麼選擇 Prospec？](#為什麼選擇-prospec) • [文件](./docs/README.zh-TW.md) • [運作原理](./docs/concepts/how-it-works.zh-TW.md) • [CLI 參考](./docs/reference/cli-reference.zh-TW.md)
 
-**本專案 fork 自 [ci-yang/prospec](https://github.com/ci-yang/prospec)**
+[最新版本](https://github.com/benwu95/prospec/releases/latest) • [升級既有專案](./docs/guides/upgrading.zh-TW.md)
 
 </div>
 
@@ -42,13 +42,13 @@
                           drift 檢查、評分、spec sync
 ```
 
-- **Skills** 在 Agent 內執行工作流的**判斷面** —— 訪談、prose、審查、裁決 —— 日常操作面。
-- **AI Knowledge** 是漸進式的專案記憶，Skills 讀取它、並隨每次變更擴充它。
-- **CLI** 是必裝的單一執行檔，**就在** runtime 迴圈內：Skills 需要的每個確定性操作 —— bootstrap、scaffold、生命週期轉換、結構化記錄、drift 檢查、評分、封存同步 —— 都以程式執行、位元可重現。
+**[要接續既有變更嗎？](./docs/concepts/workflow.zh-TW.md#接續進行中的變更)** 在原本的 worktree 執行 `prospec status`，把 change 名稱交給下一位 agent，請它載入指示的 Skill 與變更檔案。只留在對話裡的決定不會跟著移轉。
+
+**遇到阻擋條件時**，依照輸出的指示處理。即使未設定人工簽核，必要的 plan 或 tasks 驗證仍須記錄 PASS 或 WARN。缺少報告時請執行指定的 Skill，直接修改狀態無法補上驗證證據。
 
 **適合誰？** 使用 AI coding agent、希望工作在不同 session 或 agent 之間仍容易理解的團隊與個人開發者；新專案（Greenfield）和既有程式碼庫（Brownfield）都適用。
 
-Review 共用八個 lenses：correctness、security 與 spec-architecture 每輪必跑，其餘五個依 diff 適用。Security 詳表依風險面按需載入。環境中已安裝且與 diff 相符的審查 skill 會在 prospec 契約與專案慣例之下加入其準則；沒有 production 資料量依據就接受的效能取捨，會被要求補上資料量。`prospec learn yield` 合併已知別名，且不因 yield 建議退休必跑 lens；證據門檻與宣告行為見 [CLI 參考](./docs/reference/cli-reference.zh-TW.md)。
+Review 共用八個 lens，每輪檢查 correctness、security 與 spec-architecture，其餘五個依 diff 決定。審查者視需要載入 security 細節，並依專案規則採用已安裝且適用的審查 Skill。若成本隨資料量增加，且缺少 production 資料量與可執行的量測方法，審查者會要求補上其中一項。`prospec learn yield` 會合併已知別名，並保留必跑的 lens。詳見 [CLI 參考](./docs/reference/cli-reference.zh-TW.md)。
 
 ## 為什麼選擇 Prospec？
 
@@ -58,10 +58,10 @@ Review 共用八個 lenses：correctness、security 與 spec-architecture 每輪
 | 新 agent 不知道工作停在哪裡 | 專案內的 change artifacts 保留進行中的工作；`prospec status` 指出下一站與阻擋條件 |
 | Context window 限制 | 漸進式揭露：先載入摘要，細節按需取用 |
 | AI 工作流不一致 | 結構化 Skills 強制執行 `story → plan → tasks → implement → knowledge-update → review → verify → archive`，條件分支也明確可見 |
-| 供應商鎖定 | 支援 4+ AI CLI，知識儲存在通用 Markdown 格式 |
+| 切換 agent | Claude Code、Codex、GitHub Copilot 與 Antigravity 共用同一份專案檔案 |
 | 設計到程式碼斷裂 | proposal 以 `## Design Source` 宣告 UI 的來源；tasks 排入視覺回歸測試，verify 評估實作與該來源的符合度 |
 | Knowledge 容易過時 | 在最終 review/tests/verify 前同步 Knowledge；verify 採 repository-wide Knowledge health，S/A prompt 確認已驗證輸入，archive 複核同步 |
-| verify 過了仍出細微 bug | `prospec-review` —— implement 與 verify 間的獨立對抗式審查 |
+| 修正引入新缺陷 | `prospec-review` 每批修正後重審完整 diff，在首次通過且沒有未解決 critical 或 major 的那一輪停止 |
 | 教訓無法跨 session 留存 | `prospec-learn` —— 反覆出現的修正經人工核可晉升為版控的團隊規則 |
 
 > 每一列都對應某個 Skill 或命令 —— 見 [AI Skills 與工作流程](./docs/concepts/workflow.zh-TW.md) 與 [CLI 參考](./docs/reference/cli-reference.zh-TW.md)。
@@ -70,7 +70,7 @@ Review 共用八個 lenses：correctness、security 與 spec-architecture 每輪
 
 ## 快速上手
 
-從零到第一個 AI 驅動變更，約五分鐘。
+已用 Prospec 的專案請先更新 CLI，再執行 `prospec upgrade`。驗證報告格式與 CLI 轉站條件的變更見[升級指南](./docs/guides/upgrading.zh-TW.md)。
 
 ### 前置需求
 
@@ -80,7 +80,7 @@ Review 共用八個 lenses：correctness、security 與 spec-architecture 每輪
 
 ### 1. 安裝
 
-**選項 A：獨立執行檔 (Standalone Binary)（強烈推薦，免安裝 Node.js 執行期環境）**
+**獨立執行檔**支援 macOS（Apple silicon 或 Intel）、Linux x64 與 Windows x64。
 對於 macOS 和 Linux，可執行一鍵安裝腳本（自動安裝至 `~/.prospec/bin` 並設定 `PATH`）：
 ```bash
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
@@ -91,11 +91,11 @@ curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | b
 powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex"
 ```
 
-指定版本、手動下載 binary，以及 devDependency／`npx` 選項見[入門指南](./docs/getting-started.zh-TW.md#1-安裝)。
+在 agent 使用的 shell 執行 `prospec --version` 確認版本。指定版本、手動下載與 Node.js 安裝方式見[入門指南](./docs/getting-started.zh-TW.md#1-安裝)。
 
 ### 2. 建立專案骨架
 
-一個指令完成 deterministic 的設定 —— 它會串接 `init` + `agent sync`，已完成的步驟自動跳過。產生 AI Knowledge 前，先用 `git add` 將要納入的原始碼檔案 stage。Knowledge freshness 蓋章與 review／test evidence 記錄前，也要先 stage 要交付的新檔；既有 tracked 檔案的修改直接讀工作樹，無須 stage。raw scan、新模組 README 骨架與 import 掃描以 git index 成員為範圍，包含 staged 檔案；untracked 檔案不列入，並套用敏感檔與設定的排除規則。頂層 `exclude` 現在採用 module-path 規則；breaking changes 與改寫方式見[升級指南](./docs/guides/upgrading.zh-TW.md)。
+`prospec quickstart` 依序執行 `init` 與 `agent sync`。已有設定時會略過初始化，仍會重新同步 agent 檔案。產生 Knowledge 或記錄審查與測試證據前，用 `git add` 將要納入的新檔案加入暫存區。已追蹤檔案的修改直接從工作樹讀取，無須再次暫存。掃描會略過未追蹤檔案，並套用敏感檔案與專案的排除規則。
 
 ```bash
 cd my-project                 # git repository；尚未初始化時先執行 `git init`
@@ -107,10 +107,10 @@ prospec quickstart            # → 選擇 AI Assistant、選擇文件語言；�
 
 ```text
 🤖 Run inside your AI Agent chat:
-prospec-quickstart           # 在地化 skill triggers、重新同步 config、生成 AI Knowledge
+prospec-quickstart           # 在地化觸發詞、同步 Skills 並準備 Knowledge 掃描
 ```
 
-這個一次性收尾步驟可重複執行且會自我終止；在既有程式碼庫上，它會把你的模組讀進 AI Knowledge，讓 Agent 在你的第一個變更前就理解它們。
+這個 Skill 會把掃描結果交給 `prospec-knowledge-generate`，由它建立專案索引與模組指南。
 
 ### Skill 呼叫方式
 
@@ -127,23 +127,25 @@ prospec-quickstart           # 在地化 skill triggers、重新同步 config、
 
 ### 3. 跑你的第一個變更（在 AI Agent 中）
 
-你不需要記得每一步 —— **用自然語言描述你要的變更，Agent 就會自己跑完整個有閘門的 SDD cascade**，只在範圍提問、gate 失敗或 circuit breaker，以及最後的 Tastemaker sign-off 停下：
+需求明確時，請 agent 使用 `prospec-ff`。以下示範未啟用 plan 簽核暫停的 standard 變更。
 
 ```text
 🤖 Run inside your AI Agent chat:
-你 ▸ 請 prospec 幫我加一個深色模式切換
+你 ▸ 請用 prospec-ff 加入深色模式切換，重新載入後要記得我的選擇。
 
 Agent 接手需求並執行 prospec-ff：
-  • 問幾個範圍 / 驗收問題 —— 你用自然語言回答
-  • 寫出 story → plan → tasks
+  • 起草 story 並記錄假設（需要訪談時使用 --interactive）
+  • 依序驗證 plan 與任務清單
   • machine gates 通過後自主繼續：
 
-  implement → knowledge update ✓ → review → verify → GRADE A
+  實作 → 更新 Knowledge → 記錄測試 → review → verify → GRADE A
                            → Tastemaker sign-off（你檢視 diff + evidence）
                            → 你核准 commit 與 archive ✓
 ```
 
-cascade 只會在需要釐清、gate 或 circuit breaker 失敗、適用時的 plan 簽核，以及最後的 Tastemaker 簽核時暫停；沒有你明確同意，它不會 commit、push 或 archive。暫停規則見 [AI Skills 與工作流程](./docs/concepts/workflow.zh-TW.md#cascade-與暫停)；自己逐站驅動，以及完整的 Greenfield／Brownfield 流程，見[入門指南](./docs/getting-started.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)。 直接用 CLI 建立時必須明確宣告 scope：`prospec change story <name> --related-module <module>`（可重複），或判斷無關聯後用 `prospec change story <name> --no-related-modules`。Skills 在建立骨架前判斷 scope，並於 proposal 具體化後對帳。Legacy 或錯誤 scope 透過 `prospec change related-modules` 更正；breaking changes 與遷移方式見 [CLI 參考](./docs/reference/cli-reference.zh-TW.md)。
+需要你決定時（含適用的 plan 簽核），agent 會暫停。若 gate 失敗或觸發 circuit breaker，流程也會停止。Commit、push 和 archive 都需要明確授權。詳見 [cascade 與暫停](./docs/concepts/workflow.zh-TW.md#cascade-與暫停)或[逐站操作指南](./docs/getting-started.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)。
+
+**直接使用 CLI 時**，請自行宣告 Skill 通常會判定的範圍。執行 `prospec change story <name> --related-module <module>`，每個受影響模組各指定一次旗標。確認沒有相關模組才使用 `prospec change story <name> --no-related-modules`。既有宣告可用 `prospec change related-modules` 更正。
 
 Worktree 模式下，active changes 留在來源的 `.prospec/changes/`；完整 archive／abandoned bundles 保存於 main worktree 對應專案的 `.prospec/archive/`／`.prospec/abandoned/`。用 `prospec history paths --json` 查看實際位置；既有本地歷史先以 `prospec history import --from <project-root> --dry-run` 檢查。Summary 編輯使用回傳的 `archivePath`，並在移除來源 worktree 前以 `prospec archive finalize <name> --bundle <archiveIdentity>` 完成來源 spec history。此保存機制不等於 Git 備份，也不會還原工作。
 
@@ -156,7 +158,7 @@ Worktree 模式下，active changes 留在來源的 `.prospec/changes/`；完整
 - **[入門指南](./docs/getting-started.zh-TW.md)** —— 所有安裝方式、Greenfield 與 Brownfield 的 bootstrap，以及自己逐站驅動。
 - **[運作原理](./docs/concepts/how-it-works.zh-TW.md)** —— Skills、AI Knowledge 與 CLI 如何分工、誰在強制什麼，以及核心原則。
 - **[AI Skills 與工作流程](./docs/concepts/workflow.zh-TW.md)** —— Skill 目錄、品質閘門、相稱流程、具來源的需求前提與 cascade 的暫停點。
-- **指南** —— [升級 Prospec](./docs/guides/upgrading.zh-TW.md)（含 2.0 的變動）、[Backfill](./docs/guides/backfill.zh-TW.md) 與[客製化 Module README](./docs/guides/customizing-module-readmes.zh-TW.md)。
+- **指南** —— [升級 Prospec](./docs/guides/upgrading.zh-TW.md)、[Backfill](./docs/guides/backfill.zh-TW.md) 與[客製化 Module README](./docs/guides/customizing-module-readmes.zh-TW.md)。
 - **[CLI 參考](./docs/reference/cli-reference.zh-TW.md)** —— 命令、產生的專案佈局與架構；設定欄位見[設定參考](./docs/reference/configuration.zh-TW.md)。
 
 ## 貢獻
@@ -192,8 +194,6 @@ Prospec 的獨特貢獻：**cli-first SDD、Skills 只留判斷** — CLI 執行
 ---
 
 <div align="center">
-
-**用心為 AI 驅動開發社群打造**
 
 [回到頂端](#prospec)
 

@@ -94,7 +94,7 @@ your-project/
 
 - **`prospec quickstart [options]`**
   - **核心用途**：新專案快速引導，串接 `init` 與 `agent sync`。
-  - **執行行為**：需在 git repository 內執行（新專案先 `git init`；產生 Knowledge 前先用 `git add` 將原始碼檔案 stage）。自動執行前置步驟並跳過已完成項目；完成後提示在 AI Agent 內執行 `prospec-quickstart` 進行觸發詞在地化與知識庫生成。
+  - **執行行為**：在 git repository 內執行。新專案先執行 `git init`，產生 Knowledge 前用 `git add` 暫存原始碼檔案。若已有 `.prospec.yaml`，Quickstart 會略過 `init` 並重新執行 `agent sync`。接著依提示在 AI agent 內執行 `prospec-quickstart`，將觸發詞在地化並產生 Knowledge。
   - **選項**：支援與 `init` 相同的 `--name`、`--agents`、`--language`、`--trust-zone-language` 選項。
 
 - **`prospec upgrade [--cwd <dir>]`**
@@ -244,7 +244,7 @@ Entry Points、Dependencies、Config Files 沒有逐語言覆寫機制——未�
 | `prospec change delegate [options]` | 在 review／verify 委派代理 spawn 前發票、返回時以 `--receive` 收件，或以 `--spawn-failed` 結束並記 WARN；只偵測與保存，絕不寫入工作樹、index、HEAD 或 refs |
 | `prospec review merge --findings <file> [options]` | 將審查 JSON 發現合併進累積 `review.md` 表格（review 委派未結清時拒絕） |
 | `prospec verify context --change <name>` | 投影確定性驗證上下文（`verify-context.json`），固定基準、規格、提案、程式碼快照與測試事實 |
-| `prospec verify record [options]` | 彙整機器與判斷維度計算評級（S/A/B/C/D），依據上下文與基準核對，達標時推進 verified（verify 委派未結清時拒絕） |
+| `prospec verify record [options]` | 彙整機器與判斷維度計算評級（S/A/B/C/D），依據上下文與基準核對，達 S 或 A 時推進至 `verified`（verify 委派未結清時拒絕） |
 | `prospec learn upsert --lesson <file> [options]` | 冪等寫入經驗帳本，依規則判定是否晉升 Playbook |
 | `prospec learn playbook --station <s> [--modules <m,…>] \| --modules <m,…> \| --id <PB-NNN>` | 唯讀的 Playbook 目錄與本站正文；亦支援舊的模組選取及按 id 讀取 |
 | `prospec learn yield [options]` | 從已封存審查計算鏡角產出率統計與淘汰建議 |
@@ -254,7 +254,7 @@ Entry Points、Dependencies、Config Files 沒有逐語言覆寫機制——未�
 
 ##### Escalation 與有界重試
 
-`status --json`、`change log --json`、`review merge --json` 與 `verify record --json` 提供結構化結果。寫入命令的拒收走 stderr 並回傳 exit 1，包含已保存與僅觀察到的事件、部分寫入旗標及原始 cause。
+`status --json`、`change log --json`、`review merge --json` 與 `verify record --json` 提供結構化結果。命令處理函式拒絕請求時將錯誤寫至 stderr 並回傳 exit 1。Escalation 錯誤區分已保存與僅觀察到的事件，並回報部分寫入狀態。解析輸出前先檢查 exit code。即使指定 `--json`，參數錯誤、命令執行前的專案設定與 Git work tree 檢查仍可能回傳純文字。
 
 `quality_log` 是 lifetime ledger；所有 reader 都使用同一份 `workflow.max_station_retries`。ordinal ≥ 2 的 pending event 只提供 re-scope、abandon、break-glass，推薦 re-scope。只有明確 composed WARN 中非空的 `Manual override: <reason>` 能授權目前事件與 station 的一次新 attempt；report warning 與 legacy 未綁定 marker 都不構成授權。Accepted replay 不耗用 grant；事件解決時未用 grant 到期，新事件不能沿用。測試 gate 仍然獨立。
 
@@ -323,7 +323,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - 以該 `tokens:` 行量測本 repository（2026-09-27）：Constitution 全文 3,949 tokens；story／plan／tasks／review 切片分別為 1,797／1,627／1,649／1,627。
 
 - **`prospec archive <name...> [--dry-run]`**
-  - **核心用途**：對已驗證（`verified`）的變更執行確定性歸檔與規格合併。
+  - **核心用途**：封存 `verified` 的變更。舊版記錄可以用 `--allow-incomplete` 略過 `metadata-completeness` 這一項檢查。若有待處理的 escalation，或最新評級為 B、C、D，仍無法封存。
   - **執行行為**：
     - 將完整 bundle 複製、驗證並發布至 main worktree 對應專案的 `.prospec/archive/{date}-{name}/`，再清理來源；產生 `summary.md` 骨架並設定 `status: archived`。使用回傳的 `archivePath` 與 `archiveIdentity`，勿自行推導日期或 cwd 路徑。Spec／Knowledge 寫入仍位於執行的來源專案。
     - 執行 Feature Spec 機械式同步：將 delta-spec 中的 `**Spec:**` 區塊合併進正式規格，並在 stderr 輸出兩份工作清單（保留原規格 body 的 REQ 清單，以及被取代且漏掉既有 `WHEN/THEN` 條點的清單）。
@@ -350,14 +350,15 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
 
 - **`prospec change scale <quick|standard|full|backfill> [--change <name>]`**
   - **核心用途**：寫入已選定的複雜度 scale，就地更新 `metadata.yaml` 並保留原有註解。Draft-First 自主選擇，interactive 模式由人類決定，`prospec change auto-draft` 依觸發的 check 指派；此命令寫入明確提供的 scale。
+  - 離開 `story` 後，變更 scale 必須保留必要的規劃站。`standard` 與 `full` 的規劃站相同，可以互換。若要切換到 `quick` 或 `backfill`，或從這兩種 scale 改成其他規模，請另開 story。如果變更目錄已有新 scale 禁止的檔案，CLI 也會拒絕切換。
 
 - **`prospec change related-modules [module...] [--no-related-modules] [--change <name>]`**
   - **核心用途**：以給定清單取代既有變更 `metadata.yaml` 的 `related_modules`——`prospec change story` 建立變更之後，這是它唯一的寫入者。
   - **執行行為**：每個名稱都必須是已註冊模組（`module-map.yaml` 的條目；沒有 map 時為 `modules/<name>/` 目錄），不分大小寫比對，並以模組自己的拼法寫入；module-map 無法讀取、解析或驗證，或解析到 knowledge root 之外時，以該原因拒收。這是完整取代：可移除已註冊項目，以 `--no-related-modules` 明確寫入 `[]`。省略清單與 empty flag，或同時提供兩者，都會拒收。Legacy 缺席 scope 即使改為 `[]` 也會實際寫入；已宣告的相同清單重跑則保持位元組不變。拒收不改動檔案；保留 lifecycle 與無關欄位，不新增 reason、history 或 `quality_log`。依實際 committed range 與 uncommitted diff 對帳 proposal；承諾不變的歸屬更正屬於 bookkeeping，需求縮減仍須遵循人類 re-scope 與 scenario amendment 規則。宣告不證明完整性，也不覆蓋獨立 REQ 分類與 affected-module unions。
 
 - **`prospec change status <to> [--change <name>]`**
-  - 每次只能前進到適用的下一站。story 之後變更 scale 必須保留原有的規劃站。直接進入 tasks 或 implemented 也須取得前一規劃站的 PASS 或 WARN。implemented 須有 tasks.md，backfill 則須通過晉升 scaffold 檢查，且須確認 trust zone 沒有未提交的變更。pending escalation 會阻擋前進、記錄 review 基準及封存。`--allow-incomplete` 無法略過 pending escalation 或已知的最新 B/C/D。正式評級只接受 implemented 或 verified 執行的 `prospec verify record`，不可用 `change log` 組裝。
-  - **核心用途**：單向推進生命週期狀態（逆向或非法躍遷將被拒絕並列出合法目標）。
+  - 每次只能前進到適用的下一站。若有待處理的 escalation，須先解決才能前進。離開 `plan` 或 `tasks` 須取得該站 verifier 的 PASS 或 WARN。進入 `implemented` 須有 `tasks.md`，backfill 則須通過晉升 scaffold 檢查，且須確認 trust zone 沒有未提交的變更。
+  - 重複指定目前可設定的狀態不會改動檔案。逆向請求會提示下一個合法目標，或告知已無可用目標。若向前跳過必要站別，CLI 會提示執行 `prospec status`。`verified`、`archived`、`abandoned` 分別只能透過 `prospec verify record`、`prospec archive`、`prospec change abandon` 設定。
   - **`implemented` 的測試閘門**：除了所有 code task 已勾選，變更還需要一筆 fresh green `test_attempt`——最新 attempt 以 exit 0 通過、與其 `test_provenance` 連結、且對應目前 snapshot。缺失、過期（stale）、執行中或失敗的證據會被拒絕（exit 1）並印出補救指令 `prospec check --record-tests --change <name>`，metadata 不變。兩種明確豁免會以 `tests: not-adjudicated` WARN 放行（producer `prospec-test-gate`，依入口與原因去重，與 status 同一次 metadata 寫入）：無可解析的測試命令，或已證明的 backfill（存在 `backfill-draft.md`）。已知的非零失敗絕不豁免；單靠 `scale: backfill` 不會帶來任何放寬。
 
 - **`prospec change abandon <name> --reason <text> [--overturned <field>]`**
@@ -367,13 +368,13 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **Submodule**：專案內乾淨的 submodule 會記錄在 `preservation/gitlinks.json`——路徑，以及 HEAD 記錄、index 記錄與 submodule 實際 checkout 的 commit（不存在或未初始化時為 null）——不會當成保存的檔案；submodule 內有未 commit、未追蹤、skip-worktree、assume-unchanged 或 unmerged 的工作，或 submodule 目錄非空卻沒有 `.git` 時會拒絕。還原記錄的 pin 需要該 commit 仍然存在：`git submodule deinit` 會保留 module 的 repository，但只存在於 detached HEAD 上的 commit，在 HEAD 移走、garbage collection 清掉之後就會遺失。
 
 - **`prospec change log --skill <station> (--result <PASS|WARN|FAIL> | --verifier-report <file> | --signoff <option>) [options]`**
-  - **核心用途**：在 `metadata.yaml` 追加一筆結構化的 `quality_log` 記錄。
+  - **核心用途**：在 `metadata.yaml` 追加一筆結構化的 `quality_log` 記錄。`--skill prospec-verify` 不能搭配 `--grade`。只有 `prospec verify record` 能記錄正式驗證評級。
   - **選項**：支援 `--warning <w>`、`--grade <g>`、`--dimension n=r`、`--criticals-found <n>` 等參數，欄位順序固定；自由文字由 yaml 函式庫以 YAML 資料序列化（僅在 YAML 語法需要時加引號），metacharacter 不會破壞檔案；此命令寫的是 YAML 而非 Markdown 表格，不做表格跳脫。針對 `prospec-review`，`--criticals-found`、`--criticals-fixed` 與 `--majors` 旗標僅作為期望值稽核輸入而非直寫：與 `review merge` 所記錄的 CLI 真值不符時會追加 `log_mismatch` 警告並將結果至少提升為 `WARN`（不覆寫已記錄之真值），且追加的關輪記錄本身不帶計數欄位。
   - **`--verifier-report <file>`** 接受 JSON 報告，包含 `PASS`、`WARN` 或 `FLAWS` 的 verdict、evidence 和選填的 warnings。CLI 在寫入前拒絕無效報告。此選項是單一判定來源，與 `--result` 及組合式欄位互斥。`FLAWS` 記為 `result: FAIL`，後續依既有重試與 escalation 規則處理。附理由的 Break-Glass 授權只允許針對待處理事件重試一次，原判定仍然有效。
     - 完整 plan 稽核與 tasks 報告沿用原格式。省略 `kind`，提供該站的全部 dimensions，每一維包含 result 與 rationale。每則 rationale 與 warning 皆須為單行且符合長度上限。
     - 確認 plan 修正時，將 dimensions 換成 `kind: "confirmation"`、`base_attempt_id`、`plan_sha256` 與 `delta_sha256`（目前兩份 UTF-8 檔案的 SHA-256，以小寫十六進位表示）、至少一筆 `{item, fixed}` 的 `fixes` 陣列、`diff_check` 與 `spec_check`。任一筆為 `fixed: false` 就須判為 `FLAWS`。基準採最近一次明確標記為完整稽核且判為 `PASS` 或 `WARN` 的已受理 plan 報告之 `attempt_id`。確認通過後沿用同一基準。若後續 plan 報告判為 `FLAWS`，則須重新完整稽核。full 規模的 `candidates/decision.json` 還須保有與基準相同的有效推薦方案。
-    - 統計 `quality_log` 時，篩選帶 `verifier_verdict` 的 plan 報告，依 `verifier_kind`（`full` 或 `confirmation`）分組。未標種類的舊報告計入完整稽核，保留既有簽核規則，但不能作為確認基準。兩類報告都以 `audited_plan_digest` 綁定 `plan.md` 與 `delta-spec.md`，有有效推薦方案時另記為 `audited_option`。重送已受理的嘗試會回傳原收據，不增加輪次。即使中途的 `WARN` 已導向簽核，仍須先完成所有必修項目與確認再請求簽核。
-  - **`--signoff <option>`**（僅限 `--skill prospec-plan`，且須有人類明確指示）：記錄人類的 plan 簽核——`scale: full` 簽候選方案，其他有 plan 的 scale 簽 `plan`（被審核的 plan 版本，不讀候選檔）。前置驗證在發布前拒絕不符合下列條件的輸入：該 scale 有 plan、最新 plan verifier 結果為 PASS/WARN、已記錄 plan verifier 報告（Break-Glass 記錄未稽核任何內容）且其標記的 plan.md＋delta-spec.md 版本就是目前版本。簽候選方案時另須 `candidates/decision.json` 通過 schema、option 等於其 `recommended_option` 與最新報告的 `audited_option`（要改選其他方案，須先修訂 plan 與 decision 並重新記錄 verifier），且整組候選通過 `prospec validate candidates`（因此非 hybrid 的 option 必有有效的 `candidates/<option>.json`）；`scale: full` 不接受 `plan`。接受後，候選方案會把 decision.json 的 `graded_by` 設為 `human`，並追加一筆帶 `signoff_option` 與 `signoff_plan_digest` 的 PASS 記錄；`--warning` 為人類備註。簽核在 decision 發布前與 metadata claim 內重驗 metadata、plan/delta、config 及 candidate 輸入，包含 rename 前的最後檢查。之後發現的衝突可能留下已發布的 decision，而 metadata 尚無簽核；路由仍以 `quality_log` 為權威。與 `--result`、`--verifier-report` 及組合式欄位互斥。
+    - 統計 `quality_log` 時，篩選帶 `verifier_verdict` 的 plan 報告，依 `verifier_kind`（`full` 或 `confirmation`）分組。未標種類的舊報告計入完整稽核，保留既有簽核規則，但不能作為確認基準。兩類報告都以 `audited_plan_digest` 綁定 `plan.md` 與 `delta-spec.md`，有有效推薦方案時另記為 `audited_option`。只有 `scale: full` 會在寫入 plan 報告前重新檢查候選檔。重送已受理的嘗試會回傳原收據，不增加輪次。即使中途的 `WARN` 已導向簽核，仍須先完成所有必修項目與確認再請求簽核。
+  - **`--signoff <option>`**（僅限 `--skill prospec-plan`，且須有人類明確指示）：記錄人類的 plan 簽核——`scale: full` 簽候選方案，其他有 plan 的 scale 簽 `plan`（被審核的 plan 版本，不讀候選檔）。前置驗證在發布前拒絕不符合下列條件的輸入：該 scale 有 plan、最新 plan verifier 結果為 PASS/WARN、已記錄 plan verifier 報告（Break-Glass 記錄未稽核任何內容）且其標記的 plan.md＋delta-spec.md 版本就是目前版本。簽候選方案時另須 `candidates/decision.json` 通過 schema、option 等於其 `recommended_option` 與最新報告的 `audited_option`（要改選其他方案，須先修訂 plan 與 decision 並重新記錄 verifier），且整組候選通過 `prospec validate candidates`（因此非 hybrid 的 option 必有有效的 `candidates/<option>.json`）；`scale: full` 不接受 `plan`。接受後，候選方案會把 decision.json 的 `graded_by` 設為 `human`，並追加一筆帶 `signoff_option` 與 `signoff_plan_digest` 的 PASS 記錄；`--warning` 為人類備註。簽核時會在 metadata claim 內重驗 metadata、plan/delta 與 config，包含 rename 前的最後檢查。簽核候選方案時還會重驗候選檔，並在發布 decision 前執行這些檢查。之後發現的衝突可能留下已發布的 decision，而 metadata 尚無簽核；路由仍以 `quality_log` 為權威。與 `--result`、`--verifier-report` 及組合式欄位互斥。
   - **發布失敗**：`METADATA_WRITE_FAILED` 與 `SIGNOFF_WRITE_FAILED` 以非零碼結束。Text 與 JSON 揭露相同的實際進度：`error.publication.metadata: { metadataPath, claimPath, metadata_published }` 與 `error.publication.signoff: { metadataPath, decisionPath?, decision_published, metadata_recorded }`（適用時才出現各項）。Metadata rename 成功後若 claim cleanup 失敗，仍回報 `metadata_published: true`，簽核亦為 `metadata_recorded: true`。已發布的 decision 保留，不執行 rollback 或自動重試；先檢查 `prospec status` 與目前輸入再重試。Abandon error 的 private-staging metadata 已發布不代表 terminal bundle 已發布；須保留外層 operation 的 paths 與 phase 判讀。
   - **共用 metadata 發布**：參與協定的 metadata Document writers 使用 target-adjacent exclusive claim。Claim 忙碌時立即拒絕並列出路徑，只有持有者才釋放自己的 claim。當機後須先確認 writer 已結束，再人工處理遺留 claim；不自動 unlock。plan 報告與簽核另在 metadata claim 內重查輸入；共用 claim 不替其他 writers 增加 revision checks，也不構成跨檔 transaction。
   - **Metadata 保留**：可擴充 metadata objects 保留 unknown values，涵蓋 escalation variants、accepted receipts 與 abandonment 子記錄。Modeled object 層的 own `__proto__` 會拒收；opaque unknown values 與 raw `test_policy` 不做遞迴檢查並保留原值。Retry links 維持封閉，fresh-evidence policy 驗證保持 strict。Append 不動其他 entries；same-round counts 保留 unknown nodes／comments 並清除省略的 modeled fields；若保留的 alias 指向將被取代的 node，則拒收 metadata update，所有取代 owned subtree 的 writer 皆適用。freeze／amend 保留 baseline／history extras。新的 provenance、完整 test-attempt snapshot 或 terminal abandonment 會取代其 owned subtree，包含舊 extras。Document writer 保留未觸及註解；object writer 保留值，不保留 YAML 排版或註解。
@@ -404,7 +405,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **測試閘門**：在輸入與輪次順序的拒絕（不寫任何檔案）之後，每次合併都要求該變更的 fresh green `test_attempt`，或兩種明確豁免之一（無可解析的測試命令、已證明的 backfill），豁免時以 `tests: not-adjudicated` WARN 合併。初始測試拒絕以 exit 1 結束並印出 `prospec check --record-tests --change <name>`；可寫入 `review.md` metrics 註解內有界的測試失敗 metrics（`test_failures`、`test_failure_ids`）——絕不合併 findings 或推進輪次。計數的是 review merge 自身觀測到的不同失敗 attempt（同一 attempt id 重放不重複計數、fresh green 會重設、豁免或迴圈換代不會）；達預設門檻 3 時拒絕同時回報 `persistent_test_failure` 與 `ESCALATE_TO_HUMAN`。沒有門檻旗標。metrics 註解格式錯誤或重複時在任何寫入前拒絕。 豁免 WARN 已寫入後，若後續操作拒收，該 WARN 仍會留存並回報 warning-only 結果。依拒收原因確認已完成的寫入；已寫入的 artifact 會留在磁碟上。
   - **Lens 宣告**：成功 merge 且提供 `--lenses` 時，累積的已知別名改用 canonical ID，未知名稱保留字串與順序；省略時不改既有宣告，拒絕的要求不進行正規化。Finding labels、identity、evidence 與 receipt digest 保留原始語意。
 
-  - **審查交接** — 摘要只詳列本輪送入的 critical，計數包含重列的 fixed 項目。空陣列會保留先前的發現。合併成功後，若 `review.md` 合併表還有未解決的 critical 或 major，或觸發熔斷，結果為 WARN。先處理熔斷。CLI 的輪數上限針對未解決的 critical。到達上限時若只有 major 阻擋交接，`prospec-review` 也會停止並交由人處理。完整審查通過後，這個 skill 才記錄供 verify 使用的 baseline。直接執行 `check --record-review` 須符合最新一次 PASS merge 的輸入且沒有待處理的升級事件。
+  - **審查交接** — 摘要只詳列本輪送入的 critical，計數包含重列的 fixed 項目。空陣列會保留先前的發現。合併成功後，若 `review.md` 合併表還有未解決的 critical 或 major，或觸發熔斷，結果為 WARN。先處理熔斷。CLI 的輪數上限針對未解決的 critical。到達上限時若只有 major 阻擋交接，`prospec-review` 也會停止並交由人處理。若有 critical 或 major 需要修正，Skill 會在同一批修完所有未解決的 minor。首次完整審查通過時，列出剩餘 minor、記錄 baseline 並停止。直接執行 `check --record-review` 須符合最新一次 PASS merge 的輸入且沒有待處理的升級事件。
   - **輪數限制** — `round` 是累積編號。以 `in_loop` 對照 `critical_threshold`（JSON 的 `circuitBreaker.reviewRounds` 和 `maxReviewRounds`）。每次 merge 適用 `--max-rounds`（預設 3，範圍 1–5）、`--max-flips`（預設達 2 次觸發）、`--max-fix-induced-ratio`（預設嚴格大於 0.5 觸發）。觸發時停止並交由人處理。自累計第二個事件起，若仍有待處理的升級事件，每次新嘗試須有該事件及站別尚未使用的授權。重播不消耗授權。即使已取得授權，迴圈內達第 5 輪仍須停止。同輪更正以 `--round` 指定當前輪次，遵守既有閘門。若此時修正需要再開一輪，請重新規劃或結束。
   - **收斂**：歷史 ratio（所有非 dismissed findings，包含已 resolved）與 oscillation trials 均保留。完整合併 snapshot 為 all resolved（含空表），或 unresolved rows 全為已知 `minor`／`major` 且明確 `round_activity=false` 時，僅抑制這兩類觸發。未知 unresolved severity 或缺少 activity 不足以判定為 inactive；缺省／未知 status 仍視為 unresolved。新增、重新開啟或 severity 提升會使整輪保持 active。這不豁免 `persistent_test_failure`、fresh-test gate 或 current-event admission：需要 review grant 時，必須先取得授權，接受且未觸發 breaker 的 attempt 才解除 pending review event；review grant 不授權 verify，verify 仍執行自身 gates。
   - **當輪活動**：CLI 擁有的 `round_activity="true|false"` 必須搭配有效正安全整數 `round`；不合法的顯式值在寫入前拒收。新輪依 merge activity 初始化；同輪 true 不可清除，false 遇到活動變 true，legacy 缺值保持 unknown，除非活動使其變 true；duplicate-id 後續更新不能抹除中間活動。未改變的 advisory 重報與純文字／位置更新不算活動。相符的 artifact-only repair 與 current accepted replay 沿用保存值；metrics splice 與 receipt digest 保留活動，較舊的 accepted replay 不覆蓋較新 artifact 或 metadata。
@@ -422,7 +423,8 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
 - **`prospec verify record --dimension <name>=<result>... | --dimensions <file> [options]`**
   - **核心用途**：計算驗證評級（S/A/B/C/D）、核對裁決上下文與證據一致性，並記錄結構化驗證紀錄。
   - **重點條列**：
-    - 機械維度自讀 `prospec-report.json`，判斷維度由參數或 JSON 檔案傳入（`--dimensions`）。
+    - 在 `implemented` 或 `verified` 執行。除已證明的 backfill 外，這個變更須通過 `review-provenance`。
+    - 判斷維度須剛好包含 `delta-spec-compliance`、`constitution` 與 `design`。設計不適用時填 `design=not-applicable`。逐項傳入 `--dimension` 時須加上 `--graded-by fresh-subagent` 或 `--graded-by in-session`。使用 `--dimensions <file>` 時，改在 JSON 陣列的每一筆記錄填寫 `graded_by`。
     - 不論輸入形式（`--dimensions` 檔案或 `--dimension` 旗標），都在任何其他拒收之前結清 verify 委派：grader 票據尚未收件或已被拒收即拒絕並不寫入任何檔案；一般輸出必定帶一行 delegation 揭露。
     - **Constitution 規則下限**：`constitution_rules[]` 中每條 `WARN`／`FAIL` 都會成為 constitution 彙總判定的下限；inventory severity 為 `MAY` 的規則除外，MAY 違規只是 informational note，不影響評級。
     - **Proven backfill debt**：具備 `scale: backfill` 與 `backfill-draft.md` 時，`constitution_rules[]` 只有 raw `FAIL`／`WARN` 規則可加上 `applicability: pre-existing-code`，並須以非空 `statement` 說明既有程式碼、非本次引入的理由與本次 artifacts 的合規證據。主張 debt 時須完整列出目前每條已知規則且各一次；unknown、duplicate 或 missing rules 一律拒絕。Current-artifact 或 mixed-scope 規則仍適用。只有合法 debt-rule floor 視為 informational；aggregate Constitution FAIL（含 legacy flags）、獨立 severity floors 與實際 tests FAIL 仍參與評級。test-provenance 僅豁免（缺少或過時）的測試紀錄記為 `tests: not-adjudicated`，不會是 PASS。Raw rules、machine ledger 與 statements 保留在 `verify.md`；CLI 驗證 payload 結構，不證明判斷的歷史真實性。Baseline gaps 保持 `not-adjudicated`，既有 grade caps 仍適用。
@@ -431,7 +433,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
       - 逐一評定 delta-spec 中的每一項正式需求。缺交的 REQ 會由機器自動補為 `not-adjudicated`。
       - **結果 Floor 與 Reducer**：任一 item 或 deviation finding 判定為 `FAIL` 時，綜合結果最低為 `FAIL`；任一項為 `WARN` 時最低為 `WARN`；未裁決或缺交項補為 `not-adjudicated`（且評級 S 不可達）；不論缺交項多寡，皆整合成單一維度級的 gap warning 扣除 Grade A 容許額度。
       - **Legacy 輸入**：未帶 `context_id` 的舊版輸入不會推導出任何逐 REQ PASS；如實揭露未裁決狀態並保留顯式 FAIL。
-    - 評級達 S 或 A 時自動將狀態推進至 `status: verified`。
+    - 評級 S 或 A 會讓 `implemented` 前進至 `verified`。若後續重評為 B、C 或 D，狀態仍為 `verified`，但須重新取得 S 或 A 才能封存。
 
 - **`prospec learn upsert --lesson <file> [--today <date>]`**
   - **核心用途**：向經驗帳本（`_lessons-ledger.md`）冪等寫入教訓記錄。
@@ -571,7 +573,7 @@ claude mcp add -s user prospec-b -- prospec mcp serve --cwd /path/to/B
     - Metadata 發布失敗（`METADATA_WRITE_FAILED`）以非零碼結束；使用 `--json` 時，此類新 typed error 走 structured stderr，`error.publication.metadata` 揭露實際 `metadata_published` 與 target／claim paths。已發布的 attempt／provenance 事實保留，cleanup 失敗亦同。測試行程退出碼與記錄失敗分開判讀。一般 report JSON 與原有 superseded／validation `recorded: false` 結果維持既有行為。
 
 - **`prospec check --record-review [--change <name>]`**
-  - 限 implemented 或 verified。最新接受的 `prospec review merge` 結果須為 PASS，且收據須與 review.md、程式碼及 delta 相符。舊收據缺乏證明時，重新審查並執行 merge 後再記錄。
+  - 限 `implemented` 或 `verified`，且不可有待處理的 escalation。最新接受的 `prospec review merge` 結果須為 PASS，且收據須與 `review.md`、程式碼及 `delta-spec.md` 相符。舊收據缺乏證明時，重新審查並執行 merge 後再記錄。用 `--graded-by fresh-subagent` 或 `--graded-by in-session` 記錄審查者實際使用的 context。
   - **核心用途**：記錄該變更的審查基線（程式碼 digest）與 `delta-spec.md` 指紋，供後續驗證 `review-provenance` 與 `delta-spec-provenance`。
   - **發布失敗**：`METADATA_WRITE_FAILED` 以非零碼結束；使用 `--json` 時，此類新 typed error 走 structured stderr，揭露實際 `metadata_published` 與 target／claim paths。已發布的 baseline 在 cleanup 失敗後仍保留。一般 report JSON、原有 `recorded: false` 或其他 error 行為維持不變。
 
@@ -614,9 +616,9 @@ Review、`implemented`、`test-provenance` 與 verify 共用測試閘門。通�
 
 #### 檢查結果與驗證裁決
 
-誠實規則：料源不可用時檢項降級為 `skipped` 並附明確原因 —— 絕不偽裝 PASS；語意層的 spec↔code 一致性仍屬 `prospec-review`（報告恆標 `not-checked`）。`prospec-verify` 在開發期消費同一份報告，開發者與 CI 閘門看到的永遠是同一份事實，且零 token。
+`prospec check` 回報結構性問題。規格與程式碼的語意一致性仍由審查者判定，報告標為 `not-checked`。驗證時，`prospec verify record` 會根據目前輸入重新檢查漂移，先前儲存的 `prospec-report.json` 僅供參考。
 
-**verify 由誰裁決** —— 在 verify 站，這份報告不是參考而是裁決。任務完成率、Knowledge、測試三個維度**由本引擎裁決**：verify 逐字採用各檢項狀態、不得改判，因此這三個判定在無 LLM 參與下即可重現。沒有機械 oracle 的兩個維度——delta-spec 合規與設計符合度——維持機率判斷，並在 **fresh context**（未寫過這段程式的獨立審查者）中評定；Constitution 稽核則對半拆分：嚴重度與規則清冊取自機器清冊，違反與否仍是人／LLM 的判斷。引擎無法執行時，機械維度標為 `not-adjudicated`（絕不 PASS），且 grade S 不可達。
+CLI 判定任務完成度、Knowledge 與測試結果。機器維度的檢查若略過或無法證明，記為 `not-adjudicated`，會計入警告額度，無法取得 S。若 CLI 本身無法執行，驗證就會停止。審查者依據證據判定 delta-spec 合規性、是否違反 Constitution 及設計符合度。任一判斷維度採 `in-session`，評級上限即為 A。
 
 #### 調整 `knowledge-size` 預算
 

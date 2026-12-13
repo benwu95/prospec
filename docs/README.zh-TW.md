@@ -18,7 +18,7 @@
 
 ## 指南
 
-- [升級 Prospec](./guides/upgrading.zh-TW.md) —— 兩段式升級、2.0 的變動，以及從 1.3 升級。
+- [升級 Prospec](./guides/upgrading.zh-TW.md) —— 更新 CLI 與 Skills、[在 2.13.0 接續進行中的工作](./guides/upgrading.zh-TW.md#升級至-2130)，以及從舊版遷移。
 - [Backfill](./guides/backfill.zh-TW.md) —— 把既有程式碼的行為納進規格信任區。
 - [客製化 Module README](./guides/customizing-module-readmes.zh-TW.md) —— 在模組知識中登錄專案
   自訂段落。

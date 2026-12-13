@@ -17,8 +17,9 @@ To add project-specific custom sections (e.g. `## Team Ownership`, `## Security 
 - **`Content`**: One-line description of the section's purpose — what it is for and what belongs in it, so an agent knows how to fill it.
 - **`Applies To`**: `all` or a comma-separated list of module names.
 - **`Required`**: `required` (enforced during validation) or `optional`.
+- **`MCP Visibility`** must be `included`. MCP returns the full module README, including custom sections.
 - **`Content Format`**:
-  - `field-table`: Strict 2-column key-value table (`| Field | Value |`).
+  - `field-table`: Use the exact header `| Field | Value |` and at least one data row. Both cells in each row must be non-empty.
   - `markdown`: Freeform Markdown text.
 
 In the target module's `modules/{module}/README.md`, implement the section within `<!-- prospec:user-start -->` and `<!-- prospec:user-end -->`:
@@ -36,7 +37,7 @@ In the target module's `modules/{module}/README.md`, implement the section withi
 <!-- prospec:user-end -->
 ```
 
-Validate conformity at any time:
+Match the marker ID and heading to the registry. The example adds only `team-ownership`. In `auth` and `services`, also add a `security-rules` block headed `## Security Rules` before validating.
 ```bash
 prospec validate module-readme <module-name>
 ```

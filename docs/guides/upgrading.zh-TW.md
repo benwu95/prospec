@@ -1,17 +1,13 @@
 # 升級 Prospec
 [English](./upgrading.md) • [文件](../README.zh-TW.md)
 
-當發布新版 prospec 時，先更新執行檔：
+升級專案前先更新 CLI。Windows、手動下載或使用專案釘選依賴的使用者，請參閱[安裝說明](../getting-started.zh-TW.md#1-安裝)。macOS 或 Linux x64 可用以下指令安裝最新版本。
 
 ```bash
-# 若使用獨立執行檔（推薦）：重新執行安裝腳本
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
-
-# 若釘選為專案 devDependency：
-npm install -D github:benwu95/prospec     # 或：pnpm add -D github:benwu95/prospec
 ```
 
-接著透過兩步驟將既有專案平滑升級——先執行決定性的 CLI 指令，再由 AI Agent 進行語意遷移與確認：
+在 Agent 的 shell 執行 `prospec --version` 確認版本，接著在 `.prospec.yaml` 所在目錄執行下列兩個步驟。
 
 ```bash
 prospec upgrade                  # 步驟 1：CLI（zero-LLM）自動同步基礎設施與盤點檔案
@@ -25,19 +21,18 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 ## 步驟 1：`prospec upgrade`（CLI 確定性處理）
 - **版本記錄**：就地合併更新 `.prospec.yaml` 中的 `version` 欄位，完整保留使用者註解與排版。
 - **Agent 與範本同步**：自動重跑 `agent sync`，將各 Agent 設定與 Skills 刷新至最新版範本。
-- **重新掃描**：以最新掃描邏輯重新產生 `ai-knowledge/raw-scan.md`。
+- **重新掃描**：嘗試重新產生 `ai-knowledge/raw-scan.md`。若掃描失敗，已更新的版本與 Agent 同步結果仍會保留。
 - **補建缺漏檔案**：以 `prospec init` 初始範本補建新版本新增的 init 檔案（採 skip-if-exists 策略，絕不覆寫或變更任何既有檔案內容）。
 - **產出遷移報告**：輸出版本差異、文件庫存清單（docs inventory）以及新 Skill 觸發詞缺口。
 
 ## 步驟 2：`prospec-upgrade`（AI Agent 判斷與遷移）
 - **格式遷移**：依據 docs inventory 逐檔比對最新範本，若既有檔案格式漂移則提議更新，**逐檔徵詢使用者同意**（絕不擅自覆寫自訂內容）。
 - **內容補齊**：為 CLI 剛補建的基礎檔案填入專案真實內容（例如 `index.md` 的模組表格）。
-- **觸發詞在地化**：依專案的 `artifact_language` 為新增的 Skills 自動補齊在地化觸發詞（`skill_triggers`）。
-- **二次同步**：完成調整後自動重跑 `agent sync`，確保所有 Agent 立即生效。
+- **觸發詞在地化** — 非英文專案缺少觸發詞時，Skill 會提議缺漏的 `skill_triggers` 與 `skill_exclusions` 翻譯，經核准才寫入。變更後會重跑 `prospec agent sync`。
 
 > [!TIP]
 > - **舊版檔案清理**：若從早於 1.0 的舊版 Prospec 升級，完成升級同步後可手動清理不再使用的舊版檔案與目錄：`GEMINI.md`、`.gemini/skills/`、`.codex/skills/`、`.github/copilot-instructions.md` 與 `.github/instructions/`。
-> - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。新增 Skill 後若想單獨檢查或在地化觸發詞，只需直接執行 `prospec agent sync`，系統會明確列出缺少的條目供填補，完全無需重新建立設定檔。
+> - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。若要自行補齊翻譯，請將 `prospec agent triggers` 的輸出存成檔案，翻譯各欄位值後執行 `prospec agent triggers --write <file>`，再執行 `prospec agent sync`。
 
 ## 升級至 2.13.0
 
@@ -45,7 +40,7 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 
 若有進行中的 change，請執行 `prospec status` 並依照指示進行下一步。若缺少必要的 plan 或 tasks verifier 報告，請執行對應的 Skill，取得並記錄 PASS 或 WARN 後再前進。即使 `workflow.pause_at` 未要求人工簽核 plan，也適用這項規則。
 
-若指令碼直接寫入工作流程狀態，請改用 `prospec verify record` 進入 `verified`。封存前須處理待決的 escalation，若上次評級低於 A，請重新驗證並取得 S 或 A。升級後執行 `prospec check --strict`。
+檢查記錄審查或驗證證據的自動化指令碼。`prospec check --record-review` 現在要求最近一次 `prospec review merge` 通過，且符合目前的輸入與 `review.md`。若有變動，請重新審查。用 `prospec verify record` 記錄評級並進入 `verified`。即使使用 `--allow-incomplete`，封存前仍須處理待決的 escalation，若上次評級低於 A，請重新驗證並取得 S 或 A。升級後執行 `prospec check --strict`。
 
 ## 升級至 2.12.0
 

@@ -12,9 +12,9 @@
 
 *Project-local specs, rules, and change history · Skills guide judgment · the CLI executes deterministic steps*
 
-[繁體中文](./README.zh-TW.md) • [Quickstart](#quickstart) • [Why Prospec?](#why-prospec) • [Documentation](./docs/README.md) • [How It Works](./docs/concepts/how-it-works.md) • [CLI Reference](./docs/reference/cli-reference.md)
+[繁體中文](./README.zh-TW.md) • [Website](https://benwu95.github.io/prospec/) • [Quickstart](#quickstart) • [Why Prospec?](#why-prospec) • [Documentation](./docs/README.md) • [How It Works](./docs/concepts/how-it-works.md) • [CLI Reference](./docs/reference/cli-reference.md)
 
-**This project is a fork of [ci-yang/prospec](https://github.com/ci-yang/prospec)**
+[Latest release](https://github.com/benwu95/prospec/releases/latest) • [Upgrade an existing project](./docs/guides/upgrading.md)
 
 </div>
 
@@ -42,13 +42,13 @@ Three pieces work together:
                           transitions, quality-log writes, drift checks, grading, spec sync
 ```
 
-- **Skills** run the workflow's JUDGMENT inside your agent — interviews, prose, reviews, verdicts — the day-to-day surface.
-- **AI Knowledge** is progressive project memory the Skills read and grow with each change.
-- **CLI** is a required standalone executable IN the runtime loop: every deterministic operation the Skills need — bootstrap, scaffolds, lifecycle transitions, structured records, drift checks, grading, archive sync — runs as code, byte-reproducibly.
+**[Resuming a change?](./docs/concepts/workflow.md#resuming-a-change)** Run `prospec status` in the worktree where you started it. Give the next agent the change name and ask it to load the indicated Skill and change files. Decisions recorded only in chat will be missing.
+
+**When a gate blocks progress**, follow the reported action. A required plan or tasks verifier must record PASS or WARN even if no human sign-off is configured. If a report is missing, run the indicated Skill. Changing the status by hand would lose the evidence.
 
 **Who is it for?** Teams and solo developers who use AI coding agents and want work to remain understandable across sessions or agents, in a new project (greenfield) or an existing codebase (brownfield).
 
-Review uses eight shared lenses: correctness, security and spec-architecture run every round; five conditional lenses follow the diff. Security details load on demand for applicable risk surfaces. Review skills installed in your environment that match the diff add their criteria under prospec's own contract and project conventions, and a performance trade-off accepted without production data volume is asked for that data. `prospec learn yield` groups known aliases and protects must-run lenses from yield-based retirement; see the [CLI reference](./docs/reference/cli-reference.md) for evidence thresholds and declaration behavior.
+Review uses eight lenses. Correctness, security and spec-architecture run every round. The other five depend on the diff. Reviewers load security details as needed and apply relevant installed review Skills under project rules. For costs that grow with data volume, they ask for production figures or a way to measure them when both are missing. `prospec learn yield` groups known aliases and protects required lenses from retirement. See the [CLI reference](./docs/reference/cli-reference.md).
 
 ## Why Prospec?
 
@@ -58,10 +58,10 @@ Review uses eight shared lenses: correctness, security and spec-architecture run
 | A new agent cannot tell where work stopped | Project-local change artifacts preserve the current work; `prospec status` names the next station and its blocking gates |
 | Context window limits | Progressive disclosure: load a summary first, details on demand |
 | Inconsistent AI workflows | Structured Skills enforce `story → plan → tasks → implement → knowledge-update → review → verify → archive` with explicit conditional branches |
-| Vendor lock-in | Works with 4+ AI CLIs; knowledge stored as universal Markdown |
+| Switching agents | Claude Code, Codex, GitHub Copilot and Antigravity share the same project files |
 | No design-to-code bridge | A proposal's `## Design Source` names where the UI comes from; tasks add visual regression tests and verify grades conformance to that source |
 | Knowledge becomes stale | Sync Knowledge before final review/tests/verify; verify adopts repository-wide Knowledge health, the S/A prompt confirms validated inputs, and archive re-confirms synchronization |
-| Verify passes but subtle bugs ship | `prospec-review` — independent adversarial review between implement and verify |
+| Fixes introduce new defects | `prospec-review` rechecks the full diff after each fix batch and stops at the first passing round with no open criticals or majors |
 | Lessons don't persist across sessions | `prospec-learn` — recurring fixes promote (human-gated) into versioned team rules |
 
 > Each row maps to a Skill or command — see [AI Skills and the Workflow](./docs/concepts/workflow.md) and the [CLI Reference](./docs/reference/cli-reference.md).
@@ -70,7 +70,7 @@ Review uses eight shared lenses: correctness, security and spec-architecture run
 
 ## Quickstart
 
-From zero to your first AI-driven change in about five minutes.
+For an existing Prospec project, update the CLI first, then run `prospec upgrade`. The [upgrade guide](./docs/guides/upgrading.md) covers changes to the verifier reports and CLI gates.
 
 ### Prerequisites
 
@@ -80,7 +80,7 @@ From zero to your first AI-driven change in about five minutes.
 
 ### 1. Install
 
-**Option A: Standalone Binary (Recommended & No Node.js Required)**
+**Standalone CLI** · macOS (Apple silicon or Intel), Linux x64 and Windows x64.
 For macOS and Linux, run the one-click installer script (installs to `~/.prospec/bin` and configures `PATH`):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
@@ -91,11 +91,11 @@ For Windows, run the one-click PowerShell installer script:
 powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex"
 ```
 
-Version pinning, manual binary downloads, and the devDependency / `npx` options are in [Getting Started](./docs/getting-started.md#1-install).
+Check `prospec --version` in the shell your agent uses. See [Getting Started](./docs/getting-started.md#1-install) for version pinning, manual downloads and Node.js options.
 
 ### 2. Bootstrap your project
 
-One command does the deterministic setup — it chains `init` + `agent sync`, skipping any step already done. Before generating AI Knowledge, use `git add` to stage the source files you want included. Also stage intended new files before Knowledge freshness stamps and review/test evidence; existing tracked edits are read from the working tree without staging. Raw scans, new-module README skeletons and import scanning select git index members, including staged files; untracked files are omitted, and sensitive-file and configured exclusions apply. Top-level `exclude` now follows module-path rules; see the [upgrade guide](./docs/guides/upgrading.md) for the breaking changes and rewrites.
+`prospec quickstart` runs `init` and `agent sync`. On a repeat run it skips initialization for an existing configuration and refreshes the agent files. Before generating Knowledge or recording review and test evidence, use `git add` for new files you intend to include. Prospec reads working-tree edits to tracked files without requiring you to stage them. Scans omit untracked files and apply sensitive-file and project exclusions.
 
 ```bash
 cd my-project                 # a git repository; run `git init` first if needed
@@ -107,10 +107,10 @@ prospec quickstart            # → select AI assistants, choose doc language; c
 
 ```text
 🤖 Run inside your AI Agent chat:
-prospec-quickstart           # localize skill triggers, re-sync config, generate AI Knowledge
+prospec-quickstart           # localize triggers, refresh Skills and prepare the Knowledge scan
 ```
 
-This one-time finisher is re-runnable and self-terminating; on an existing codebase it reads your modules into AI Knowledge so the agent understands them before your first change.
+This Skill hands the scan to `prospec-knowledge-generate`, which creates the project index and module guides.
 
 ### Skill invocation
 
@@ -127,23 +127,25 @@ Use these forms only for explicit invocation. Skill descriptions and triggers st
 
 ### 3. Run your first change (inside your AI agent)
 
-You don't have to remember the steps — **describe the change in plain language and the agent drives the gated SDD cascade**, pausing for scoping questions, a failed gate or circuit breaker, and final Tastemaker sign-off:
+For a clear request, ask the agent to use `prospec-ff`. This example shows a standard change with no plan sign-off pause.
 
 ```text
 🤖 Run inside your AI Agent chat:
-You ▸ Ask prospec to add a dark-mode toggle
+You ▸ Use prospec-ff to add a dark-mode toggle that remembers my choice after reload.
 
 The agent picks up the request and runs prospec-ff:
-  • asks a few scoping / acceptance questions — you answer in plain language
-  • writes story → plan → tasks
+  • drafts the story and records assumptions (use --interactive for an interview)
+  • verifies the plan, then the task list
   • as machine gates pass, continues autonomously:
 
-  implement → knowledge update ✓ → review → verify → GRADE A
+  implement → knowledge update → record tests → review → verify → GRADE A
                            → Tastemaker sign-off (you inspect the diff + evidence)
                            → you approve the commit and archive ✓
 ```
 
-The cascade pauses only for clarification, a failed gate or circuit breaker, a plan sign-off where one applies, and final Tastemaker sign-off, and it never commits, pushes, or archives without your explicit approval. The pause rules are in [AI Skills and the Workflow](./docs/concepts/workflow.md#cascade-and-pauses); driving each station yourself, and the full greenfield and brownfield walkthroughs, are in [Getting Started](./docs/getting-started.md#3-run-your-first-change-inside-your-ai-agent). Direct CLI creation requires an explicit scope declaration: `prospec change story <name> --related-module <module>` (repeatable), or `prospec change story <name> --no-related-modules` after determining none apply. Skills judge this scope before scaffolding and reconcile it once the proposal is concrete. Correct legacy or inaccurate scope through `prospec change related-modules`; [CLI Reference](./docs/reference/cli-reference.md) documents the breaking changes and migration.
+The agent pauses for required decisions, including plan sign-off when applicable, and stops when a gate fails or a circuit breaker trips. Commit, push and archive require explicit approval. See [cascade and pauses](./docs/concepts/workflow.md#cascade-and-pauses) or [run each station yourself](./docs/getting-started.md#3-run-your-first-change-inside-your-ai-agent).
+
+**Direct CLI use.** Skills determine scope for you. With `prospec change story <name> --related-module <module>`, repeat the flag for each affected module. Use `prospec change story <name> --no-related-modules` only when none apply. Correct existing declarations with `prospec change related-modules`.
 
 In worktree mode, active changes stay in the source `.prospec/changes/`; complete archive/abandoned bundles live in the corresponding main worktree project’s `.prospec/archive/` and `.prospec/abandoned/`. Read actual locations with `prospec history paths --json`; preview existing local history with `prospec history import --from <project-root> --dry-run`. Edit the returned `archivePath` summary and run `prospec archive finalize <name> --bundle <archiveIdentity>` in the source before removing that worktree. Retention is not Git backup or work restoration.
 
@@ -156,7 +158,7 @@ Guides and reference material beyond the first change live in [`docs/`](./docs/R
 - **[Getting Started](./docs/getting-started.md)** — every installation option, greenfield and brownfield bootstrap, and driving each station yourself.
 - **[How It Works](./docs/concepts/how-it-works.md)** — how Skills, AI Knowledge and the CLI divide the work, what is enforced and by what, and the core principles.
 - **[AI Skills and the Workflow](./docs/concepts/workflow.md)** — the Skill catalog, quality gates, right-sized process, sourced premises and cascade pauses.
-- **Guides** — [Upgrading Prospec](./docs/guides/upgrading.md) (including what changed in 2.0), [Backfill](./docs/guides/backfill.md), and [Customizing Module READMEs](./docs/guides/customizing-module-readmes.md).
+- **Guides** — [Upgrading Prospec](./docs/guides/upgrading.md), [Backfill](./docs/guides/backfill.md), and [Customizing Module READMEs](./docs/guides/customizing-module-readmes.md).
 - **[CLI Reference](./docs/reference/cli-reference.md)** — commands, generated layout and architecture; see the [Configuration Reference](./docs/reference/configuration.md) for configuration fields.
 
 ## Contributing
@@ -192,8 +194,6 @@ Prospec's unique contribution: **cli-first SDD with judgment-only Skills** — t
 ---
 
 <div align="center">
-
-**Made with care for the AI-powered development community**
 
 [Back to top](#prospec)
 

@@ -1,17 +1,13 @@
 # Upgrading Prospec
 [繁體中文](./upgrading.zh-TW.md) • [Documentation](../README.md)
 
-When a new prospec version is available, update the binary first:
+Update the CLI before updating a project. Follow [the installation instructions](../getting-started.md#1-install) for Windows, manual downloads or a pinned project dependency. On macOS or Linux x64, install the latest release with the following command.
 
 ```bash
-# If using standalone binary (recommended): re-run the install script
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
-
-# If pinned as a project devDependency:
-npm install -D github:benwu95/prospec     # or: pnpm add -D github:benwu95/prospec
 ```
 
-Then upgrade existing projects in two seamless steps — a deterministic CLI pass followed by a consent-gated AI migration pass:
+Check `prospec --version` in your agent’s shell, then run both steps from the directory containing `.prospec.yaml`.
 
 ```bash
 prospec upgrade                  # Step 1: CLI (zero-LLM) syncs infrastructure and audits docs inventory
@@ -25,19 +21,18 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 ## Step 1: `prospec upgrade` (CLI Deterministic Pass)
 - **Version Tracking**: Merges the running prospec version into `.prospec.yaml` `version` in place, preserving existing comments and formatting.
 - **Agent & Template Sync**: Re-runs `agent sync` to align all agent configurations and Skills with latest bundled templates.
-- **Scanner Refresh**: Regenerates `ai-knowledge/raw-scan.md` using the updated scanner logic.
+- **Scanner Refresh**: Attempts to regenerate `ai-knowledge/raw-scan.md`. A scan failure leaves the version update and agent sync in place.
 - **Backfill Missing Docs**: Creates newly introduced init files using baseline templates (skip-if-exists; never overwrites or mutates existing files).
 - **Migration Report**: Outputs version deltas, a docs inventory listing present/missing files, and any skill trigger gaps.
 
 ## Step 2: `prospec-upgrade` (AI Agent Judgment Pass)
 - **Format Migration**: Compares existing files against the latest templates and proposes formatting upgrades, **asking for explicit confirmation per file** (never overwrites authored prose).
 - **Scaffold Enrichment**: Populates newly backfilled baseline docs with real project context (e.g. `index.md` module table).
-- **Trigger Localization**: Localizes missing trigger phrases for newly added skills into the project's configured `artifact_language`.
-- **Final Sync**: Re-runs `agent sync` so all changes immediately take effect across all configured agents.
+- **Trigger localization** — For non-English projects missing triggers, the Skill proposes translations for missing `skill_triggers` and `skill_exclusions` entries and writes them only after approval. It re-runs `prospec agent sync` after changes.
 
 > [!TIP]
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
-> - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. If you ever need to localize triggers after adding a skill, simply run `prospec agent sync` — it explicitly reports missing `skill_triggers` entries so you fill only the gaps.
+> - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. To localize missing entries manually, save the output of `prospec agent triggers`, translate the values, run `prospec agent triggers --write <file>`, then run `prospec agent sync`.
 
 ## Upgrade to 2.13.0
 
@@ -45,7 +40,7 @@ Update the binary before running `prospec upgrade`. The synced Skills require CL
 
 For an in-progress change, run `prospec status` and follow the reported next step. If a required plan or tasks verifier report is missing, run the corresponding Skill to record a PASS or WARN before advancing. This applies even when `workflow.pause_at` omits plan sign-off.
 
-If a script writes workflow state directly, use `prospec verify record` to reach `verified`. Resolve pending escalations and earn S or A after a lower grade before archiving. Run `prospec check --strict` after upgrading.
+Check automation that records review or verification evidence. `prospec check --record-review` now requires the latest `prospec review merge` to have passed for the current inputs and `review.md`. If they changed, repeat review. Use `prospec verify record` to record a grade and reach `verified`. Resolve pending escalations and earn S or A after a lower grade before archiving, even with `--allow-incomplete`. Run `prospec check --strict` after upgrading.
 
 ## Upgrade to 2.12.0
 

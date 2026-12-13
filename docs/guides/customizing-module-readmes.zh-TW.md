@@ -17,8 +17,9 @@
 - **`Content`**：一行描述此 Section 的用途——它是做什麼的、該放什麼內容，讓 agent 知道如何填寫。
 - **`Applies To`**：`all` 或以逗號分隔的模組名稱（如 `auth,services`）。
 - **`Required`**：`required`（驗證時強制檢查）或 `optional`。
+- **`MCP Visibility`** 只接受 `included`。MCP 會回傳完整的模組 README，包含自訂段落。
 - **`Content Format`**：
-  - `field-table`：嚴格雙欄鍵值表（標題必須為 `| Field | Value |`）。
+  - `field-table`：表頭必須為 `| Field | Value |`，至少需要一列資料，每列兩欄都要填寫。
   - `markdown`：自由 Markdown 格式。
 
 在對應模組的 `modules/{module}/README.md` 中，於 `<!-- prospec:user-start -->` 與 `<!-- prospec:user-end -->` 之間實作該區塊：
@@ -36,7 +37,7 @@
 <!-- prospec:user-end -->
 ```
 
-可隨時執行 CLI 指令驗證擴充格式：
+標記 ID 和標題須與登錄表一致。上例僅加入 `team-ownership`。驗證 `auth` 和 `services` 前，還須加入標題為 `## Security Rules` 的 `security-rules` 區塊。
 ```bash
 prospec validate module-readme <module-name>
 ```

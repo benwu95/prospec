@@ -10,26 +10,26 @@ The `prospec` CLI is the **essential deterministic engine** driving the SDD work
 Ensure the `prospec` executable is available on your system `PATH`:
 
 **Option A: Standalone Binary (Recommended & No Node.js Required)**
-For macOS and Linux, run the one-click installer script (installs to `~/.prospec/bin` and configures `PATH`):
+For macOS (Apple Silicon or Intel) and Linux x64, run the one-click installer script (installs to `~/.prospec/bin` and configures `PATH`):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash
 ```
 
-For Windows, run the one-click PowerShell installer script:
+For Windows x64, run the one-click PowerShell installer script:
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex"
 ```
 
 Both installers take the newest release by default. To pin a specific release, pass its tag (tags carry no `v` prefix) — as an argument on macOS/Linux, or via `PROSPEC_INSTALL_VERSION` when the script is piped into a shell that cannot forward arguments:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.1.1
+curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.13.0
 ```
 ```powershell
-$env:PROSPEC_INSTALL_VERSION = "2.1.1"
+$env:PROSPEC_INSTALL_VERSION = "2.13.0"
 irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 ```
 
-Alternatively, download the precompiled binary manually from the [GitHub Releases](https://github.com/benwu95/prospec/releases) page and place it in your `PATH`:
+Alternatively, download the archive for your platform from [GitHub Releases](https://github.com/benwu95/prospec/releases), extract it and put `prospec` or `prospec.exe` in a directory on your `PATH`.
 
 - **Linux (x64)**: `prospec-linux-x64.tar.gz`
 - **macOS (Apple Silicon)**: `prospec-macos-arm64.tar.gz`
@@ -37,15 +37,15 @@ Alternatively, download the precompiled binary manually from the [GitHub Release
 - **Windows (x64)**: `prospec-windows-x64.zip`
 
 **Option B: Pin as devDependency (Node.js projects)**
-Install as a local project dependency:
+Install from a Git tag. The source build uses pnpm. Make sure the agent can find the project’s `node_modules/.bin` on its `PATH`.
 ```bash
-npm install -D github:benwu95/prospec     # or: pnpm add -D github:benwu95/prospec
+npm install -D github:benwu95/prospec#2.13.0     # or: pnpm add -D github:benwu95/prospec#2.13.0
 ```
 
 **Option C: Run on demand with npx (Node.js environments)**
-Run one-off commands without global installation:
+Run a single command. This does not put `prospec` on the agent’s `PATH` for subsequent Skill calls.
 ```bash
-npx github:benwu95/prospec <command>
+npx github:benwu95/prospec#2.13.0 --version
 ```
 
 > [!WARNING]
@@ -53,15 +53,17 @@ npx github:benwu95/prospec <command>
 
 ## 2. Bootstrap your project
 
+Open a new terminal or restart the IDE after a `PATH` change. Run `prospec --version` in the agent’s shell. Skills synced by 2.13.0 require CLI 2.13.0 or later. If an older version appears, use `command -v prospec` (macOS/Linux) or `Get-Command prospec` (PowerShell) to locate it.
+
 Run `prospec quickstart` in the project, then `prospec-quickstart` inside your AI agent, as shown in [step 2 of the README Quickstart](../README.md#2-bootstrap-your-project). What the two commands expand to on a greenfield or brownfield project is detailed at the end of step 3 below.
 
-`prospec quickstart` runs `prospec init` followed by `prospec agent sync`. To run them separately, first use `init` to create the project skeleton and select your AI agents, then use `agent sync` to generate their instructions and Skills: Claude Code uses `CLAUDE.md` and `.claude/skills/`; Codex, GitHub Copilot and Antigravity use `AGENTS.md` and `.agents/skills/`.
+`prospec quickstart` runs `prospec init` followed by `prospec agent sync`. If `.prospec.yaml` already exists, it skips initialization and still syncs the configured agents. To run them separately, first use `init` to create the project skeleton and select your AI agents, then use `agent sync` to generate their instructions and Skills: Claude Code uses `CLAUDE.md` and `.claude/skills/`; Codex, GitHub Copilot and Antigravity use `AGENTS.md` and `.agents/skills/`.
 
 ## 3. Run your first change (inside your AI agent)
 
-Describe the change in plain language and the agent drives the gated SDD cascade; [step 3 of the README Quickstart](../README.md#3-run-your-first-change-inside-your-ai-agent) shows what that run looks like. The cascade's pause rules are in [AI Skills and the Workflow](./concepts/workflow.md#cascade-and-pauses).
+For a clear request, `prospec-ff` combines planning and can continue through implementation, review and verification. It stops for required approvals, including final sign-off before commit or archive. See [the first change example](../README.md#3-run-your-first-change-inside-your-ai-agent) and [cascade pauses](./concepts/workflow.md#cascade-and-pauses).
 
-Prefer to drive each step yourself? Run them explicitly:
+To drive each station yourself, invoke the Skills below using [your agent’s syntax](../README.md#skill-invocation). To resume in another session, run `prospec status` in the project and follow its suggested Skill or resolve the reported blocker first.
 
 ```text
 🤖 Run inside your AI Agent chat:
@@ -69,7 +71,6 @@ prospec-explore                   # (optional) clarify the requirement first
 prospec-new-story add-my-feature  # capture it as a structured story
 prospec-plan                      # design the implementation (a `quick`-scale change skips this)
 prospec-tasks                     # break the plan into an ordered task checklist
-#   ↑ collapse story → plan → tasks in one pass with: prospec-ff add-my-feature
 prospec-implement                 # implement task-by-task (no commit yet)
 prospec-knowledge-update          # sync affected module Knowledge before review (implement's exit runs it)
 prospec-review                    # adversarial review → fix loop
@@ -113,9 +114,8 @@ prospec agent sync               # → per-agent config + Skills (Claude Code �
                                  #   AGENTS.md + .agents/skills/)
 
 # `prospec-quickstart` then, inside your AI agent:
-#   • non-English doc language? proposes native trigger words for `skill_triggers`
-#     in .prospec.yaml and re-runs agent sync once you confirm — skills then match
-#     requests phrased in your language
+#   • for missing non-English triggers, proposes translations for skill_triggers
+#     and skill_exclusions, saves approved entries and re-runs agent sync
 #   • prospec knowledge init → prospec-knowledge-generate (seeds AI Knowledge)
 ```
 
@@ -142,12 +142,12 @@ prospec init          # → auto-detect tech stack; select AI assistants; choose
 prospec agent sync    # → per-agent config + Skills
 
 # `prospec-quickstart` then, inside your AI agent:
-prospec knowledge init       # → generates raw-scan.md + empty skeletons (prospec/index.md, _conventions.md, module-map.yaml)
+prospec knowledge init       # → refreshes raw-scan.md and creates a module map, index and conventions only if missing
 prospec-knowledge-generate  # → AI reads raw-scan.md, decides module partitioning,
                              #   creates modules/*/README.md + fills prospec/index.md
 ```
 
-Here `knowledge init` reads your existing code, so `prospec-knowledge-generate` produces a rich Knowledge base up front. Then run your first change exactly as in step 3 above — the develop loop is identical to greenfield.
+`knowledge init` scans the project structure and manifests. The `prospec-knowledge-generate` Skill then reads the code and documents each module. Run your first change as in step 3.
 
 `knowledge init` captures *how* your code is structured, but brownfield modules usually still lack a Feature Spec describing *what* they do. Closing that WHAT-layer gap is its own first-class flow — see **[Backfill: bringing brownfield code into the trust zone](./guides/backfill.md#backfill-bringing-brownfield-code-into-the-trust-zone)**. It is not part of bootstrap, so run it whenever you choose.
 
