@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 376 test files, 10,524 tests (unit 7374, contract 2443, integration 357, e2e 350)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 377 test files, 10,621 tests (unit 7374, contract 2444, integration 357, e2e 446)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -16,7 +16,7 @@
 | `tests/contract/*.test.ts` | Format, registry, docs and trust-zone pins. [Contract Guards](./contract-guards.md) cover bare Skill names, host invocation, registry ↔ help, negative scope and triggers, README parity, release/version/social-preview readiness and deployments. |
 | `tests/unit/scripts/counts-*.test.ts` | Registry targets (one inventory total per site language), stamped local report, queue fallback; in-suite `sync-counts` needs `--from`. |
 | `tests/integration/*.test.ts` | Init, change, upgrade, archive, four-host sync, station drift mutations. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |
-| `tests/e2e/cli-*.test.ts` | `helpers/run-cli.ts` (MCP cwd/stdout). [Methods](../../../../tests/workflow-verification.md), [diagnostics](../../../../tests/workflow-invariants.md), [TLC](../../../../tests/workflow-model/README.md), [grade drift](../../../../tests/verify-grade-guidance.md), [Review](../../../../tests/review-escalation.md), [Plan](../../../../tests/plan-guidance.md) |
+| `tests/e2e/cli-*.test.ts` | `helpers/run-cli.ts` (MCP cwd/stdout). [Methods](../../../../tests/workflow-verification.md), [diagnostics](../../../../tests/workflow-invariants.md), [TLC](../../../../tests/workflow-model/README.md), [grade drift](../../../../tests/verify-grade-guidance.md), [Review](../../../../tests/review-escalation.md), [Plan](../../../../tests/plan-guidance.md), [Tasks](../../../../tests/tasks-guidance.md) |
 | `tests/e2e/cli-subprocess-smoke.test.ts` · `startup-modules.test.ts` | Real-subprocess coverage, including retired-command refusal in compiled and bundled entries, that lives outside the JS module boundary — shebang + bundled bin, exit-code propagation, non-TTY color (setup-color), mcp stdio startup; and the startup module-graph guard (REQ-CLI-045). Spawn `dist/cli/index.js`, so need `pnpm build`. |
 | `tests/helpers/` | `mandatory-loads` / `station-references` project baselines. `git-fixture` provides `GIT_ID`, `gitIn` (identity, maintenance off), `imageOf` (bytes/modes). `no-child-process` blocks spawns in memfs. Use `private-tmpdir`’s `usePrivateTmpdir(label)` per snapshot suite to isolate tmpdir and snapshotRoot until afterAll. Ticket cleanup races workers. `routing-facts-grid` supplies status facts. See workflow diagnostics for fast-check verify-record replay and `compare-workflow.ts`. It shares `grading-mutant.ts` with the [optional Lean checks](../../../../tests/lean-grade/README.md). Keep mutations local. |
 | `tests/setup-env.ts` | vitest `setupFiles`: deletes `PROSPEC_PAUSE_AT` so a developer's or CI runner's pause override never reroutes a `status` assertion (in-process and spawned alike); a test of the override passes `env` or `vi.stubEnv` explicitly |
@@ -39,7 +39,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
 2. **Add a contract test** — [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, grade rows and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
-4. **Add an E2E case** — Use `runCli`. Supply independent routes and write outcomes to `planning.checkTransition`. Build before `cli-subprocess-smoke`.
+4. **E2E** — Use `runCli` or `planning.checkTransition` with independent route and write expectations.
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.
 6. **Measure coverage** — `pnpm test:coverage --testTimeout=30000` (see Pitfalls).
 7. **Change a delegated-receipt rule** — edit `delegation-protocol.hbs` and its section-scoped predicate in `skill-format.test.ts`; the nine pointer surfaces must keep only a link (a negative guard refuses re-inlined steps, ticket-flow invariants and detection limits anywhere in them), the protocol must render the same for every host, the user-facing descriptions (both CLI references) claim detection and preservation only, and every physical, bounded-wait, degradation, zero-mock, pointer, claim and downstream-neutral predicate needs a killing mutation. The delegation lib suites run real git in temp repos, each judgment condition has its own killing mutation, and the e2e suite pins that every `change delegate` mode leaves `.git` and the five facets byte-identical under a read-only `.git`.

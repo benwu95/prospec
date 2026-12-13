@@ -34,6 +34,7 @@ export async function checkTransition(
   } else {
     expect(readChangeMetadata(file, path.basename(dir)).metadata.status).toBe(write.status);
   }
+  return result;
 }
 
 async function requireSuccess(cwd: string, args: string[]): Promise<void> {

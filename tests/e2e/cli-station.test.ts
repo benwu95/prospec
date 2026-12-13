@@ -1312,11 +1312,14 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
     it('backfill promotes without Plan despite a configured pause', async () => {
       vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
       const dir = await initBackfill('promote');
-      fs.writeFileSync(path.join(dir, 'backfill-draft.md'), '# draft\n');
-      await checkTransition(tmpDir, dir, {
+      const promotion = {
         status: 'story', scale: 'backfill', code: 'PROMOTION_INCOMPLETE', next: 'promote',
         gate: 'prospec validate promote-scaffold',
-      }, ['change', 'status', 'implemented'], { exit: 0, status: 'implemented' });
+      } as const;
+      const finish = ['change', 'status', 'implemented'];
+      await checkTransition(tmpDir, dir, promotion, finish, { exit: 1, remedy: 'prospec-promote-backfill' });
+      fs.writeFileSync(path.join(dir, 'backfill-draft.md'), '# draft\n');
+      await checkTransition(tmpDir, dir, promotion, finish, { exit: 0, status: 'implemented' });
     });
   });
 
