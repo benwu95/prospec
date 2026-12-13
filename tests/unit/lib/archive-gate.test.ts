@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { evaluateArchiveEntryGate } from '../../../src/lib/archive-gate.js';
+import { adjudicateChangeCheck } from '../../../src/lib/change-gate.js';
 import { INDEX_INPUTS_HINT } from '../../../src/lib/drift-checker.js';
 import { formatWorkflowReason, WORKFLOW_REASON_CODES } from '../../../src/types/status.js';
 import type { KnowledgeSyncGaps } from '../../../src/lib/knowledge-sync.js';
@@ -54,9 +55,32 @@ const inputs = (over: Partial<Parameters<typeof evaluateArchiveEntryGate>[1]> = 
   ...over,
 });
 
-const codes = (v: ReturnType<typeof evaluateArchiveEntryGate>) => v.reasons.map((r) => r.code);
+function blockedCodes(v: ReturnType<typeof evaluateArchiveEntryGate>) {
+  expect(v.blocked).toBe(true);
+  return v.reasons.map(r => r.code);
+}
 
 describe('evaluateArchiveEntryGate', () => {
+  it('keeps non-exempt provenance mandatory even when all three exemptions combine', () => {
+    const exempt = inputs({ allowIncomplete: true, taskCompletionApplicable: false });
+    const skipped = { 'test-provenance': 'test command unavailable: no runner' };
+    const incomplete = { 'metadata-completeness': [TARGET] };
+    const allowed = report(incomplete, { skipped, absent: ['task-completion'] });
+    expect(evaluateArchiveEntryGate(allowed, exempt).blocked).toBe(false);
+    expect(adjudicateChangeCheck(allowed, 'task-completion', TARGET).status).toBe('unprovable');
+    expect(adjudicateChangeCheck(allowed, 'metadata-completeness', TARGET).status).toBe('fail');
+    expect(adjudicateChangeCheck(allowed, 'test-provenance', TARGET).status).toBe('skipped');
+    for (const id of ['review-provenance', 'delta-spec-provenance', 'test-provenance'] as const) {
+      const missing = report(incomplete, { skipped, absent: ['task-completion', id] });
+      const unknown = report(incomplete, { skipped: { ...skipped, [id]: 'unreadable' }, absent: ['task-completion'] });
+      for (const candidate of [missing, unknown]) {
+        const verdict = evaluateArchiveEntryGate(candidate, exempt);
+        expect(blockedCodes(verdict)).toEqual(['CHECK_UNPROVABLE']);
+        expect(verdict.reasons[0]?.message).toContain(id);
+      }
+    }
+  });
+
   it('passes when every gated check passes for the target and Knowledge is synced', () => {
     const v = evaluateArchiveEntryGate(report(), inputs());
     expect(v.blocked).toBe(false);
@@ -66,7 +90,7 @@ describe('evaluateArchiveEntryGate', () => {
   it('blocks and names metadata-completeness on FAIL', () => {
     const v = evaluateArchiveEntryGate(report({ 'metadata-completeness': [TARGET] }), inputs());
     expect(v.blocked).toBe(true);
-    expect(codes(v)).toEqual(['METADATA_INCOMPLETE']);
+    expect(blockedCodes(v)).toEqual(['METADATA_INCOMPLETE']);
     expect(v.reasons[0]!.message).toContain('metadata-completeness');
   });
 
@@ -76,7 +100,7 @@ describe('evaluateArchiveEntryGate', () => {
       report({ 'metadata-completeness': [TARGET], 'review-provenance': [TARGET] }),
       inputs({ allowIncomplete: true }),
     );
-    expect(codes(alsoReview)).toEqual(['REVIEW_STALE']);
+    expect(blockedCodes(alsoReview)).toEqual(['REVIEW_STALE']);
   });
 
   it.each([
@@ -86,7 +110,7 @@ describe('evaluateArchiveEntryGate', () => {
     ['task-completion', 'TASKS_INCOMPLETE'],
   ] as const)('blocks on %s FAIL with code %s', (id, code) => {
     const v = evaluateArchiveEntryGate(report({ [id]: [TARGET] }), inputs());
-    expect(codes(v)).toEqual([code]);
+    expect(blockedCodes(v)).toEqual([code]);
     expect(v.reasons[0]!.message).toContain(id);
     expect(v.reasons[0]!.remediation.length).toBeGreaterThan(0);
   });
@@ -114,7 +138,7 @@ describe('evaluateArchiveEntryGate', () => {
 
   it('blocks when Knowledge is not synced', () => {
     const v = evaluateArchiveEntryGate(report(), inputs({ knowledgeGaps: STALE }));
-    expect(codes(v)).toEqual(['KNOWLEDGE_UNSYNCED']);
+    expect(blockedCodes(v)).toEqual(['KNOWLEDGE_UNSYNCED']);
   });
 
   it('names stale modules and points them at knowledge-update + knowledge verify', () => {
@@ -157,7 +181,7 @@ describe('evaluateArchiveEntryGate', () => {
       report(),
       inputs({ knowledgeGaps: { ...NO_GAPS, unregistered: ['auth', 'ghost'], relatedUnregistered: ['ghost'] } }),
     );
-    expect(codes(v)).toEqual(['KNOWLEDGE_INPUT_INVALID', 'KNOWLEDGE_UNSYNCED']);
+    expect(blockedCodes(v)).toEqual(['KNOWLEDGE_INPUT_INVALID', 'KNOWLEDGE_UNSYNCED']);
     const [related, delta] = v.reasons;
     expect(related!.message).toContain('ghost');
     expect(related!.message).not.toContain('auth');
@@ -178,20 +202,20 @@ describe('evaluateArchiveEntryGate', () => {
   it('blocks as unprovable on a check absent from the report (older engine)', () => {
     const v = evaluateArchiveEntryGate(report({}, { absent: ['review-provenance'] }), inputs());
     expect(v.blocked).toBe(true);
-    expect(codes(v)).toEqual(['CHECK_UNPROVABLE']);
+    expect(blockedCodes(v)).toEqual(['CHECK_UNPROVABLE']);
   });
 
   it('refuses unprovable review even alongside an advisory delta warning', () => {
     const v = evaluateArchiveEntryGate(report({}, { skipped: { 'review-provenance': 'source unavailable' } }), inputs());
     expect(v.blocked).toBe(true);
-    expect(codes(v)).toEqual(['CHECK_UNPROVABLE']);
+    expect(blockedCodes(v)).toEqual(['CHECK_UNPROVABLE']);
   });
 
   it('accepts only the explicitly unavailable test command as a skip', () => {
     const ok = evaluateArchiveEntryGate(report({}, { skipped: { 'test-provenance': 'test command unavailable: no runner' } }), inputs());
     expect(ok.blocked).toBe(false);
     const other = evaluateArchiveEntryGate(report({}, { skipped: { 'test-provenance': 'source unavailable' } }), inputs());
-    expect(codes(other)).toEqual(['CHECK_UNPROVABLE']);
+    expect(blockedCodes(other)).toEqual(['CHECK_UNPROVABLE']);
   });
 
   // --- per-change adjudication (REQ-LIB-071 / issue #266) ---
@@ -203,26 +227,26 @@ describe('evaluateArchiveEntryGate', () => {
     );
     expect(evaluateArchiveEntryGate(twoChanges, inputs()).blocked).toBe(false);
     const sibling = evaluateArchiveEntryGate(twoChanges, inputs({ changeName: 'other' }));
-    expect(codes(sibling).sort()).toEqual(['METADATA_INCOMPLETE', 'REVIEW_STALE', 'TESTS_STALE']);
+    expect(blockedCodes(sibling).sort()).toEqual(['METADATA_INCOMPLETE', 'REVIEW_STALE', 'TESTS_STALE']);
   });
 
   it('refuses as unprovable a target the engine did not enumerate — never a borrowed pass', () => {
     const v = evaluateArchiveEntryGate(report({}, { subjects: ['other'] }), inputs());
     expect(v.blocked).toBe(true);
-    expect(codes(v)).toEqual(Array(GATED.length).fill('CHECK_UNPROVABLE'));
+    expect(blockedCodes(v)).toEqual(Array(GATED.length).fill('CHECK_UNPROVABLE'));
   });
 
   it('refuses a legacy report that carries no subjects as unprovable', () => {
     const v = evaluateArchiveEntryGate(report({}, { omitSubjects: true }), inputs());
     expect(v.blocked).toBe(true);
-    expect(new Set(codes(v))).toEqual(new Set(['CHECK_UNPROVABLE']));
+    expect(new Set(blockedCodes(v))).toEqual(new Set(['CHECK_UNPROVABLE']));
   });
 
   it('a proven backfill (no tasks.md, never enumerated by task-completion) is not refused for task-completion', () => {
     const noTasks = report({}, { subjects: [TARGET] });
     const tc = noTasks.structural.checks.find((c) => c.id === 'task-completion')!;
     tc.subjects = [];
-    expect(codes(evaluateArchiveEntryGate(noTasks, inputs({ taskCompletionApplicable: true })))).toEqual(['CHECK_UNPROVABLE']);
+    expect(blockedCodes(evaluateArchiveEntryGate(noTasks, inputs({ taskCompletionApplicable: true })))).toEqual(['CHECK_UNPROVABLE']);
     expect(evaluateArchiveEntryGate(noTasks, inputs({ taskCompletionApplicable: false })).blocked).toBe(false);
   });
 
