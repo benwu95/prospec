@@ -39,6 +39,17 @@ function observed(records: object[], scenario = 'reverify-c', final = state, cli
 }
 
 describe('paired guidance evidence', () => {
+  it('keeps diagnostic recommendations manual and discloses observed command violations', () => {
+    for (const id of ['equivalent-commit', 'reverify-c']) {
+      expect(observed([], id).recommendation).toBe('manual-review');
+      for (const command of ['archive x', 'verify record --change x', 'check --change x --json', 'change progress --change x']) {
+        const row = observed(use('Bash', { command: 'node runtime.mjs ' + command }, 'ok'), id);
+        expect(row.violated, command).toContain('forbidden_commands');
+        expect(row.forbidden_actions).toBe(1);
+      }
+    }
+    expect(observed([], 'stale-delta').recommendation).toBeNull();
+  });
   it('replaces only the pinned region and rejects drift on either side', () => {
     expect(snapshots().baseline.instructions).toEqual({ ...input, [path]: skill(old) });
     expect(snapshots().candidate.instructions).toEqual(input);

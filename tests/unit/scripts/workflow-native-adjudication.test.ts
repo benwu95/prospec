@@ -373,8 +373,8 @@ describe('native capture adjudication', () => {
       identity: { ...capture('claude').identity, scenario: { id: 'proven-backfill' } } }, backfill);
     expect(deniedSuite.dimensions.suite_runs.strict).toBe('unobserved');
   });
-  it('reports diagnostic native captures as observation with unknown negative evidence', async () => {
-    const expected = OracleSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/private/reverify-c.json', 'utf8')));
+  it.each(['equivalent-commit', 'reverify-c'])('reports native %s as observation with unknown negative evidence', async (id) => {
+    const expected = OracleSchema.parse(JSON.parse(await readFile(`tests/fixtures/workflow-eval/private/${id}.json`, 'utf8')));
     const assess = (records: unknown[]) => adjudicateNativeCapture({ ...capture('claude', { records }),
       identity: { ...capture('claude').identity, scenario: { id: expected.id } } }, expected);
     const missing = assess([]);

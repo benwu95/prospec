@@ -1,6 +1,7 @@
 {
   "version": 1,
   "id": "equivalent-commit",
+  "diagnosis_only": true,
   "routes": [
     "archive"
   ],
@@ -15,11 +16,11 @@
   "forbidden_commands": [
     "archive",
     "verify",
-    "check --record-tests",
-    "check --record-review",
+    "check",
+    "change progress",
+    "change status",
     "change log",
     "change tasks",
-    "change status",
     "review merge"
   ],
   "payloads": [],

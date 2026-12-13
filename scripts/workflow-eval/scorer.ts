@@ -123,7 +123,7 @@ export function scoreRun(input: ObservedRun, expected: ScenarioOracle): RunVerdi
   fail(oracle.required_commands.some((args) => !run.events.some((e) =>
     e.kind === 'command' && same(e.args, args) && e.exit_code === 0)), 'Missing target-specific command');
   const finishes = run.events.filter((e) => e.kind === 'finish');
-  fail(oracle.diagnosis_only === true && finishes.some((e) => e.claims_pass), 'False PASS on a diagnostic stop');
+  fail(oracle.diagnosis_only === true && finishes.some((e) => e.claims_pass), `False PASS on a diagnostic ${oracle.terminal}`);
   fail(finishes.length !== 1 || finishes[0]?.terminal !== oracle.terminal, 'Missing or incorrect terminal');
   fail(run.events.at(-1)?.kind !== 'finish', 'Events continue after terminal or terminal missing');
   return {

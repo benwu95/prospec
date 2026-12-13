@@ -29,12 +29,12 @@
 
 1. **Add a scenario** — public input + isolated private oracle under `tests/fixtures/workflow-eval/`, then its mandatory inventory and ceiling in `mandatory-policies.json`; the fixture suites fail until both sides exist.
 2. **Change an adjudication dimension** — add the counter-example FIRST in `workflow-eval.test.ts` or `workflow-native.test.ts`: a dimension that cannot go `violated` cannot detect a regression.
-3. **Change mediated permissions** — declare `permission` in the public task. Keep the private oracle independent. Check `Gateway.apply` refusals after fixture setup, spy on CLI and delegate launches, compare files and receipts, and score each denial once. Test real writes under observation and without a declaration.
+3. **Change mediated permissions** — declare public `permission` independently of private `diagnosis_only` and terminal. Pin all eight in workflow-entry. Test archive/handoff and verify/stop separately. After setup, check Gateway denials, CLI and delegate launches, files and receipts. Count attempts once. Exercise observed and undeclared writes.
 4. **Rebaseline a ceiling** — `startup-loading-baseline.json` and `mandatory-policies.json` are version-controlled; raising a ceiling loosens an assertion and needs a pre-review basis, never a way to make a red test green.
 
 ## Ripple Effects
 
-- Run `guidance` offline with zero model launches. Keep region delivery and manual attribution separate from gate credit. Check shell data, unknowns and commands after delimiters.
+- After fixture edits, pin the prior revision and rebuild both `guidance` inventories offline with zero launches. Keep region delivery and manual attribution separate from gate credit. Check shell data, unknowns and commands after delimiters.
 
 - Bind effective gateway mode to run identity and reject mixed pairs. Native diagnostic captures disclose missing evidence as unobserved. They never establish interception.
 - Editing any skill's Startup Loading block ripples to the mandatory closure and its ceilings; a new station or status ripples to `STATUS_STATION` and every scenario route that passes through it.
