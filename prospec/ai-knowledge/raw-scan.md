@@ -51,6 +51,7 @@
 - `.prospec.yaml`
 - `eslint.config.mjs`
 - `package.json`
+- `tests/lean-grade/.gitignore`
 - `tsconfig.json`
 - `tsconfig.typecheck.json`
 - `vitest.config.ts`
@@ -270,6 +271,7 @@ tests/
       public/
   helpers/
   integration/
+  lean-grade/
   unit/
     cli/
     helpers/
@@ -296,12 +298,12 @@ tests/
 > alphabetically first.
 
 - `tests/fixtures/` — 622 files: `.md`, `.yaml`, `.json`, `.txt`
-- `prospec/` — 427 files: `.md`, `(no extension)`, `.yaml`
+- `prospec/` — 428 files: `.md`, `(no extension)`, `.yaml`
 - `.agents/` — 68 files: `.md`
 - `.claude/` — 68 files: `.md`
 - `planning/` — 10 files: `.md`
+- `.github/` — 6 files: `.yml`
 - `docs/guides/` — 6 files: `.md`
-- `.github/` — 5 files: `.yml`
 - `docs/concepts/` — 4 files: `.md`
 - `docs/reference/` — 4 files: `.md`
 
@@ -309,5 +311,5 @@ tests/
 
 | Metric | Value |
 |--------|-------|
-| Total files | 1987 |
+| Total files | 2002 |
 | Directory Tree depth | 10 |

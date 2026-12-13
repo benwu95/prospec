@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 373 test files, 10,408 tests (unit 7306, contract 2439, integration 357, e2e 306)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 374 test files, 10,411 tests (unit 7309, contract 2439, integration 357, e2e 306)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -18,7 +18,7 @@
 | `tests/integration/*.test.ts` | Init, change, upgrade, archive, four-host sync, station drift mutations. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |
 | `tests/e2e/cli-*.test.ts` | In-process via `helpers/run-cli.ts` (createProgram/runProgram, isolation tested in run-cli-helper). Covers init/version/help, change/spec, stations, knowledge/agent, check/MCP, upgrade/auto-draft, config errors and suppression, quickstart and MCP cwd/stdout. See [workflow diagnostics](../../../../tests/workflow-invariants.md). |
 | `tests/e2e/cli-subprocess-smoke.test.ts` · `startup-modules.test.ts` | Real-subprocess coverage, including retired-command refusal in compiled and bundled entries, that lives outside the JS module boundary — shebang + bundled bin, exit-code propagation, non-TTY color (setup-color), mcp stdio startup; and the startup module-graph guard (REQ-CLI-045). Spawn `dist/cli/index.js`, so need `pnpm build`. |
-| `tests/helpers/` | `mandatory-loads.ts` / `station-references.ts` (baseline projections); `git-fixture.ts` — `GIT_ID`, `gitIn` (fixture identity, maintenance off) and `imageOf` (bytes and modes); `no-child-process.ts` — `withoutSpawns(actual)` (memfs suites: every spawn fails without starting a process); `private-tmpdir.ts` — `usePrivateTmpdir(label)` gives a test file its own temp dir (`os.tmpdir()`/`snapshotRoot()` point there), removed in `afterAll`; every file building a delegation snapshot calls it (ticket- or stem-keyed cleanup leaks or races parallel workers); `routing-facts-grid.ts` — per-status facts. `workflow-sequences.ts` drives verify-record via fast-check. Replay shrunk commands and run `compare-workflow.ts` on demand per the workflow diagnostics above. |
+| `tests/helpers/` | `mandatory-loads` / `station-references` project baselines. `git-fixture` provides `GIT_ID`, `gitIn` (identity, maintenance off), `imageOf` (bytes/modes). `no-child-process` blocks spawns in memfs. Use `private-tmpdir`’s `usePrivateTmpdir(label)` per snapshot suite to isolate tmpdir and snapshotRoot until afterAll. Ticket cleanup races workers. `routing-facts-grid` supplies status facts. See workflow diagnostics for fast-check verify-record replay and `compare-workflow.ts`. It shares `grading-mutant.ts` with the [optional Lean checks](../../../../tests/lean-grade/README.md). Keep mutations local. |
 | `tests/setup-env.ts` | vitest `setupFiles`: deletes `PROSPEC_PAUSE_AT` so a developer's or CI runner's pause override never reroutes a `status` assertion (in-process and spawned alike); a test of the override passes `env` or `vi.stubEnv` explicitly |
 | `tests/fixtures/` | `startup-loading-baseline.json` (per-skill loading items + size ceilings), `workflow-eval/`, `lessons-harvest/`, `spec-sync-corpus/` (historical replay retained). |
 
