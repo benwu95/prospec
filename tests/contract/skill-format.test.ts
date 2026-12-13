@@ -8360,7 +8360,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(oneLine(sectionOf(render(key), '## Selection Paths'))).toMatch(/NEVER ask the human to choose/);
   });
 
-  it('keeps deployed Plan guidance in sync with the current gates on every host', () => {
+  it('keeps deployed Plan guidance and Tasks guidance in sync with the current gates on every host', () => {
     const hosts = Object.values(AGENT_CONFIGS);
     for (const root of new Set(hosts.map(host => host.skillPath))) {
       const group = hosts.filter(host => host.skillPath === root);
@@ -8388,10 +8388,22 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       check('skills/prospec-plan.hbs', ['prospec-plan/SKILL.md'], [
         '### Phase 4: Design plan.md', '### Phase 6: Architecture Verification', '### Phase 8: Summary + Next Steps',
       ]);
-      check('skills/prospec-ff.hbs', ['prospec-ff/SKILL.md'], ['### Phase 3: Plan Generation']);
+      check('skills/prospec-tasks.hbs', ['prospec-tasks/SKILL.md'], [
+        '## Entry Gate', '### Phase 6: Task Contract & Verifier Audit', '### Phase 8: Summary + Next Steps',
+      ]);
+      check('skills/prospec-ff.hbs', ['prospec-ff/SKILL.md'], [
+        '### Phase 3: Plan Generation', '### Phase 4: Tasks Generation', '### Phase 5: Autonomous Execution',
+      ]);
       check('skills/references/plan-verifier-rubric.hbs', [
         'prospec-plan/references/plan-verifier-rubric.md', 'prospec-ff/references/plan-verifier-rubric.md',
       ], ['## Verdict & Severity Contract', '## Architecture Verifier Payload Schema', '## Break-Glass Override']);
+      check('skills/references/tasks-verifier-rubric.hbs', [
+        'prospec-tasks/references/tasks-verifier-rubric.md', 'prospec-ff/references/tasks-verifier-rubric.md',
+      ], [
+        '## Evaluation Dimensions', '### 1. Bidirectional', '### 2. DAG', '### 3. TDD', '### 4. Task Sizing',
+        '## Verdict & Severity Contract', '## Task Verifier Payload Schema', '## Delegated Return Contract',
+        '## Physical Receipt Verification Protocol', '## Break-Glass Override', '## Language Policy',
+      ]);
       check('skills/references/cascade-protocol.hbs', [
         'prospec-ff/references/cascade-protocol.md', 'prospec-verify/references/cascade-protocol.md',
       ], [
@@ -8399,6 +8411,27 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
         '## Per-Station Execution Loop', '## Station Transition Gates',
       ]);
     }
+  });
+
+  function checkVerifierCommand(station: 'plan' | 'tasks', sources: string[]) {
+    for (const source of sources) {
+      const commands = [...source.matchAll(/`(prospec change log --skill [^`]+)`/g)].map(match => match[1]);
+      expect(commands).toEqual([`prospec change log --skill prospec-${station} --verifier-report <file>`]);
+    }
+  }
+
+  it('distinguishes Tasks guidance for entry from the implementation completion gate', () => {
+    const tasks = sectionOf(render('skills/prospec-tasks.hbs'), '### Phase 6: Task Contract & Verifier Audit');
+    const ff = sectionOf(render('skills/prospec-ff.hbs'), '### Phase 4: Tasks Generation');
+    const rubric = sectionOf(render('skills/references/tasks-verifier-rubric.hbs'), '## Task Verifier Payload Schema');
+    const table = sectionOf(render('skills/references/cascade-protocol.hbs'), '## Station Transition Gates');
+    const rows = table.split('\n').map(splitTableRow).filter(([station]) => station === '**tasks**' || station === '**implement**');
+    expect(rows.map(row => row[0])).toEqual(['**tasks**', '**implement**']);
+    const [, next, gate] = rows[0]!;
+    expect(next).toBe('`implement`');
+    checkVerifierCommand('tasks', [tasks, ff, rubric, gate!]);
+    expect(gate).toMatch(/a recorded FLAWS keeps `prospec status` on tasks until a later PASS\/WARN\. Missing result → `TASKS_VERIFIER_PENDING`\. Direct entry requires the verdict and tasks\.md\.$/);
+    expect(rows[1]![2]).toMatch(/^100% of code tasks checked off; .*then tests recorded and `prospec change status implemented` executed\.$/);
   });
 
   it('separates the Plan verifier command, technical gate and routing pause', () => {
@@ -8409,10 +8442,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(rows).toHaveLength(1);
     const [, next, gate] = rows[0]!;
     expect(next).toBe('`tasks`');
-    for (const source of [plan, ff, gate!]) {
-      const commands = [...source.matchAll(/`(prospec change log --skill [^`]+)`/g)].map(match => match[1]);
-      expect(commands).toEqual(['prospec change log --skill prospec-plan --verifier-report <file>']);
-    }
+    checkVerifierCommand('plan', [plan, ff, gate!]);
     expect(gate).toMatch(/A pause also requires human sign-off on the current plan\. Missing result → `PLAN_VERIFIER_PENDING` even without a pause\. Direct entry requires the verdict\. Sign-off affects routing only\.$/);
   });
 
@@ -8658,8 +8688,6 @@ describe('Shift-Left Task Contract & DAG Dependency Verifier in /prospec-tasks (
     expect(content).toContain('DAG Dependency & Layering Topological Order');
     expect(content).toContain('TDD Module Test Closure');
     expect(content).toContain('Task Sizing & Schema Compliance');
-    expect(content).toContain('Break-Glass Override');
-    expect(content).toContain('Language- and Architecture-Agnostic Principle');
     // Must NOT hardcode CLI internal layers as universal rule
     expect(content).not.toContain('`cli → services → lib → types`');
   });
