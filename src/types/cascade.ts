@@ -23,11 +23,11 @@ export type OscillationRecord = z.infer<typeof OscillationRecordSchema>;
 
 /**
  * The inclusive bound on review/fix rounds. Single source shared by the config
- * schema, the CLI `--max-rounds` parser and its help text, and the circuit-breaker
- * skill template (coupled by a contract test) — so the ceiling cannot drift apart.
+ * schema, the CLI `--max-rounds` parser, and the rendered review guidance.
  */
 export const REVIEW_ROUNDS_MIN = 1;
 export const REVIEW_ROUNDS_MAX = 5;
+export const REVIEW_LIMIT_GUIDANCE = `A grant covers one accepted attempt within the loop limit. At in-loop round ${REVIEW_ROUNDS_MAX}, use only same-round corrections under normal gates, even with a grant. If another round is needed there, re-scope or abandon.`;
 
 /**
  * Configuration thresholds for circuit breakers and runaway cost protection.
@@ -47,12 +47,7 @@ export const CircuitBreakerConfigSchema = z.object({
 
 export type CircuitBreakerConfig = z.infer<typeof CircuitBreakerConfigSchema>;
 
-export const DEFAULT_CIRCUIT_BREAKER_CONFIG: CircuitBreakerConfig = {
-  maxReviewRounds: 3,
-  maxOscillationFlips: 2,
-  maxFixInducedRatio: 0.5,
-  maxConsecutiveTestFailures: 3,
-};
+export const DEFAULT_CIRCUIT_BREAKER_CONFIG = CircuitBreakerConfigSchema.parse({});
 
 /**
  * The bounded test-failure streak `review merge` persists in review.md's metrics:
@@ -142,6 +137,7 @@ export const CircuitBreakerStateSchema = z.object({
   tripped: z.boolean(),
   reason: z.string().optional(),
   reviewRounds: z.number().int().nonnegative(),
+  maxReviewRounds: CircuitBreakerConfigSchema.shape.maxReviewRounds.removeDefault().optional(),
   oscillatingSignatures: z.array(z.string()),
   fixInducedRatio: z.number().optional(),
   escalationReport: EscalationReportSchema.optional(),

@@ -25,7 +25,7 @@ export function registerReviewCommand(program: Command): void {
     .option('--change <name>', 'Specify the change name')
     .option('--round <number>', 'In-loop round, starting at 1 on every entry into review (omitted: re-runs the recorded round until `prospec change log` closes it)', parseIntOption('round', 1))
     .option('--max-fix-induced-ratio <ratio>', 'Maximum fix-induced ratio threshold (0.0-1.0)', parseRatio('max-fix-induced-ratio'))
-    .option('--max-rounds <number>', `Maximum review rounds before hard cap (${REVIEW_ROUNDS_MIN}-${REVIEW_ROUNDS_MAX})`, parseBoundedInt('max-rounds', REVIEW_ROUNDS_MIN, REVIEW_ROUNDS_MAX))
+    .option('--max-rounds <number>', `In-loop round threshold for unresolved criticals (${REVIEW_ROUNDS_MIN}-${REVIEW_ROUNDS_MAX})`, parseBoundedInt('max-rounds', REVIEW_ROUNDS_MIN, REVIEW_ROUNDS_MAX))
     .option('--max-flips <number>', 'Maximum oscillation flips before tripping', parseIntOption('max-flips', 1))
     .option('--lenses <list>', 'Comma-separated list of lenses invoked this round', (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean))
     .action(

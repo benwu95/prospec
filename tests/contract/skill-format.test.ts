@@ -3400,7 +3400,6 @@ describe('Skill Format Contract', () => {
       expect(flow).toMatch(/run its `repro` and read cited code/);
       expect(flow).toContain('working tree');
       expect(flow).toMatch(/re-?run.*test|pnpm test/i);
-      expect(flow).toMatch(/3 rounds|maximum 5|hard cap/i);
       expect(flow).toMatch(/escalat/i);
     });
 
@@ -3452,6 +3451,28 @@ describe('Skill Format Contract', () => {
       expect(degraded).toContain(DEGRADE_FLOOR);
     });
 
+    it('keeps deployed review limits in sync with the current rules on every host', () => {
+      const skill = 'skills/prospec-review.hbs';
+      const reference = 'skills/references/circuit-breaker.hbs';
+      for (const key of [skill, reference]) {
+        expect(BUNDLED_TEMPLATES[key], key).toBe(fs.readFileSync(path.join('src/templates', key), 'utf8'));
+      }
+      const loop = sectionOf(render(), '### The Loop');
+      const breaker = renderTemplate(reference, TEMPLATE_CONTEXT);
+      const sections = breaker.split('\n').filter(line => /^### \d\./.test(line));
+      expect(sections).toHaveLength(5);
+      for (const { skillPath } of Object.values(AGENT_CONFIGS)) {
+        const file = path.join(skillPath, 'prospec-review', 'SKILL.md');
+        expect(sectionOf(fs.readFileSync(file, 'utf8'), '### The Loop'), file).toBe(loop);
+        for (const consumer of ['prospec-review', 'prospec-ff']) {
+          const target = path.join(skillPath, consumer, 'references/circuit-breaker.md');
+          const deployed = fs.readFileSync(target, 'utf8');
+          expect(deployed.split('\n').filter(line => /^### \d\./.test(line)), target).toEqual(sections);
+          for (const heading of sections) expect(sectionOf(deployed, heading), target).toBe(sectionOf(breaker, heading));
+        }
+      }
+    });
+
     it('mandates full-lens re-review default in fresh minimal context and per-critical regression pins (REQ-TEMPLATES-202)', () => {
       const c = render();
       const flow = sectionOf(c, '### The Loop');
@@ -3469,7 +3490,8 @@ describe('Skill Format Contract', () => {
       // persistent test failure — and no retired spend axis (REQ-TEMPLATES-066)
       const step5 = flow.split('\n').find((l) => l.startsWith('5. **Circuit Breakers & Hard Cap**'));
       expect(step5, 'step 5 of The Loop').toBeDefined();
-      expect(step5).toMatch(/hard cap: \*\*3 rounds\*\*/i);
+      expect(step5).toContain('[`references/circuit-breaker.md`](references/circuit-breaker.md). Check CLI trips first');
+      expect(step5).toContain('`--max-rounds` defaults to 3. Never open a round beyond 5 in this loop, even with a grant.');
       expect(step5).toMatch(/oscillation/i);
       expect(step5).toMatch(/fix-induced/i);
       expect(step5).toMatch(/persistent test failure/i);

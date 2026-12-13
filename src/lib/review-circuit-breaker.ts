@@ -234,7 +234,7 @@ export class ReviewCircuitBreaker {
     else if (roundNumber >= this.config.maxReviewRounds && unresolvedCriticals > 0) {
       escalationReport = {
         type: 'max_rounds_exceeded',
-        message: `Review/Fix loop reached hard cap of ${this.config.maxReviewRounds} rounds without convergence.`,
+        message: `Unresolved criticals at in-loop round ${roundNumber} (critical threshold: ${this.config.maxReviewRounds}).`,
         diagnostics: {
           currentRounds: roundNumber,
           maxAllowed: this.config.maxReviewRounds,
@@ -255,6 +255,7 @@ export class ReviewCircuitBreaker {
       tripped: !!escalationReport,
       reason: escalationReport?.message,
       reviewRounds: roundNumber,
+      maxReviewRounds: this.config.maxReviewRounds,
       oscillatingSignatures: escalationReport?.type === 'oscillation' ? oscillating : [],
       fixInducedRatio,
       escalationReport,

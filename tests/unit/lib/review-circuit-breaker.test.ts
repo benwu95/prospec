@@ -80,6 +80,40 @@ describe('ReviewCircuitBreaker', () => {
     expect(state.oscillatingSignatures).toEqual([]);
   });
 
+  it('applies independent defaults, overrides and precedence to the same active snapshot', () => {
+    const first = { origin_round: 1, severity: 'critical', status: 'open' };
+    const later = { origin_round: 2, severity: 'minor', status: 'open' };
+    const half = [first, later];
+    const above = [...half, later];
+    const breaker = new ReviewCircuitBreaker();
+    const check = (round: number, findings = half) =>
+      breaker.checkCircuitBreaker({ round, findings }).escalationReport?.type;
+
+    expect(check(2)).toBeUndefined();
+    expect(check(3)).toBe('max_rounds_exceeded');
+    expect(check(4)).toBe('max_rounds_exceeded');
+    expect(check(3, above)).toBe('fix_induced_threshold_exceeded');
+    breaker.recordTrial('a', false);
+    breaker.recordTrial('a', true);
+    expect(check(3, above)).toBe('fix_induced_threshold_exceeded');
+    breaker.recordTrial('a', false);
+    expect(check(3, above)).toBe('oscillation');
+    breaker.recordTrial('a', true);
+    expect(check(4, above)).toBe('oscillation');
+    expect(check(4, above.map(f => ({ ...f, status: 'fixed' })))).toBeUndefined();
+    breaker.setTestFailureStreak({ consecutiveTestFailures: 3, testFailureAttemptIds: ['a', 'b', 'c'] });
+    expect(check(4, above)).toBe('persistent_test_failure');
+
+    const custom = new ReviewCircuitBreaker({ maxReviewRounds: 5, maxOscillationFlips: 3, maxFixInducedRatio: 2 / 3 });
+    for (const pass of [false, true, false]) custom.recordTrial('a', pass);
+    expect(custom.checkCircuitBreaker({ round: 4, findings: above })).toMatchObject({
+      tripped: false, reviewRounds: 4, maxReviewRounds: 5,
+    });
+    expect(custom.checkCircuitBreaker({ round: 5, findings: above }).escalationReport?.type).toBe('max_rounds_exceeded');
+    custom.recordTrial('a', true);
+    expect(custom.checkCircuitBreaker({ round: 5, findings: above }).escalationReport?.type).toBe('oscillation');
+  });
+
   it('validates configuration bounds via Zod schema (1-5 rounds)', () => {
     expect(() => new ReviewCircuitBreaker({ maxReviewRounds: 0 })).toThrow();
     expect(() => new ReviewCircuitBreaker({ maxReviewRounds: 6 })).toThrow();
@@ -172,7 +206,7 @@ describe('ReviewCircuitBreaker', () => {
     expect(first.escalationReport?.type).toBe('fix_induced_threshold_exceeded');
   });
 
-  it('trips circuit breaker when review rounds reach hard cap with unresolved criticals', () => {
+  it('trips circuit breaker when review rounds reach the configured threshold with unresolved criticals', () => {
     const breaker = new ReviewCircuitBreaker({ maxReviewRounds: 3 });
     breaker.incrementReviewRound();
     breaker.incrementReviewRound();
@@ -185,16 +219,16 @@ describe('ReviewCircuitBreaker', () => {
     });
     expect(state.tripped).toBe(true);
     expect(state.escalationReport?.type).toBe('max_rounds_exceeded');
-    expect(state.reason).toContain('hard cap of 3 rounds');
+    expect(state.reason).toContain('in-loop round 3 (critical threshold: 3)');
   });
 
-  it('does NOT trip circuit breaker on hard cap when all criticals are resolved', () => {
+  it('does NOT trip circuit breaker at the threshold when all criticals are resolved', () => {
     const breaker = new ReviewCircuitBreaker({ maxReviewRounds: 3 });
     breaker.incrementReviewRound();
     breaker.incrementReviewRound();
     breaker.incrementReviewRound(); // round 3
 
-    // Round 3 with resolved critical -> does not trip hard cap
+    // Round 3 with resolved critical -> does not trip the breaker
     const state = breaker.checkCircuitBreaker({
       round: 3,
       findings: [{ severity: 'critical', status: 'fixed' }],
