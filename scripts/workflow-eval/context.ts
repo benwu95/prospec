@@ -121,6 +121,10 @@ export function comparePairedRuns(baseline: AssessedRun[], candidate: AssessedRu
       const before = b.get(`${executor}/${scenario}`);
       const after = c.get(`${executor}/${scenario}`);
       if (!before || !after) { failures.push(`Missing pair: ${executor}/${scenario}`); continue; }
+      if (before.run.identity.gateway_mode !== after.run.identity.gateway_mode) {
+        failures.push(`Incompatible gateway modes: ${executor}/${scenario}`);
+        continue;
+      }
       if (before.run.identity.variant !== 'baseline' || after.run.identity.variant !== 'candidate' ||
           before.run.source !== 'live' || after.run.source !== 'live' ||
           fixed.some((field) => before.run.identity[field] !== after.run.identity[field])) {

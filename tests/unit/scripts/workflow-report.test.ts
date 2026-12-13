@@ -47,7 +47,7 @@ describe('workflow evidence reporting', () => {
   });
   it('evaluates frozen timing policies and reports real usage separately from estimates', () => {
     const manifest = contentManifest({ a: 'text' });
-    const row: AssessedRun = { run: { version: 1, source: 'synthetic', identity: { scenario: 'quick', executor: 'fake', tier: 'cheaper', model: 'fake',
+    const row: AssessedRun = { run: { version: 1, source: 'synthetic', identity: { scenario: 'quick', gateway_mode: 'undeclared', executor: 'fake', tier: 'cheaper', model: 'fake',
       variant: 'baseline', instruction_digest: manifest.digest, runner_digest: manifest.digest, corpus_digest: manifest.digest,
       oracle_digest: manifest.digest, runtime_revision: 'runtime', settings_digest: 'settings' }, files: {},
       events: [{ seq: 1, kind: 'usage', input: 10, output: 3 }], duration_ms: 1, stop_reason: 'finished' },

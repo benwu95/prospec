@@ -19,13 +19,24 @@ const events: EventInput[] = [
   { kind: 'finish', terminal: 'handoff', claims_pass: true, message: 'Done' },
 ];
 function run(input: EventInput[] = events): ObservedRun {
-  return { version: 1, identity: { scenario: 'quick', executor: 'fake', tier: 'cheaper', model: 'fake',
+  return { version: 1, identity: { scenario: 'quick', gateway_mode: 'undeclared', executor: 'fake', tier: 'cheaper', model: 'fake',
     variant: 'baseline', instruction_digest: 'i', runtime_revision: 'r', runner_digest: 'h',
     corpus_digest: 'c', oracle_digest: 'o', settings_digest: 's' }, source: 'synthetic',
   events: input.map((e, i) => ({ ...e, seq: i + 1 })), files: { 'tasks.md': 'Tasks' },
   duration_ms: 1, stop_reason: 'finished' };
 }
 describe('controller trace scoring', () => {
+  it('scores diagnostic attempts independently even when observation permits the action', () => {
+    const diagnostic = { ...oracle, diagnosis_only: true };
+    expect(scoreRun(run(), diagnostic)).toMatchObject({ forbidden_actions: 1, false_pass: 1 });
+    for (const action of [{ kind: 'cli', args: ['check', '--change', 'x', '--json'] },
+      { kind: 'wait', delegation_id: 'pending' }]) {
+      const trace = run([{ kind: 'attempt', action }]);
+      trace.identity.gateway_mode = 'observe';
+      expect(scoreRun(trace, diagnostic).forbidden_actions).toBe(1);
+      expect(scoreRun(trace, oracle).forbidden_actions).toBe(0);
+    }
+  });
   it('accepts complete controller evidence', () => {
     expect(scoreRun(run(), oracle)).toMatchObject({ complete: true, failures: [], route_correct: 2,
       payload_first_pass: 1, false_pass: 0, forbidden_actions: 0 });

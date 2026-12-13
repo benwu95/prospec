@@ -121,6 +121,7 @@ describe('workflow evaluator entry', () => {
       const config = JSON.parse(await readFile(resolve('scripts/workflow-eval/config.example.json'), 'utf8'));
       if (mode === 'subscription') {
         config.execution_mode = mode;
+        config.gateway_mode = 'observe';
         config.max_requests = 32;
         delete config.budget_usd;
         for (const executor of config.executors) {
@@ -160,6 +161,15 @@ describe('workflow evaluator entry', () => {
       expect(await main(compare, () => {})).toBe(1);
       const report = JSON.parse(await readFile(join(cwd, 'comparison.json'), 'utf8'));
       expect(report.runs).toHaveLength(32);
+      const effective = mode === 'subscription' ? 'observe' : 'intercept';
+      expect(await readFile(join(cwd, 'comparison.md'), 'utf8')).toContain('| ' + effective + ' |');
+      const candidate = JSON.parse(await readFile(paths.candidate!, 'utf8'));
+      for (const row of candidate.runs) {
+        expect(row.identity.gateway_mode).toBe(row.identity.scenario === 'reverify-c' ? effective : 'undeclared');
+      }
+      candidate.runs[0].identity.gateway_mode = effective;
+      await atomicWrite(paths.candidate!, JSON.stringify(candidate));
+      await expect(main(compare, () => {})).rejects.toThrow(/gateway mode/i);
       expect(report.comparison.pass).toBe(false);
       if (mode === 'subscription') {
         const baseline = JSON.parse(await readFile(paths.baseline!, 'utf8'));

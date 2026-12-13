@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { atomicWrite } from '../src/lib/fs-utils.js';
 import { SDD_STATIONS } from '../src/types/status.js';
-import { EvaluationConfigSchema, FixturePathSchema, ObservedRunSchema, OracleSchema, ScenarioSchema, SCENARIO_IDS, type EvaluationConfig } from './workflow-eval/protocol.js';
+import { effectiveGatewayMode, EvaluationConfigSchema, FixturePathSchema, ObservedRunSchema, OracleSchema, ScenarioSchema, SCENARIO_IDS, type EvaluationConfig } from './workflow-eval/protocol.js';
 import { digest, mandatoryLedger, type AssessedRun } from './workflow-eval/context.js';
 import { Budget, CommandExecutor, RequestQuota } from './workflow-eval/executor.js';
 import { runScenario } from './workflow-eval/runner.js';
@@ -65,12 +65,18 @@ async function captureTree(root: string, prefix: string, suffix: string): Promis
   return files;
 }
 
-function assess(batch: Batch, corpus: Awaited<ReturnType<typeof loadCorpus>>): AssessedRun[] {
+function assess(batch: Batch, corpus: Awaited<ReturnType<typeof loadCorpus>>, config?: EvaluationConfig): AssessedRun[] {
   if (batch.redacted) throw new Error('Redacted batch cannot certify exact evidence identity');
   if (batch.manifests.instructions.digest !== contentManifest(batch.snapshot.instructions).digest ||
       batch.manifests.corpus.digest !== corpus.corpus.digest || batch.manifests.oracle.digest !== corpus.oracle.digest) throw new Error('Batch content identity mismatch');
-  return batch.runs.map((run) => ({ run, verdict: scoreRun(run, corpus.oracles.find((o) => o.id === run.identity.scenario)!),
-    mandatory: mandatoryLedger({ ...corpus.scenarios.find((s) => s.id === run.identity.scenario)!.files, ...batch.snapshot.instructions, ...run.files }, batch.policies[run.identity.scenario]) }));
+  return batch.runs.map((run) => {
+    const scenario = corpus.scenarios.find((s) => s.id === run.identity.scenario)!;
+    if (config && run.identity.gateway_mode !== effectiveGatewayMode(scenario, config.gateway_mode)) {
+      throw new Error('Recorded gateway mode does not match configuration and public permission');
+    }
+    return { run, verdict: scoreRun(run, corpus.oracles.find((o) => o.id === scenario.id)!),
+      mandatory: mandatoryLedger({ ...scenario.files, ...batch.snapshot.instructions, ...run.files }, batch.policies[scenario.id]) };
+  });
 }
 
 const parseCliArguments = (args: string[]) => parseArgs({ args, allowPositionals: true, options: {
@@ -192,7 +198,7 @@ async function runMediatedComparison(config: EvaluationConfig, { required, corpu
   const policy = ComparisonPolicySchema.parse(await json(required('policy')));
   if (baseline.config_digest !== digest(JSON.stringify(config)) || candidate.config_digest !== baseline.config_digest) throw new Error('Configuration changed between batches');
   if (candidate.comparison_policy_digest !== digest(JSON.stringify(policy))) throw new Error('Comparison policy changed after candidate execution');
-  const report = buildEvaluationReport({ config, baseline: assess(baseline, corpus), candidate: assess(candidate, corpus),
+  const report = buildEvaluationReport({ config, baseline: assess(baseline, corpus, config), candidate: assess(candidate, corpus, config),
     manifests: { baseline: baseline.manifests.instructions, candidate: candidate.manifests.instructions,
       runner: baseline.manifests.runner, corpus: corpus.corpus, oracle: corpus.oracle },
     policy });
@@ -240,7 +246,7 @@ async function runMediatedEvaluation(config: EvaluationConfig, { required, corpu
     batch.comparison_policy_digest = digest(JSON.stringify(policy));
     if (baseline.variant !== 'baseline' || baseline.runs.length !== config.executors.length * SCENARIO_IDS.length || baseline.runs.some((r) => r.source !== 'live') ||
         baseline.config_digest !== batch.config_digest || baseline.runtime_revision !== runtimeRevision ||
-        baseline.manifests.runner.digest !== batch.manifests.runner.digest || policy.baseline_digest !== digest(JSON.stringify(assess(baseline, corpus)))) throw new Error('Complete compatible baseline and pre-frozen policy are required');
+        baseline.manifests.runner.digest !== batch.manifests.runner.digest || policy.baseline_digest !== digest(JSON.stringify(assess(baseline, corpus, config)))) throw new Error('Complete compatible baseline and pre-frozen policy are required');
     if (config.execution_mode === 'subscription') {
       if (baseline.committed_usd !== null || baseline.requests_consumed === undefined) throw new Error('Baseline subscription accounting unavailable');
       priorRequests = baseline.requests_consumed;
@@ -258,7 +264,8 @@ async function runMediatedEvaluation(config: EvaluationConfig, { required, corpu
       return 1;
     }
     if (`bundle-sha256:${digest(await readFile(runtime, 'utf8'))}` !== runtimeRevision) throw new Error('Frozen runtime changed during evaluation');
-    const identity = { scenario: scenario.id, executor: executor.id, tier: executor.tier, model: executor.model, variant,
+    const identity = { scenario: scenario.id, gateway_mode: effectiveGatewayMode(scenario, config.gateway_mode),
+      executor: executor.id, tier: executor.tier, model: executor.model, variant,
       instruction_digest: batch.manifests.instructions.digest, runtime_revision: runtimeRevision,
       runner_digest: batch.manifests.runner.digest, corpus_digest: corpus.corpus.digest, oracle_digest: corpus.oracle.digest,
       settings_digest: digest(JSON.stringify({ executor, config_digest: batch.config_digest })) };

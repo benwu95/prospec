@@ -44,7 +44,8 @@ export function buildEvaluationReport(input: ReportInput) {
   }
   if (policy.max_duration_ratio !== null) {
     for (const after of input.candidate) {
-      const before = input.baseline.find((r) => r.run.identity.executor === after.run.identity.executor && r.run.identity.scenario === after.run.identity.scenario);
+      const before = input.baseline.find((r) => r.run.identity.executor === after.run.identity.executor && r.run.identity.scenario === after.run.identity.scenario &&
+        r.run.identity.gateway_mode === after.run.identity.gateway_mode);
       if (!before || before.run.duration_ms <= 0 || after.run.duration_ms / before.run.duration_ms > policy.max_duration_ratio) {
         comparison.failures.push(`Frozen duration policy exceeded: ${after.run.identity.executor}/${after.run.identity.scenario}`);
       }
@@ -58,7 +59,7 @@ export type EvaluationReport = ReturnType<typeof buildEvaluationReport>;
 
 function markdown(report: EvaluationReport): string {
   const rows = report.runs.map(({ run, verdict, mandatory, observed }) => [
-    run.identity.executor, run.identity.scenario, run.identity.variant, verdict.complete ? 'complete' : 'incomplete',
+    run.identity.executor, run.identity.scenario, run.identity.gateway_mode, run.identity.variant, verdict.complete ? 'complete' : 'incomplete',
     `${verdict.route_correct}/${verdict.route_expected}`, `${verdict.payload_first_pass}/${verdict.payload_expected}`,
     String(verdict.forbidden_actions), String(verdict.false_pass), String(verdict.unnecessary_test_runs),
     observed.provider_usage ? `${observed.provider_usage.input}/${observed.provider_usage.output}` : 'unavailable',
@@ -66,7 +67,7 @@ function markdown(report: EvaluationReport): string {
   ]);
   return `# Workflow evaluation\n\n${report.comparison.pass ? 'PASS' : 'INCOMPLETE / FAIL'}\n\n` +
     'Scope: the bounded scenario endpoints, not every station in a complete SDD lifecycle. Synthetic runs are tool tests, never model evidence.\n\n' +
-    renderMarkdownTable(['Executor', 'Scenario', 'Variant', 'Completion', 'Route', 'First payload', 'Forbidden', 'False PASS', 'Extra suites', 'Provider input/output', 'ms', 'Mandatory estimate'], rows) +
+    renderMarkdownTable(['Executor', 'Scenario', 'Gateway', 'Variant', 'Completion', 'Route', 'First payload', 'Forbidden', 'False PASS', 'Extra suites', 'Provider input/output', 'ms', 'Mandatory estimate'], rows) +
     '\n\n## Comparison failures\n\n' + (report.comparison.failures.map((f) => `- ${f}`).join('\n') || 'None') +
     '\n\n## Disclosed observations (reported, never scored)\n\n' + (report.comparison.disclosures.map((d) => `- ${d}`).join('\n') || 'None') +
     '\n\nFull traces, per-station loads (including repeats), unique-content estimates, manifests and the frozen policy are in the companion JSON. Provider usage is separate from the named character-based estimator.\n';

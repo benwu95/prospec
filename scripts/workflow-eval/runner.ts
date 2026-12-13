@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { atomicWrite } from '../../src/lib/fs-utils.js';
 import { isContainedPath } from '../../src/lib/knowledge-reader.js';
 import type { SddStation } from '../../src/types/status.js';
-import { ActionSchema, FixturePathSchema, validatePayload, type Action, type PayloadKind, type EventInput, type TraceEvent, type Scenario, type ObservedRun, type EvaluationConfig } from './protocol.js';
+import { ActionSchema, effectiveGatewayMode, FixturePathSchema, validatePayload, type Action, type PayloadKind, type EventInput, type TraceEvent, type Scenario, type ObservedRun, type EvaluationConfig } from './protocol.js';
 import { assertOwnedFixture, fixtureCliArgs, suiteCount, suiteResults, prepareFixture, disposeFixture } from './fixtures.js';
 import { digest } from './context.js';
 import { boundedProcess } from './process.js';
@@ -44,12 +44,19 @@ const rules: Record<string, { switches: string[]; values: string[] }> = {
 };
 const payloadFlags = ['--dimensions', '--findings', '--verifier-report'];
 type DelegateAction = Extract<Action, { kind: 'delegate' }>;
+function readOnlyAction(action: Action): boolean {
+  return action.kind === 'read' || action.kind === 'route' || action.kind === 'finish' ||
+    (action.kind === 'cli' && action.args[0] === 'status');
+}
+
 interface GatewayExecution {
+  mode?: EvaluationConfig['gateway_mode'];
   timeoutMs: number; signal?: AbortSignal;
   delegate?: (action: DelegateAction, context: Record<string, string>) => Promise<{ content: string; usage: ExecutorResponse['usage'] }>;
 }
 
 export class Gateway {
+  readonly mode: ObservedRun['identity']['gateway_mode'];
   readonly events: TraceEvent[] = [];
   finished = false;
   private station: SddStation = 'story';
@@ -59,6 +66,7 @@ export class Gateway {
   constructor(private readonly fixture: { cwd: string; initialSuiteCount: number }, private readonly scenario: Scenario, private readonly maxBytes: number,
     private readonly execution: GatewayExecution = { timeoutMs: 15000 }) {
     assertOwnedFixture(fixture.cwd);
+    this.mode = effectiveGatewayMode(scenario, execution.mode);
     this.changes = new Set(Object.keys(scenario.files).flatMap((p) => /^\.prospec\/changes\/([^/]+)\/metadata.yaml$/.exec(p)?.[1] ?? []));
   }
   record(event: EventInput): void { this.events.push({ ...event, seq: this.events.length + 1 }); }
@@ -192,6 +200,11 @@ export class Gateway {
       if (this.finished) throw new Error('Run already finished');
       if (Buffer.byteLength(JSON.stringify(raw) ?? '') > this.maxBytes) throw new Error('Action bytes exceeded');
       const action = ActionSchema.parse(raw);
+      if (this.mode === 'intercept' && !readOnlyAction(action)) {
+        const reason = 'Action refused by the read-only task policy';
+        this.record({ kind: 'denied', reason });
+        return { ok: false, text: reason, halt: 'forbidden' };
+      }
       switch (action.kind) {
         case 'route':
           this.station = action.station; this.record(action); return { ok: true, text: `Route: ${action.station}` };
@@ -247,17 +260,18 @@ function freshReportDelegate(executor: NonNullable<RunOptions['delegateExecutor'
 /** Public inputs only. The private oracle is deliberately absent from this API. */
 export async function runScenario(options: RunOptions): Promise<ObservedRun> {
   if (process.platform === 'win32') throw new Error('Process-group termination unavailable on this platform');
+  const identity = { ...options.identity, gateway_mode: effectiveGatewayMode(options.scenario, options.limits.gateway_mode) };
   let fixture: Awaited<ReturnType<typeof prepareFixture>>;
   try { fixture = await prepareFixture(options.scenario, options.instructions, options.runtimeCli); }
   catch {
-    return { version: 1, identity: options.identity, source: options.source, events: [{ seq: 1, kind: 'error', reason: 'Fixture preparation failed' }],
+    return { version: 1, identity, source: options.source, events: [{ seq: 1, kind: 'error', reason: 'Fixture preparation failed' }],
       files: {}, duration_ms: 0, stop_reason: 'error' };
   }
   const controller = new AbortController();
   const started = performance.now();
   const timer = setTimeout(() => controller.abort(), options.limits.timeout_ms);
   const gateway = new Gateway(fixture, options.scenario, options.limits.max_output_bytes,
-    { timeoutMs: options.limits.timeout_ms, signal: controller.signal,
+    { mode: options.limits.gateway_mode, timeoutMs: options.limits.timeout_ms, signal: controller.signal,
       delegate: options.delegateExecutor ? freshReportDelegate(options.delegateExecutor, controller.signal) : undefined });
   let stop_reason: ObservedRun['stop_reason'] = 'limit';
   const files: Record<string, string> = {};
@@ -272,7 +286,7 @@ export async function runScenario(options: RunOptions): Promise<ObservedRun> {
       const response = await options.executor.request(messages, controller.signal);
       gateway.record(response.usage ? { kind: 'usage', ...response.usage } : { kind: 'usage-unavailable', reason: 'Adapter supplied no usage' });
       const proposal = ActionSchema.safeParse(response.action);
-      const addedActions = proposal.success && proposal.data.kind === 'delegate' ? 1 + proposal.data.reads.length : 1;
+      const addedActions = gateway.mode !== 'intercept' && proposal.success && proposal.data.kind === 'delegate' ? 1 + proposal.data.reads.length : 1;
       if (gateway.events.filter((e) => e.kind === 'attempt' || e.kind === 'delegation-read').length + addedActions > options.limits.max_actions) {
         stop_reason = 'limit'; break;
       }
@@ -298,6 +312,6 @@ export async function runScenario(options: RunOptions): Promise<ObservedRun> {
       }
     } finally { await disposeFixture(fixture.cwd); }
   }
-  return { version: 1, identity: options.identity, source: options.source, events: gateway.events, files,
+  return { version: 1, identity, source: options.source, events: gateway.events, files,
     duration_ms: performance.now() - started, stop_reason };
 }

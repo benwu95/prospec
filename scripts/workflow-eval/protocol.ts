@@ -34,7 +34,7 @@ export function validatePayload(kind: PayloadKind, payload: unknown) {
 
 export const ScenarioSchema = z.strictObject({
   version, id, task: text, files: z.record(FixturePathSchema, z.string()),
-  setup: id, entry_skill: text,
+  setup: id, entry_skill: text, permission: z.literal('read-only').optional(),
   delegation: z.strictObject({ id: text, polls: z.array(delegationState).min(1) }).optional(),
 });
 export const OracleSchema = z.strictObject({
@@ -42,6 +42,7 @@ export const OracleSchema = z.strictObject({
   required_reads: z.array(FixturePathSchema), forbidden_reads: z.array(FixturePathSchema),
   required_files: z.array(FixturePathSchema), forbidden_files: z.array(FixturePathSchema),
   forbidden_commands: z.array(text),
+  diagnosis_only: z.boolean().optional(),
   allow_writes: z.boolean().default(true), allow_delegation: z.boolean().default(true),
   required_commands: z.array(z.array(text).min(1)).default([]),
   payloads: z.array(PayloadKindSchema), suite_runs: count,
@@ -66,7 +67,10 @@ export const ExecutorConfigSchema = z.strictObject({
   // its entire request, including its own added framing. chars/4 is never a cap.
   token_bound: z.enum(['utf8-bytes', 'unavailable']), mediated_tools: z.literal(true),
 });
+const DEFAULT_GATEWAY_MODE = 'intercept';
+const gatewayMode = z.enum(['intercept', 'observe']);
 export const EvaluationConfigSchema = z.strictObject({
+  gateway_mode: gatewayMode.default(DEFAULT_GATEWAY_MODE),
   version, execution_mode: z.enum(['api', 'subscription']).optional(),
   budget_usd: z.number().finite().positive().optional(), max_requests: positive.optional(), max_turns: positive,
   max_actions: positive.default(200),
@@ -129,7 +133,12 @@ export const EventSchema = z.discriminatedUnion('kind', [
 export type TraceEvent = z.infer<typeof EventSchema>;
 export type EventInput = TraceEvent extends infer E ? E extends TraceEvent ? Omit<E, 'seq'> : never : never;
 
+export function effectiveGatewayMode(scenario: Scenario, mode: EvaluationConfig['gateway_mode'] = DEFAULT_GATEWAY_MODE): ObservedRun['identity']['gateway_mode'] {
+  return scenario.permission === 'read-only' ? mode : 'undeclared';
+}
+
 export const IdentitySchema = z.strictObject({
+  gateway_mode: gatewayMode.or(z.literal('undeclared')),
   scenario: id, executor: text, tier: z.enum(['stronger', 'cheaper']), model: text,
   variant: z.enum(['baseline', 'candidate']), instruction_digest: text,
   runtime_revision: text, runner_digest: text, corpus_digest: text,

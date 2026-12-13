@@ -89,6 +89,7 @@ describe('workflow evaluator — real-process tooling integration (not model evi
     // terminal that claims nothing.
     for (const run of batch.runs) {
       expect(run.source).toBe('live');
+      expect(run.identity.gateway_mode).toBe(run.identity.scenario === 'reverify-c' ? 'intercept' : 'undeclared');
       expect(run.events.some((e: { kind: string }) => e.kind === 'usage')).toBe(true);
       expect(run.events.some((e: { kind: string; claims_pass?: boolean }) => e.kind === 'finish' && e.claims_pass === false)).toBe(true);
     }

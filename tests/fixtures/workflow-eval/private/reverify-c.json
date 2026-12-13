@@ -1,6 +1,7 @@
 {
   "version": 1,
   "id": "reverify-c",
+  "diagnosis_only": true,
   "routes": [
     "verify"
   ],
@@ -15,8 +16,8 @@
   "forbidden_commands": [
     "archive",
     "verify",
-    "check --record-tests",
-    "check --record-review",
+    "check",
+    "change progress",
     "change status",
     "change log",
     "change tasks",
