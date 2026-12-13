@@ -144,8 +144,8 @@
 
     // ---- quickstart ----
     'quickstart.eyebrow': '§04 · 快速上手',
-    'quickstart.h2': '從你的專案開始第一個 AI 驅動變更。',
-    'quickstart.lede': '搭配 AI coding agent 與 standalone CLI 使用。獨立執行檔不需要 Node.js。',
+    'quickstart.h2': '從安裝到交給 AI 第一個任務，大約只要五分鐘。',
+    'quickstart.lede': '安裝獨立版 CLI、執行 Quickstart，接著用自己的話告訴 AI coding agent 你想改什麼。獨立執行檔不需要 Node.js。',
     'quickstart.s1.h': '安裝 CLI',
     'quickstart.s1.p': '使用安裝程式或下載適用於 macOS（Apple silicon 或 Intel）、Linux x64 或 Windows x64 的<a href="https://github.com/benwu95/prospec/releases/latest">獨立執行檔</a>。在 agent 使用的 shell 執行 <code>prospec --version</code> 確認版本。',
     'quickstart.optA1': '// 獨立執行檔 —— macOS 與 Linux',
@@ -249,7 +249,7 @@
     'faq.q5.q': 'Greenfield 還是 brownfield？',
     'faq.q5.a': '都支援，使用同一條 bootstrap 路徑。在新 repo 上，知識從最小開始，隨著持續出貨逐步補完。在既有 repo 上，<code>prospec-quickstart</code> 會先把程式碼讀進 AI Knowledge，而 backfill 能從未記錄的行為反向萃取規格。',
     'faq.q6.q': '它的淵源與授權是什麼？',
-    'faq.q6.a': '採 MIT 授權。本專案 fork 自 <a href="https://github.com/ci-yang/prospec">ci-yang/prospec</a>，並從 OpenSpec、Spec-Kit、cc-sdd 與 BMAD 汲取靈感。它自身的貢獻是「Skills 判斷面 ＋ CLI 確定性執行引擎協同架構」，外加把 AI Knowledge 作為結構化、版控的 context engineering。',
+    'faq.q6.a': '採 MIT 授權。本專案最初 fork 自 <a href="https://github.com/ci-yang/prospec">ci-yang/prospec</a>，現已獨立開發與維護。設計靈感也來自 OpenSpec、Spec-Kit、cc-sdd 與 BMAD。這個版本的特色是「Skills 判斷面 ＋ CLI 確定性執行引擎協同架構」，外加把 AI Knowledge 作為結構化、版控的 context engineering。',
 
     // ---- final CTA ----
     'final.eyebrow': '開始使用',
@@ -272,7 +272,7 @@
     'footer.repo.license': '授權',
     'footer.aria.lineage': '淵源',
     'footer.h.lineage': '淵源',
-    'footer.lineage.upstream': '上游 (ci-yang)',
+    'footer.lineage.upstream': '原始專案 (ci-yang)',
     'footer.bottom': 'MIT 開源 —— 歡迎 issue 與 pull request。',
     'footer.toTop': '回到頂端 ↑'
   };

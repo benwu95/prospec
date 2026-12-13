@@ -70,7 +70,9 @@ Review uses eight lenses. Correctness, security and spec-architecture run every 
 
 ## Quickstart
 
-For an existing Prospec project, update the CLI first, then run `prospec upgrade`. The [upgrade guide](./docs/guides/upgrading.md) covers changes to the verifier reports and CLI gates.
+**Start your first AI-driven change in about five minutes.** Install the CLI, run Quickstart, then tell your agent what you want to change in plain language.
+
+> Already using Prospec? Update the CLI first, then run `prospec upgrade`. The [upgrade guide](./docs/guides/upgrading.md) covers changes to the verifier reports and CLI gates.
 
 ### Prerequisites
 
@@ -171,9 +173,7 @@ MIT License - see [LICENSE](./LICENSE) for details.
 
 ## Acknowledgments
 
-Prospec is a fork of [ci-yang/prospec](https://github.com/ci-yang/prospec) by Ci Yang — the upstream project this codebase originates from.
-
-Beyond that lineage, Prospec draws inspiration from:
+This project began as a fork of Ci Yang’s [ci-yang/prospec](https://github.com/ci-yang/prospec) and is now developed independently. The following projects also influenced this version.
 
 - [OpenSpec](https://github.com/Fission-AI/OpenSpec) — Delta Specs, Fast-Forward, Archive
 - [Spec-Kit](https://github.com/github/spec-kit) — Constitution validation

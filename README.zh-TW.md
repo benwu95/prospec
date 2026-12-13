@@ -70,7 +70,9 @@ Review 共用八個 lens，每輪檢查 correctness、security 與 spec-architec
 
 ## 快速上手
 
-已用 Prospec 的專案請先更新 CLI，再執行 `prospec upgrade`。驗證報告格式與 CLI 轉站條件的變更見[升級指南](./docs/guides/upgrading.zh-TW.md)。
+**從安裝到交給 AI 第一個任務，大約只要五分鐘。** 安裝 CLI、執行 Quickstart，接著用自己的話告訴 agent 你想改什麼。
+
+> 專案已經在用 Prospec？請先更新 CLI，再執行 `prospec upgrade`。驗證報告格式與 CLI 轉站條件的變更見[升級指南](./docs/guides/upgrading.zh-TW.md)。
 
 ### 前置需求
 
@@ -171,9 +173,7 @@ MIT License - 詳見 [LICENSE](./LICENSE)。
 
 ## 致謝
 
-Prospec fork 自 Ci Yang 的 [ci-yang/prospec](https://github.com/ci-yang/prospec) — 本程式碼庫的上游來源。
-
-除了這層淵源，Prospec 的設計靈感亦來自：
+本專案最初 fork 自 Ci Yang 的 [ci-yang/prospec](https://github.com/ci-yang/prospec)，現已獨立開發與維護。以下專案也為這個版本提供了設計靈感。
 
 - [OpenSpec](https://github.com/Fission-AI/OpenSpec) — Delta Specs、Fast-Forward、Archive
 - [Spec-Kit](https://github.com/github/spec-kit) — Constitution 驗證
