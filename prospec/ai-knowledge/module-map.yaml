@@ -315,8 +315,8 @@ modules:
     last_verified: 2026-12-12T12:55:44.227Z
     source_digest: source-v1:32058b53587b89471e3030cd598b4915cff1568c7747151e90a7b68a1e97cd26
   - name: tests
-    description: 4-layer test suite — 372 files, 10,328 tests (unit 7235 + contract
-      2436 + integration 356 + e2e 301). Covers format and public-document
+    description: 4-layer test suite — 372 files, 10,336 tests (unit 7240 + contract
+      2436 + integration 356 + e2e 304). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, retained workflow/startup guards, and the MCP protocol over
       in-memory transport. Real-worktree history fixtures cover publication
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-12T15:11:49.865Z
-    source_digest: source-v1:53b188f798a920ddefa5f5196ce6ef8965508a146d12110e9a74d33ba16959a1
+    last_verified: 2026-12-12T17:09:11.352Z
+    source_digest: source-v1:e1558fcf03d595eab9d628c4a8875b77a751c8bd05dfdb2ab5c23a5ba3c4f6bc

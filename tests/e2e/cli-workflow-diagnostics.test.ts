@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import * as fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
 import { observe, verify, type Observation, type Setup, type Target } from './helpers/workflow-diagnostics.js';
 
@@ -27,14 +28,13 @@ const targets: Record<Case, Target> = {
   incomplete: 'archive', missing: 'implement', archive: 'archive', scale: 'scale',
   pending: 'implement', backfill: 'implement',
 };
-const registered: string[] = [];
+const registered = new Map<string, () => Promise<void>>();
 
 function diagnostic(
   id: Case, setup: Setup, command: string[], reproduced: (result: Observation) => boolean,
   exception = 'none', precondition?: string[],
 ) {
-  registered.push(id === 'early' ? id + '-' + setup.status : id);
-  it(`${id} from ${setup.status} — ${inventory[id]}`, async () => {
+  const run = async () => {
     const observation = await observe(setup, targets[id], command, precondition);
     const source = ['plan', 'tasks'].includes(id) ? issue : issue + '#issuecomment-7608983393';
     expect(observation.before.status).toBe(setup.status);
@@ -44,13 +44,17 @@ function diagnostic(
     expect(observation.revision).toBeTruthy();
     const finding = reproduced(observation) ? 'reproduced' : 'not observed for this input';
     console.info('Workflow diagnostic', JSON.stringify({ id, source, expected: inventory[id], exception, finding, ...observation }));
-  });
+  };
+  const key = id === 'early' ? id + '-' + setup.status : id;
+  if (registered.has(key)) throw new Error('Duplicate diagnostic ' + key);
+  registered.set(key, run);
+  it(`${id} from ${setup.status} — ${inventory[id]}`, run);
 }
 
 it('registers both missing verdicts and all nine reported discrepancies', () => {
   expect(Object.keys(inventory)).toHaveLength(11);
   const expected = Object.keys(inventory).filter(id => id !== 'early');
-  expect(registered.toSorted()).toEqual([...expected, 'early-story', 'early-plan', 'early-tasks'].sort());
+  expect([...registered.keys()].sort()).toEqual([...expected, 'early-story', 'early-plan', 'early-tasks'].sort());
 });
 
 const implement = ['change', 'status', 'implemented'];
@@ -105,3 +109,39 @@ diagnostic('pending', { status: 'tasks', pending: 'prospec-tasks' }, implement, 
   'An unavailable test command exempts only the test gate.');
 diagnostic('backfill', { status: 'story', backfill: true }, implement, implemented,
   'Proven backfill exemptions do not establish promotion.');
+
+it.each([false, true])('checks normal archive effects after A with regrade=%s', async regrade => {
+  const o = await observe({ status: 'verified' }, 'archive', ['archive', 'sample'],
+    regrade ? verify.map(arg => arg === 'constitution=PASS' ? 'constitution=FAIL' : arg) : undefined);
+  expect(o.start.state).toMatchObject({ status: 'verified', grades: ['A'], verifyFile: true });
+  expect(o.start.route.next).toBe('archive');
+  expect(o.before.grades).toEqual(regrade ? ['A', 'C'] : ['A']);
+  expect(o.route.next).toBe(regrade ? 'verify' : 'archive');
+  expect(o.exit).toBe(regrade ? 1 : 0);
+  expect(o.moved).toBe(!regrade);
+  if (regrade) {
+    expect(o.refusal).toMatch(/metadata-completeness|grade/);
+    expect(o.metadataChanged).toBe(false);
+    expect(o.after).toEqual(o.before);
+  } else {
+    expect(o.after).toMatchObject({ status: 'archived', grades: ['A'] });
+  }
+});
+
+it('replays four isolated pre-fix probes with seed 549', async () => {
+  const probes = ['early-plan', 'scale', 'missing', 'pending'];
+  const probe = fc.constantFrom(...probes).map((key): fc.AsyncCommand<string[], typeof registered> => ({
+    check: () => true,
+    async run(executed, diagnostics) {
+      await diagnostics.get(key)!();
+      executed.push(key);
+    },
+    toString: () => key,
+  }));
+  const seed = 549;
+  const [commands] = fc.sample(fc.commands([probe], { maxCommands: 4, size: 'max' }), { seed, numRuns: 1 });
+  const executed: string[] = [];
+  await fc.asyncModelRun(() => ({ model: executed, real: registered }), commands!);
+  console.info('Pre-fix probes', JSON.stringify({ seed, executed }));
+  expect(executed.toSorted()).toEqual(probes.toSorted());
+});

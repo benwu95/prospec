@@ -38,6 +38,7 @@
 - `@vitest/coverage-v8` @ `^4.0.18`
 - `esbuild` @ `^0.28.1`
 - `eslint` @ `^9.39.2`
+- `fast-check` @ `4.11.0`
 - `memfs` @ `^4.56.10`
 - `tsx` @ `^4.22.4`
 - `typescript` @ `5.9`
@@ -295,7 +296,7 @@ tests/
 > alphabetically first.
 
 - `tests/fixtures/` — 622 files: `.md`, `.yaml`, `.json`, `.txt`
-- `prospec/` — 424 files: `.md`, `(no extension)`, `.yaml`
+- `prospec/` — 427 files: `.md`, `(no extension)`, `.yaml`
 - `.agents/` — 68 files: `.md`
 - `.claude/` — 68 files: `.md`
 - `planning/` — 10 files: `.md`
@@ -308,5 +309,5 @@ tests/
 
 | Metric | Value |
 |--------|-------|
-| Total files | 1975 |
+| Total files | 1982 |
 | Directory Tree depth | 10 |
