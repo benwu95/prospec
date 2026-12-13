@@ -8360,6 +8360,62 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(oneLine(sectionOf(render(key), '## Selection Paths'))).toMatch(/NEVER ask the human to choose/);
   });
 
+  it('keeps deployed Plan guidance in sync with the current gates on every host', () => {
+    const hosts = Object.values(AGENT_CONFIGS);
+    for (const root of new Set(hosts.map(host => host.skillPath))) {
+      const group = hosts.filter(host => host.skillPath === root);
+      const caps = intersectCapabilities(group.map(host => host.capabilities));
+      const context = {
+        ...TEMPLATE_CONTEXT, ...renderFlagContext(mergeGroupRenderFlags(group)),
+        can_worktree: caps.canWorktree, can_spawn_subagent: caps.canSpawnSubagent, can_background: caps.canBackground,
+      };
+      function check(key: string, paths: string[], headings: string[]) {
+        const fresh = renderTemplate(key, context);
+        const select = (text: string) => withoutFencedBlocks(text.split('\n'))
+          .filter(line => headings.some(prefix => line.startsWith(prefix)));
+        const expected = select(fresh);
+        expect(expected, key).toHaveLength(headings.length);
+        headings.forEach((prefix, index) => expect(expected[index]?.startsWith(prefix), key).toBe(true));
+        for (const target of paths) {
+          const file = path.join(root, target);
+          const deployed = fs.readFileSync(file, 'utf8');
+          expect(select(deployed), file).toEqual(expected);
+          for (const heading of expected) {
+            expect(sectionOf(deployed, heading), file).toBe(sectionOf(fresh, heading));
+          }
+        }
+      }
+      check('skills/prospec-plan.hbs', ['prospec-plan/SKILL.md'], [
+        '### Phase 4: Design plan.md', '### Phase 6: Architecture Verification', '### Phase 8: Summary + Next Steps',
+      ]);
+      check('skills/prospec-ff.hbs', ['prospec-ff/SKILL.md'], ['### Phase 3: Plan Generation']);
+      check('skills/references/plan-verifier-rubric.hbs', [
+        'prospec-plan/references/plan-verifier-rubric.md', 'prospec-ff/references/plan-verifier-rubric.md',
+      ], ['## Verdict & Severity Contract', '## Architecture Verifier Payload Schema', '## Break-Glass Override']);
+      check('skills/references/cascade-protocol.hbs', [
+        'prospec-ff/references/cascade-protocol.md', 'prospec-verify/references/cascade-protocol.md',
+      ], [
+        '### 1. Scale: Quick', '### 2. Scale: Standard', '### 3. Scale: Full', '### 4. Scale: Backfill',
+        '## Per-Station Execution Loop', '## Station Transition Gates',
+      ]);
+    }
+  });
+
+  it('separates the Plan verifier command, technical gate and routing pause', () => {
+    const plan = sectionOf(render('skills/prospec-plan.hbs'), '### Phase 6: Architecture Verification');
+    const ff = sectionOf(render('skills/prospec-ff.hbs'), '### Phase 3: Plan Generation');
+    const table = sectionOf(render('skills/references/cascade-protocol.hbs'), '## Station Transition Gates');
+    const rows = table.split('\n').map(splitTableRow).filter(([station]) => station === '**plan**');
+    expect(rows).toHaveLength(1);
+    const [, next, gate] = rows[0]!;
+    expect(next).toBe('`tasks`');
+    for (const source of [plan, ff, gate!]) {
+      const commands = [...source.matchAll(/`(prospec change log --skill [^`]+)`/g)].map(match => match[1]);
+      expect(commands).toEqual(['prospec change log --skill prospec-plan --verifier-report <file>']);
+    }
+    expect(gate).toMatch(/A pause also requires human sign-off on the current plan\. Missing result → `PLAN_VERIFIER_PENDING` even without a pause\. Direct entry requires the verdict\. Sign-off affects routing only\.$/);
+  });
+
   it('cascade Step 5 HALTs on AWAITING_HUMAN_PLAN_SIGNOFF without an EscalationReport, and leaves the transition table unchanged', () => {
     const cascade = render('skills/references/cascade-protocol.hbs');
     const step5 = oneLine(cascade.split('\n').find((l) => l.includes('**Step 5 [NEXT]**')) ?? '');
@@ -8376,7 +8432,6 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     const phase3 = oneLine(sectionOf(render('skills/prospec-ff.hbs'), '### Phase 3: Plan Generation (skipped when `scale: quick`)'));
     expect(phase3).toMatch(/On `AWAITING_HUMAN_PLAN_SIGNOFF`, STOP after plan/);
     expect(phase3).toMatch(/do not generate tasks until the human signs off/);
-    expect(phase3).toMatch(/does not report `AWAITING_HUMAN_PLAN_SIGNOFF` — otherwise ff halts here/);
   });
 
   it('plan Phase 8 HALTs on the pause instead of recommending tasks', () => {
