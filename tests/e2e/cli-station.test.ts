@@ -391,6 +391,102 @@ describe('CLI E2E — station commands', () => {
       expect(stampSection).not.toContain('templates');
     });
 
+    it('bounds Review grants to one event and keeps round guidance inside the loop on re-entry', async () => {
+      const dir = await initChange();
+      await enterQuickTasks(tmpDir, 'my-change');
+      await recordCliEvidence(tmpDir, 'my-change');
+      const file = path.join(dir, 'findings.json');
+      const finding = {
+        id: 'F', severity: 'critical', status: 'open', location: 'a:1', lens: 'correctness', summary: 'defect', repro: 'node suite.cjs',
+      };
+      fs.writeFileSync(file, JSON.stringify([finding]));
+      const merge = (round: number) => ['review', 'merge', '--findings', file, '--round', String(round)];
+      const status = async () => JSON.parse((await runCli(['status', '--json'])).stdout).changes[0];
+      const grant = (skill: string) => runCli(['change', 'log', '--skill', skill, '--result', 'WARN',
+        '--warning', 'Manual override: inspect the corrected attempt']);
+      const close = async () => {
+        expect((await runCli(['change', 'log', '--skill', 'prospec-review', '--result', 'WARN'])).exitCode).toBe(0);
+      };
+
+      // The certified loop already used cumulative round 1.
+      for (let round = 1; round <= 5; round++) {
+        const result = await runCli([...merge(round), '--json']);
+        expect(result.exitCode, result.stderr).toBe(0);
+        const { circuitBreaker, round: stats } = JSON.parse(result.stdout);
+        expect(stats.roundNumber).toBe(round + 1);
+        expect(circuitBreaker).toMatchObject({ reviewRounds: round, maxReviewRounds: 3, tripped: round >= 3 });
+        await close();
+        if (round < 3) continue;
+
+        const route = await status();
+        expect(route.next).toBeNull();
+        expect(route.escalation).toEqual(circuitBreaker.escalationReport.decision);
+        expect(route.escalation).toMatchObject({
+          event_id: `review:${round + 1}`, station: 'prospec-review', trigger: 'max_rounds_exceeded',
+          ordinal: round - 2, recommended: round === 3 ? 'manual-intervention' : 're-scope',
+        });
+        expect(route.escalationHistory.grants).toHaveLength(round - 3);
+        expect(route.escalation.exits).toContainEqual(expect.objectContaining({
+          id: 'break-glass', description: expect.stringMatching(/At in-loop round 5, use only same-round corrections.*re-scope or abandon/),
+        }));
+        if (round === 5) break;
+        if (round === 4) {
+          expect((await grant('prospec-verify')).exitCode).toBe(1);
+          expect((await runCli(merge(5))).exitCode).toBe(1);
+        }
+        expect((await grant('prospec-review')).exitCode).toBe(0);
+        const before = await status();
+        expect(before.next).toBe('review');
+        expect(before.escalationHistory.grants.at(-1)).toMatchObject({
+          event_id: route.escalation.event_id, station: 'prospec-review', consumed_by: null,
+        });
+        const replay = await runCli([...merge(round), '--json']);
+        expect(JSON.parse(replay.stdout).replay).toBe(true);
+        expect((await status()).escalationHistory).toEqual(before.escalationHistory);
+      }
+      const invalid = await runCli([...merge(7), '--json']);
+      expect(invalid.exitCode).toBe(1);
+      expect(JSON.parse(invalid.stderr).error.suggestion).toBe(
+        'A grant covers one accepted attempt within the loop limit. At in-loop round 5, use only same-round corrections under normal gates, even with a grant. If another round is needed there, re-scope or abandon.',
+      );
+      const { grants } = (await status()).escalationHistory;
+      expect(grants).toMatchObject([
+        { event_id: 'review:4', consumed_by: expect.any(String) },
+        { event_id: 'review:5', consumed_by: expect.any(String) },
+      ]);
+      expect(grants[0].consumed_by).not.toBe(grants[1].consumed_by);
+
+      fs.writeFileSync(file, JSON.stringify([{ ...finding, status: 'not-found' }]));
+      expect((await runCli(merge(5))).exitCode).toBe(1);
+      expect((await grant('prospec-review')).exitCode).toBe(0);
+      const corrected = await runCli([...merge(5), '--json']);
+      expect(corrected.exitCode, corrected.stderr).toBe(0);
+      expect(JSON.parse(corrected.stdout).circuitBreaker).toMatchObject({ reviewRounds: 5, tripped: false });
+      const resolved = (await status()).escalationHistory;
+      expect(resolved.pending).toBeNull();
+      expect(resolved.grants.at(-1)).toMatchObject({ event_id: 'review:6', consumed_by: expect.any(String) });
+    });
+
+    it('keeps a major-only cap out of CLI trips and clean certification', async () => {
+      const dir = await initChange();
+      await enterQuickTasks(tmpDir, 'my-change');
+      await recordCliEvidence(tmpDir, 'my-change', { testsOnly: true });
+      expect((await runCli(['change', 'status', 'implemented'])).exitCode).toBe(0);
+      const file = path.join(dir, 'findings.json');
+      const finding = { id: 'M', severity: 'major', location: 'm:1', lens: 'correctness', summary: 'major' };
+      const merge = ['review', 'merge', '--findings', file, '--max-rounds', '1'];
+      fs.writeFileSync(file, JSON.stringify([finding]));
+      const result = await runCli([...merge, '--json']);
+      expect(JSON.parse(result.stdout).circuitBreaker).toMatchObject({ tripped: false, maxReviewRounds: 1 });
+      expect((await runCli(['check', '--record-review'])).exitCode).toBe(1);
+      expect(parseDocument(fs.readFileSync(path.join(dir, 'metadata.yaml'), 'utf8')).has('review_provenance')).toBe(false);
+      fs.writeFileSync(file, JSON.stringify([{ ...finding, status: 'not-found' }]));
+      expect((await runCli(merge)).stdout).toContain('in_loop=1 · critical_threshold=1');
+      expect((await runCli(['change', 'log', '--skill', 'prospec-review', '--result', 'PASS'])).exitCode).toBe(0);
+      expect((await runCli(['check', '--record-review'])).exitCode).toBe(0);
+      expect(JSON.parse((await runCli(['status', '--json'])).stdout).changes[0].next).toBe('verify');
+    });
+
     it('review merge --json exposes the shared refusal and one-attempt grant through real commands', async () => {
       const changeDir = await initChange();
       const findings = path.join(tmpDir, 'round.json');

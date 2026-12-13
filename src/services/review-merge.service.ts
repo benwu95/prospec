@@ -50,7 +50,7 @@ import { assessCurrentTestEvidence } from '../lib/drift-assessment.js';
 import { computeChangeDigest, computeDeltaSpecDigest } from '../lib/drift-sources.js';
 import { ReviewCircuitBreaker } from '../lib/review-circuit-breaker.js';
 import type { Document } from 'yaml';
-import type { CircuitBreakerState } from '../types/cascade.js';
+import { REVIEW_LIMIT_GUIDANCE, REVIEW_ROUNDS_MAX, type CircuitBreakerState } from '../types/cascade.js';
 import { admitEscalation, canonicalAttemptId, canonicalDigest, escalationFailureDetails, escalationTransitions, legacyEscalationRecords, projectEscalationReport, reduceEscalationHistory } from '../lib/escalation.js';
 import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type ReviewAttemptInputs, type ChangeMetadata, type GateResult } from '../types/change.js';
 import { canonicalizeDeclaredLenses } from '../lib/lens-yield.js';
@@ -77,7 +77,7 @@ export interface ReviewMergeOptions {
   round?: number;
   /** Maximum allowed fix-induced ratio in round > 1 before tripping (default 0.5). */
   maxFixInducedRatio?: number;
-  /** Maximum allowed review rounds before hard cap tripping (default 3). */
+  /** In-loop round threshold for unresolved criticals. */
   maxRounds?: number;
   /** Maximum allowed oscillation flips before tripping (default 2). */
   maxFlips?: number;
@@ -263,7 +263,9 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
         `--round ${options.round} is out of sequence: review.md records in-loop round ${recordedInLoop}`,
         recordedInLoop === 0
           ? 'A new review loop starts at --round 1'
-          : `Pass --round ${recordedInLoop} to re-run the current round or --round ${recordedInLoop + 1} to open the next one`,
+          : recordedInLoop >= REVIEW_ROUNDS_MAX
+            ? REVIEW_LIMIT_GUIDANCE
+            : `Pass --round ${recordedInLoop} to re-run the current round or --round ${recordedInLoop + 1} to open the next one`,
       );
     }
   }

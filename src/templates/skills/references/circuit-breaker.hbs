@@ -6,21 +6,22 @@ Breakers for every `prospec review merge` and autonomous `prospec-ff`.
 
 ## Circuit Breaker Dimensions
 
+{{#with (reviewLimits)}}
 ### 1. Maximum Iteration Ceiling (Round Limit)
-- **Review / Fix Loop Limit**: Default **3 rounds** (maximum **5 rounds**).
-- **Rule**: If unresolved `CRITICAL` findings remain after reaching the iteration cap, the loop MUST NOT continue.
-- **Action**: Trip the breaker, halt automated execution, and emit an `EscalationReport`.
+- **Review / Fix Loop Limit**: `--max-rounds` (default {{maxReviewRounds}}) applies to this merge. {{guidance}}
+- **Rule**: At or above the effective threshold, unresolved `CRITICAL` findings stop automation.
+- **Action**: Stop for the CLI decision. From the second lifetime escalation, a new attempt requires an unused grant for the pending event and station.
 - **Skill limit**: If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip.
 
 ### 2. Oscillation Breaker (Flip-Flop Defect Detection)
 - **Mechanism**: `prospec review merge` stores each finding `id`'s per-round resolved/unresolved history in `review.md` metrics. Report test-identifier oscillation (`test_file:test_name`) from suite output as a finding; it is not independently machine-tracked.
-- **Oscillation Pattern**: `FAIL → PASS → FAIL` or `PASS → FAIL → PASS` (`>= 2` flips).
-- **Rule**: Trip on a signature reaching the flip threshold unless Findings-Based Recovery applies.
+- **Oscillation Pattern**: `FAIL → PASS → FAIL` or `PASS → FAIL → PASS` (default examples).
+- **Rule**: Trip on signature flips ≥ `--max-flips` (default {{maxOscillationFlips}}) unless Findings-Based Recovery applies.
 - **Action**: Stop automated retry and present the CLI decision with the oscillating signatures; any rollback requires a separate developer decision.
 
 ### 3. Fix-Induced Defect Ratio
 - **Mechanism**: In loop round `R > 1`, `fix_induced_ratio` divides newly surfaced findings (non-dismissed, `origin_round` after the loop's first round) by all non-dismissed findings, resolved ones included.
-- **Rule**: Trip when `fix_induced_ratio` exceeds the threshold (default **0.5** / 50%) unless Findings-Based Recovery applies; the ratio does not establish causation.
+- **Rule**: Trip when `fix_induced_ratio` > `--max-fix-induced-ratio` (default {{maxFixInducedRatio}}) unless Findings-Based Recovery applies; the ratio does not establish causation.
 - **Action**: Trip immediately; present the CLI `EscalationReport`. Its lifetime ordinal takes priority over trigger for exits.
 
 ### 4. Early-Stop Conditions & Regression Pin Gate
@@ -30,8 +31,9 @@ Breakers for every `prospec review merge` and autonomous `prospec-ff`.
 
 ### 5. Persistent Test Failure (`persistent_test_failure`)
 - **Mechanism**: CLI-owned. `prospec review merge` requires a fresh green `test_attempt` from `prospec check --record-tests --change <name>`. Refused non-zero failures count once per distinct attempt id in `review.md` metrics (replays never count twice); fresh green resets the streak.
-- **Rule**: streak ≥ threshold (default **3**, independent of the round and flip caps) trips `persistent_test_failure` on that refusal.
+- **Rule**: streak ≥ threshold (default **{{maxConsecutiveTestFailures}}**, independent of the round and flip caps) trips `persistent_test_failure` on that refusal.
 - **Action**: the merge exits non-zero printing `ESCALATE_TO_HUMAN` with `count / threshold`; stop automated retries and record no review round.
+{{/with}}
 
 ---
 

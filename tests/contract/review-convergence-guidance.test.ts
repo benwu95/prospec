@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { renderTemplate } from '../../src/lib/template.js';
 import { describe, expect, it } from 'vitest';
 
 const read = (file: string) => readFileSync(file, 'utf8');
@@ -42,7 +43,6 @@ describe('review convergence guidance', () => {
     const step = text.split('\n').find((line) => line.startsWith('5. **Circuit Breakers & Hard Cap**:'));
     expect(step).toBeDefined();
     const check = (line: string) => {
-      expect(line).toContain('Hard cap: **3 rounds** (maximum 5). Check CLI trips first');
       expect(line).toContain('Retain ratio and flip history but suppress ratio/flip triggers when the complete snapshot is all resolved or only carried minor/major rows remain with explicitly inactive round activity.');
       expect(line).toContain('Missing activity cannot prove inactivity. Recovery never clears a major or bypasses current-event review authorization and the test gate. Apply skill early-stops');
       expect(line).not.toMatch(/zero criticals.*(?:suffices|converged)/);
@@ -56,11 +56,21 @@ describe('review convergence guidance', () => {
     }
   });
 
+  it('pairs each option with its default, comparison and stop policy in the owning dimension', () => {
+    const rendered = renderTemplate('skills/references/circuit-breaker.hbs', {});
+    const body = section(rendered, '## Circuit Breaker Dimensions');
+    const [cap, flip, ratio] = body.split(/^### \d+\. /m).slice(1);
+    expect(cap).toContain('`--max-rounds` (default 3) applies to this merge.');
+    expect(cap).toMatch(/At in-loop round 5, use only same-round corrections.*even with a grant\..*re-scope or abandon\./);
+    expect(flip).toContain('flips ≥ `--max-flips` (default 2)');
+    expect(ratio).toContain('`fix_induced_ratio` > `--max-fix-induced-ratio` (default 0.5)');
+  });
+
   it('separates the skill limit and critical-only zero delta from CLI trips', () => {
     const dimensions = section(read(`${refs}circuit-breaker.hbs`), '## Circuit Breaker Dimensions');
     const check = (text: string) => {
       const [cap, , , stop] = text.split(/^### \d+\. /m).slice(1);
-      expect(cap).toContain('If unresolved `CRITICAL` findings remain after reaching the iteration cap, the loop MUST NOT continue.');
+      expect(cap).toContain('At or above the effective threshold, unresolved `CRITICAL` findings stop automation.');
       expect(cap).toContain('If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip.');
       expect(stop).toContain('**Zero Delta**: Stop when the prior round required critical fixes and the fix round leaves none resolved, never a major-only batch.');
       expect(stop).toContain('**Suite Regression**: Any fix turns previously passing unrelated tests red (immediately reverted).');

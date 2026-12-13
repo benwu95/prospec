@@ -5,7 +5,7 @@ import { planningVerdictToGateResult } from '../types/station.js';
 import { createHash } from 'node:crypto';
 import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type QualityLogEntry, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
-import type { EscalationDecision, EscalationExit, EscalationFailureDetails, EscalationReport, PartialWriteOutcome } from '../types/cascade.js';
+import { REVIEW_LIMIT_GUIDANCE, type EscalationDecision, type EscalationExit, type EscalationFailureDetails, type EscalationReport, type PartialWriteOutcome } from '../types/cascade.js';
 
 const EXIT_DESCRIPTIONS: Record<EscalationExit['id'], EscalationExit> = {
   'revert-and-redesign': {
@@ -34,7 +34,7 @@ const TRIGGER_REMEDIES: Record<EscalationTrigger, string> = {
   oscillation: 'Reassess the alternating failures and the repair direction.',
   fix_induced_threshold_exceeded: 'Reassess newly surfaced findings; the ratio does not prove their cause.',
   persistent_test_failure: 'Diagnose the failing suite and establish fresh certified green test evidence before merging findings.',
-  max_rounds_exceeded: 'Inspect the unresolved critical findings and the exhausted review round cap.',
+  max_rounds_exceeded: 'Inspect the unresolved critical findings and the effective round threshold.',
   unrecoverable_critical: 'Inspect the blocking critical defect and decide whether the approach remains viable.',
   station_retry_limit_exceeded: 'Inspect the repeated verifier failures or below-bar grades and their unresolved requirements.',
 };
@@ -53,9 +53,14 @@ export function escalationDecision(input: EscalationAnchor & { trigger: Escalati
   const ids: EscalationExit['id'][] = input.ordinal >= 2
     ? ['re-scope', 'abandon', 'break-glass']
     : [recommended, 're-scope', 'abandon', 'break-glass'];
+  const grant = EXIT_DESCRIPTIONS['break-glass'].description.replace(
+    'change log --result', `prospec change log --change <name> --skill ${input.station} --result`,
+  );
   const exits = ids.map((id) => ({
     ...EXIT_DESCRIPTIONS[id],
-    ...(id === 'break-glass' ? { description: EXIT_DESCRIPTIONS[id].description.replace('change log --result', `prospec change log --change <name> --skill ${input.station} --result`) } : {}),
+    ...(id === 'break-glass' ? {
+      description: input.station === 'prospec-review' ? `${grant} ${REVIEW_LIMIT_GUIDANCE}` : grant,
+    } : {}),
     ...(id === 'manual-intervention' ? {
       description: `${EXIT_DESCRIPTIONS[id].description} ${TRIGGER_REMEDIES[input.trigger]}`,
     } : {}),

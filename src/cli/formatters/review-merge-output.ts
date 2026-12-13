@@ -26,6 +26,10 @@ export function formatReviewMergeOutput(
 
   const roundMetrics: string[] = [
     `round=${round.roundNumber}`,
+    ...(result.circuitBreaker?.maxReviewRounds === undefined ? [] : [
+      `in_loop=${result.circuitBreaker.reviewRounds}`,
+      `critical_threshold=${result.circuitBreaker.maxReviewRounds}`,
+    ]),
     `criticals_found=${round.criticals_found}`,
     `criticals_fixed=${round.criticals_fixed}`,
     `majors=${round.majors}`,

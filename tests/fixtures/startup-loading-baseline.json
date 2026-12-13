@@ -137,7 +137,7 @@
         "{{knowledge_base_path}}/_conventions.md"
       ],
       "mandatory": 1,
-      "mandatory_context_tokens": 8019
+      "mandatory_context_tokens": 8047
     },
     "prospec-tasks": {
       "items": [
@@ -171,7 +171,7 @@
     "archive-format": 1144,
     "candidate-evaluation": 2168,
     "cascade-protocol": 2816,
-    "circuit-breaker": 1281,
+    "circuit-breaker": 1346,
     "debug-recovery-format": 1255,
     "delegated-evidence-format": 3305,
     "delegation-protocol": 2945,
