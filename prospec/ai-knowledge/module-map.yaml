@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-12T19:24:14.855Z
-    source_digest: source-v1:870c096fc7245b0bf470d15c16eefa81d83e54c7b787bf0013caf5075b0beb39
+    last_verified: 2026-12-12T19:56:53.210Z
+    source_digest: source-v1:cba6da4f55db247a6d13027cc85b6364ea88bac6f2bf3112169212a4859384f0
