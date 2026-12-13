@@ -1,9 +1,9 @@
 ---
 feature: workflow-evaluation
 status: active
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 story_count: 1
-req_count: 6
+req_count: 7
 ---
 
 # workflow-evaluation
@@ -102,6 +102,17 @@ The retirement regression closure verifies the surviving capabilities and the co
 
 ---
 
+
+#### REQ-TESTS-166: Paired Verify guidance study
+The maintainer study isolates the deployed Verify grading region while retaining the existing workflow gates and offline checks.
+- WHEN preparing the study, THEN freeze the eight scenarios, both native executors, one trial per side, launch and capture limits, runner, CLI, oracle and instruction identities. Check the paired fixture starting conditions and isolate setup failures from model outcomes.
+- WHEN authorization or executions are absent, THEN publish a deidentified inventory with unmeasured outcomes. Offline fixtures never count as model runs.
+- WHEN comparing, THEN require the complete matched baseline and candidate, disclose per-scenario route and payload counts with denominators or unavailable values, observed final state, violations, false success, missing observations and evidence of guidance delivery. Keep diagnostic routing separate from executing verify and mediated wait events separate from native unknowns.
+- WHEN interpreting native shell traces, THEN use the same bounded literal command evidence on both adapters. Keep attempts distinct from tool completion. Never grant command credit to here-document bodies or unresolved commands. Handle continuations in supported words, separators and redirections, retaining commands after the closing delimiter and raw private evidence for review.
+- WHEN interpreting results, THEN keep gateway controls and targeted follow-up probes outside the instruction pairs. Document reruns, regressions, failure trace review and retention or withdrawal advice, withholding attribution without evidence.
+
+---
+
 ## Edge Cases
 
 - Executor unavailable, out of quota or rate-limited: the affected runs stay incomplete and the batch is preserved; a partial batch is never averaged into a verdict.
@@ -130,6 +141,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-13 | bound-guidance-evidence | ADDED REQ-TESTS-166 | REQ-TESTS-166 |
 | 2026-12-12 | guard-read-only-gateway | MODIFIED REQ-TESTS-115 | REQ-TESTS-115 |
 | 2026-11-03 | retire-measurement | ADDED REQ-LIB-108; ADDED REQ-TESTS-146 | REQ-LIB-108, REQ-TESTS-146 |
 | 2026-09-27 | isolate-detect-preserve-delegates | ADDED REQ-TESTS-126 | REQ-TESTS-126 |
