@@ -12,6 +12,7 @@ import { runScenario } from './workflow-eval/runner.js';
 import { captureNativeScenario } from './workflow-eval/native-runner.js';
 import { adjudicateNativeCapture } from './workflow-eval/native-adjudication.js';
 import { compareNativeBatches, freezeNativeBaseline } from './workflow-eval/native-comparison.js';
+import { deployedStudy, runStudy } from './workflow-eval/guidance-study.js';
 import { scoreRun } from './workflow-eval/scorer.js';
 import { buildEvaluationReport, ComparisonPolicySchema, contentManifest, redactSecrets, writeEvaluationReport } from './workflow-eval/report.js';
 
@@ -82,7 +83,7 @@ function assess(batch: Batch, corpus: Awaited<ReturnType<typeof loadCorpus>>, co
 const parseCliArguments = (args: string[]) => parseArgs({ args, allowPositionals: true, options: {
   live: { type: 'boolean' }, config: { type: 'string' }, out: { type: 'string' }, snapshot: { type: 'string' },
   executor: { type: 'string' }, scenario: { type: 'string' }, ledger: { type: 'string' },
-  'scoped-permissions': { type: 'boolean' },
+  'scoped-permissions': { type: 'boolean' }, probe: { type: 'boolean' },
   'docker-config': { type: 'string' }, capture: { type: 'string' }, standard: { type: 'string' },
   instructions: { type: 'string' }, mandatory: { type: 'string' }, runtime: { type: 'string' },
   'freeze-runtime': { type: 'string' }, variant: { type: 'string' }, baseline: { type: 'string' }, candidate: { type: 'string' }, policy: { type: 'string' },
@@ -159,8 +160,9 @@ async function runFrozenComparison(mode: string, { v, required, corpus, log }: M
 export async function main(args = process.argv.slice(2), log: (text: string) => void = console.log, evaluate: typeof runScenario = runScenario): Promise<number> {
   const parsed = parseCliArguments(args);
   const [mode] = parsed.positionals;
-  if (parsed.positionals.length !== 1 || !['offline', 'live', 'native', 'adjudicate', 'freeze', 'compare-native', 'compare'].includes(mode!)) throw new Error('Mode must be offline, live, native, adjudicate, freeze, compare-native or compare');
+  if (parsed.positionals.length !== 1 || !['offline', 'guidance', 'live', 'native', 'adjudicate', 'freeze', 'compare-native', 'compare'].includes(mode!)) throw new Error('Mode must be offline, guidance, live, native, adjudicate, freeze, compare-native or compare');
   const v = parsed.values;
+  if (v.probe && mode !== 'guidance') throw new Error('Delivery probe requires guidance mode');
   const required = (name: keyof typeof v): string => {
     const value = v[name];
     if (typeof value !== 'string' || !value) throw new Error(`--${name} is required`);
@@ -172,6 +174,16 @@ export async function main(args = process.argv.slice(2), log: (text: string) => 
   if (mode === 'native') return runNativeCapture(context);
   if (mode === 'adjudicate') return runAdjudication(context);
   if (mode === 'freeze' || mode === 'compare-native') return runFrozenComparison(mode!, context);
+  if (mode === 'guidance') {
+    if (Object.keys(v).some((key) => !['runtime', 'out', 'live', 'docker-config', 'probe'].includes(key)))
+      throw new Error('Unsupported study options. The fixed design owns its configuration and launch ledger.');
+    const instructions = await captureTree(join(repository, '.agents/skills'), '.agents/skills', '.md');
+    const code = await runStudy({ corpus, snapshots: deployedStudy(repository, instructions),
+      runner: contentManifest(await runnerTree(repository)).digest, runtime: required('runtime'), output: required('out'),
+      live: v.live, probe: v.probe, targets: v.live ? await json(required('docker-config')) : undefined });
+    log('See study.json for measurement status and evidence. Offline checks are never model results.');
+    return code;
+  }
   if (mode === 'offline') {
     if (v.snapshot) {
       const instructions = await captureTree(join(repository, '.agents/skills'), '.agents/skills', '.md');

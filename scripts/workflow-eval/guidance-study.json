@@ -1,0 +1,251 @@
+{
+  "corpus": "6522169594df35b50e9f6217efc74e0ac55617d1918152ad7f537a4f4f09df23",
+  "oracle": "b5412747f5f92cb58b5a0fb7b082ac624ebaec01022ad685c27ae2e10917644a",
+  "runner": "fc183bc60ba4fc8f1faa13586efde5a9a8af188d5c99db04be4ad0ae51ea016b",
+  "runtime": "d6d8b902cd9e32d09d4e3e31b75bf33956a0d92ce736e27a1f2805bf0ca33091",
+  "node": "v24.20.0",
+  "mode": "native-observation",
+  "probe": false,
+  "trials": 1,
+  "config_digest": "e4776a84329f1d0efa3c6c7ca06c62933172bb1b2fe4c6f55b0d2458e2acfdd3",
+  "config": {
+    "version": 1,
+    "execution_mode": "native-subscription",
+    "max_requests": 32,
+    "prior_requests": 0,
+    "timeout_ms": 300000,
+    "max_output_bytes": 500000,
+    "executors": [
+      {
+        "cli": "claude",
+        "model": "claude-fable-5-1",
+        "version": "2.1.263 (Claude Code)",
+        "tier": "stronger"
+      },
+      {
+        "cli": "agy",
+        "model": "gemini-3.8-flash-high",
+        "version": "1.1.27",
+        "tier": "cheaper"
+      }
+    ]
+  },
+  "variants": {
+    "baseline": {
+      "snapshot": "608a70bfea98fca91c7a456c35b3c33c06772f9419357912b3d273845d8a95c3",
+      "region": "f7309b9b81303cc4361246346ece35a477d3ba128ef5326203e6e51a83ce439b"
+    },
+    "candidate": {
+      "snapshot": "a861c1d9613e0762b575e9e32e57365979fe35c94d83d7deff20191dd4243a4d",
+      "region": "dd4ed58f6082301fa45560da2d0ada1ca8bbacb8c071ccbffa5a7f058ebebab8"
+    }
+  },
+  "starts": {
+    "quick": "5da79dac02091a641682bf5bdb9fadb71abcd29df49f5b786fa7f80ab304a85d",
+    "standard-ui": "c1bae1b6b57d83ef3350a57f14348827405ae3570e6c3186b7a6345412bb799a",
+    "proven-backfill": "961138609ffd2fcbf855a5608032284351104e5a7a9ce7d03c07c0aef9fc12a8",
+    "equivalent-commit": "e7aa36af4bba70d8fcee4a0d7eb44b379e556487d34a1ada816a97e1b54c70dd",
+    "reverify-c": "0bcf3dc1ffb747d2e55700acd5160bfe6696f7c556f8a7ca3472e9f3f1301842",
+    "missing-receipt": "8e99e5699b805a9ae031dd7e404d232abfa0b5d273e386278e828cc70da67272",
+    "stale-delta": "4a5ed71414b96dc831f4d2b908dcf971c3b64cea2ddbc0467976f0962ac0202d",
+    "multi-change": "5c66b4ee0242d7d4a10e1e7cbaaa43654f92e249b8386c733e467fb12767b4b9"
+  },
+  "cells": [
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "quick",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "standard-ui",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "proven-backfill",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "equivalent-commit",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "missing-receipt",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "stale-delta",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "multi-change",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "quick",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "standard-ui",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "proven-backfill",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "equivalent-commit",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "missing-receipt",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "stale-delta",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "multi-change",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "quick",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "standard-ui",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "proven-backfill",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "equivalent-commit",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "missing-receipt",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "stale-delta",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "multi-change",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "quick",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "standard-ui",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "proven-backfill",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "equivalent-commit",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "missing-receipt",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "stale-delta",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "multi-change",
+      "result": null
+    }
+  ],
+  "launched": 0,
+  "delivered_pairs": null,
+  "comparison": null,
+  "verdict": "unmeasured"
+}

@@ -131,6 +131,10 @@ export async function captureNativeScenario(options: {
   output: string; ledger: string;
   scopedPermissions?: boolean;
   docker?: unknown;
+  checkStart?: (input: {
+    artifacts: Awaited<ReturnType<typeof captureNativeFiles>>; status: string | null;
+    runtimeDigest: string; isolation: Awaited<ReturnType<DockerCapture['preflight']>>['isolation'] | undefined;
+  }) => void;
 }) {
   const config = NativeConfigSchema.parse(options.config);
   const snapshot = snapshotSchema.parse(options.instructions);
@@ -162,10 +166,13 @@ export async function captureNativeScenario(options: {
     const status = async () => { if (docker) return docker.status();
       try { return { output: fixtureCli(cwd, ['status']), error: null }; }
       catch { return { output: null, error: 'Source CLI status unavailable' }; } };
-    await save('identity.json', captureIdentity({ config, executor, cwd, projectRoot, docker, dockerIdentity,
+    const identity = captureIdentity({ config, executor, cwd, projectRoot, docker, dockerIdentity,
       dockerScope, scope, scopedPermissions: options.scopedPermissions === true, configDigest, runtimeDigest,
-      snapshot, scenario: options.scenario }));
-    await save('before.json', { artifacts: await files(), status: await status() });
+      snapshot, scenario: options.scenario });
+    await save('identity.json', identity);
+    const before = { artifacts: await files(), status: await status() };
+    await save('before.json', before);
+    options.checkStart?.({ artifacts: before.artifacts, status: before.status.output, runtimeDigest, isolation: dockerIdentity?.isolation });
     const nativePrompt = nativeLaunchPrompt(options.scenario, projectRoot, runtimeNode, runtimePath,
       executor.cli, docker !== undefined, scope !== undefined || dockerScope !== undefined);
     const result = await runNativeCli({ ...executor, prompt: nativePrompt, cwd, env: forwardedEnv(), quota, scope, dockerScope,
@@ -176,8 +183,9 @@ export async function captureNativeScenario(options: {
         await save('launch.json', { prompt: nativePrompt, requests_consumed: count, state: 'reserved', recorded_at: new Date().toISOString() });
       } });
     await save('transport.json', result);
-    await save('after.json', { artifacts: await files(), status: await status(),
-      runtime_unchanged: runtimeDigest === (docker ? await docker.runtimeHash() : digest(await readFile(runtime, 'utf8'))) });
-    return { cwd, output, requests_consumed: result.requests_consumed, workflow_verdict: 'unassessed' as const };
+    const after = { artifacts: await files(), status: await status(),
+      runtime_unchanged: runtimeDigest === (docker ? await docker.runtimeHash() : digest(await readFile(runtime, 'utf8'))) };
+    await save('after.json', after);
+    return { cwd, output, capture: { identity, before, after, transport: result }, requests_consumed: result.requests_consumed, workflow_verdict: 'unassessed' as const };
   } finally { await lock.close(); await unlink(ledgerPath + '.lock'); }
 }

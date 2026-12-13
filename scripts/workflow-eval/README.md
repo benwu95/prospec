@@ -5,6 +5,8 @@ downstream CLI feature and installs no provider SDK. Ordinary tests and CI use n
 model credentials or paid API calls. Synthetic traces test the controller; they
 are never evidence of model capability.
 
+For the fixed [Verify guidance study](guidance-study.md), use its dedicated offline preparation, budget and matched-pair protocol.
+
 ## Offline preparation
 
 ```sh
