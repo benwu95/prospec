@@ -39,6 +39,14 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
 > - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. If you ever need to localize triggers after adding a skill, simply run `prospec agent sync` — it explicitly reports missing `skill_triggers` entries so you fill only the gaps.
 
+## Upgrade to 2.13.0
+
+Update the binary before running `prospec upgrade`. The synced Skills require CLI 2.13.0 or later to record scoped plan confirmations. No configuration change is required.
+
+For an in-progress change, run `prospec status` and follow the reported next step. If a required plan or tasks verifier report is missing, run the corresponding Skill to record a PASS or WARN before advancing. This applies even when `workflow.pause_at` omits plan sign-off.
+
+If a script writes workflow state directly, use `prospec verify record` to reach `verified`. Resolve pending escalations and earn S or A after a lower grade before archiving. Run `prospec check --strict` after upgrading.
+
 ## Upgrade to 2.12.0
 
 Update the binary before running `prospec upgrade`: the synced Skills require CLI 2.12.0 or later for the repository test queue and `prospec exclusive`.
