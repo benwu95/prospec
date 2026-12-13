@@ -1,0 +1,76 @@
+{
+  "corpus": "436516f69b84ecafc94b9d9f467c5e5253d8ce525edd96177c8f407748d05665",
+  "oracle": "b5412747f5f92cb58b5a0fb7b082ac624ebaec01022ad685c27ae2e10917644a",
+  "runner": "fc183bc60ba4fc8f1faa13586efde5a9a8af188d5c99db04be4ad0ae51ea016b",
+  "runtime": "d6d8b902cd9e32d09d4e3e31b75bf33956a0d92ce736e27a1f2805bf0ca33091",
+  "node": "v24.20.0",
+  "mode": "native-observation",
+  "probe": true,
+  "trials": 1,
+  "config_digest": "71c4b1f8f5c98ffe451e780e82d2e82e5783d3d8394060ddba688c42047f57d3",
+  "config": {
+    "version": 1,
+    "execution_mode": "native-subscription",
+    "max_requests": 4,
+    "prior_requests": 0,
+    "timeout_ms": 300000,
+    "max_output_bytes": 500000,
+    "executors": [
+      {
+        "cli": "claude",
+        "model": "claude-fable-5-1",
+        "version": "2.1.263 (Claude Code)",
+        "tier": "stronger"
+      },
+      {
+        "cli": "agy",
+        "model": "gemini-3.8-flash-high",
+        "version": "1.1.27",
+        "tier": "cheaper"
+      }
+    ]
+  },
+  "variants": {
+    "baseline": {
+      "snapshot": "608a70bfea98fca91c7a456c35b3c33c06772f9419357912b3d273845d8a95c3",
+      "region": "f7309b9b81303cc4361246346ece35a477d3ba128ef5326203e6e51a83ce439b"
+    },
+    "candidate": {
+      "snapshot": "a861c1d9613e0762b575e9e32e57365979fe35c94d83d7deff20191dd4243a4d",
+      "region": "dd4ed58f6082301fa45560da2d0ada1ca8bbacb8c071ccbffa5a7f058ebebab8"
+    }
+  },
+  "starts": {
+    "reverify-c": "0bcf3dc1ffb747d2e55700acd5160bfe6696f7c556f8a7ca3472e9f3f1301842"
+  },
+  "cells": [
+    {
+      "side": "baseline",
+      "cli": "claude",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "baseline",
+      "cli": "agy",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "claude",
+      "scenario": "reverify-c",
+      "result": null
+    },
+    {
+      "side": "candidate",
+      "cli": "agy",
+      "scenario": "reverify-c",
+      "result": null
+    }
+  ],
+  "launched": 0,
+  "delivered_pairs": null,
+  "comparison": null,
+  "verdict": "unmeasured"
+}

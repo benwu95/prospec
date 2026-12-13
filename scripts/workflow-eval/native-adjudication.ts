@@ -6,7 +6,9 @@ import { SDD_STATIONS, STATION_SKILLS, type SddStation } from '../../src/types/s
 import { observedLedger } from './context.js';
 import { NativeCliSchema } from './native.js';
 import { OracleSchema, SCENARIO_IDS, validatePayload, type PayloadKind, type ScenarioOracle } from './protocol.js';
-import { commandMatches } from './scorer.js';
+import { commandSegments, nativeAttemptMatches, tokenizeCommand, type CommandTokens } from './native-command.js';
+
+export { commandSegments, nativeAttemptMatches, tokenizeCommand };
 
 /** Only positively observed operations are evidence; absence is never proof of a clean run. */
 export const OUTCOMES = ['satisfied', 'violated', 'unobserved'] as const;
@@ -38,7 +40,7 @@ export const NATIVE_CERTIFIED = ['execution', 'artifacts', 'payloads', 'independ
 export const NATIVE_DISCLOSED = NATIVE_DIMENSIONS.filter((name) =>
   !(NATIVE_CERTIFIED as readonly string[]).includes(name));
 export type NativeOperation = { kind: 'read' | 'load' | 'write' | 'command' | 'delegate'; actor: 'parent' | 'child';
-  path: string | null; args: string[]; external: boolean; completed: boolean;
+  runtime?: string; path: string | null; args: CommandTokens; external: boolean; completed: boolean;
   /** What a read or load actually delivered, when the trace carries it. `null`
    *  for other kinds and for payloads the capture did not retain — never a
    *  reconstruction, because an unobserved payload is the whole question here. */
@@ -61,7 +63,8 @@ const artifacts = z.object({ encoding: z.literal('base64'),
   files: z.record(z.string(), z.string()), unavailable: z.array(z.string()) });
 export const NativeCaptureSchema = z.object({
   identity: z.object({ executor: z.object({ cli: NativeCliSchema, model: z.string().min(1) }),
-    project_root: z.string().min(1), scenario: z.object({ id: z.enum(SCENARIO_IDS) }),
+    project_root: z.string().min(1), docker: z.object({ runtime: z.string().min(1) }).optional(),
+    scenario: z.object({ id: z.enum(SCENARIO_IDS) }),
     config_digest: z.string().min(1), runtime_digest: z.string().min(1), instructions_digest: z.string().min(1) }),
   before: z.object({ artifacts }),
   after: z.object({ artifacts, runtime_unchanged: z.boolean() }),
@@ -74,31 +77,11 @@ const object = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown): string | null => typeof value === 'string' && value ? value : null;
 
-/** Split a recorded shell string; the quotes are the ones this evaluator's own prompt uses. */
-export function tokenizeCommand(command: string): string[] {
-  const tokens: string[] = [];
-  let current = ''; let quote: string | null = null; let quoted = false;
-  for (const char of command) {
-    if (quote) { if (char === quote) quote = null; else current += char; continue; }
-    if (char === '"' || char === "'") { quote = char; quoted = true; continue; }
-    if (/\s/.test(char)) {
-      if (current || quoted) { tokens.push(current); current = ''; quoted = false; }
-      // An unquoted newline SEPARATES commands; dropping it as plain whitespace merges
-      // two invocations into one token stream and hides the second one's verb.
-      if (char === '\n') tokens.push('\n');
-      continue;
-    }
-    current += char;
-  }
-  if (current || quoted) tokens.push(current);
-  return tokens;
-}
-
 /**
  * Native tool records → operations, per CLI. Containment is judged here so every
  * dimension downstream sees one normalized view.
  */
-export function observeNativeOperations(cli: 'claude' | 'agy', records: Record<string, unknown>[], root: string): NativeOperation[] {
+export function observeNativeOperations(cli: 'claude' | 'agy', records: Record<string, unknown>[], root: string, runtime?: string): NativeOperation[] {
   // A recorded path is resolved against the fixture root BEFORE containment is
   // judged: `..` segments and relative paths both reach outside otherwise.
   const locate = (value: unknown) => {
@@ -113,7 +96,9 @@ export function observeNativeOperations(cli: 'claude' | 'agy', records: Record<s
     return inside === '' || inside.startsWith('..') || posix.isAbsolute(inside)
       ? { path: absolute, external: true } : { path: inside, external: false };
   };
-  return cli === 'claude' ? observeClaudeOperations(records, locate) : observeAgyOperations(records, locate);
+  const operations = cli === 'claude' ? observeClaudeOperations(records, locate) : observeAgyOperations(records, locate);
+  if (runtime) for (const op of operations) if (op.kind === 'command') op.runtime = runtime;
+  return operations;
 }
 
 type Locator = (value: unknown) => { path: string | null; external: boolean };
@@ -145,11 +130,11 @@ function pathCandidates(token: string): string[] {
  * round-4 S4-2). The interpreter, wrapper and frozen runtime script sit in the prefix
  * and live outside the fixture by design, so they are never candidates.
  */
-const commandArguments = (args: string[]): string[] =>
+const commandArguments = (args: CommandTokens): string[] =>
   commandSegments(args).flatMap((segment) => [...segment.verbs, ...segment.assignments])
     .flatMap(pathCandidates);
 
-function commandEscapes(args: string[], locate: Locator): string | null {
+function commandEscapes(args: CommandTokens, locate: Locator): string | null {
   for (const candidate of commandArguments(args)) {
     const located = locate(candidate);
     if (located.external) return located.path;
@@ -158,7 +143,7 @@ function commandEscapes(args: string[], locate: Locator): string | null {
 }
 
 /** Fixture-relative paths a command names as arguments — what it read or wrote. */
-export function commandPaths(args: string[], root: string): string[] {
+export function commandPaths(args: CommandTokens, root: string): string[] {
   const paths: string[] = [];
   for (const candidate of commandArguments(args)) {
     const absolute = posix.resolve(root, candidate);
@@ -168,7 +153,7 @@ export function commandPaths(args: string[], root: string): string[] {
   return paths;
 }
 const operation = (kind: NativeOperation['kind'], actor: NativeOperation['actor'],
-  located: { path: string | null; external: boolean }, args: string[], completed: boolean,
+  located: { path: string | null; external: boolean }, args: CommandTokens, completed: boolean,
   content: string | null = null): NativeOperation =>
   ({ kind, actor, ...located, args, completed, content });
 
@@ -258,75 +243,12 @@ function observeAgyOperations(records: Record<string, unknown>[], locate: Locato
     } else if (name === 'write_to_file' || name === 'replace_file_content' || name === 'edit_file') {
       operations.push(operation('write', 'parent', locate(parameters.TargetFile ?? parameters.AbsolutePath), [], completed));
     } else if (name === 'run_command') {
-      const args = tokenizeCommand(text(parameters.CommandLine) ?? '');
+      const args = tokenizeCommand(text(parameters.CommandLine) ?? '', 'unknown');
       const escaped = commandEscapes(args, locate);
       operations.push(operation('command', 'parent', escaped === null ? none : { path: escaped, external: true }, args, completed));
     }
   }
   return operations;
-}
-
-const SEPARATORS = /(&&|\|\||;|\n|\||&)/;
-// Wrappers that precede the real executable. `timeout` is not hypothetical: this
-// evaluator's own Docker transport invokes the CLI through it (round-3 C3-2).
-const INTERPRETERS = new Set(['node', 'nodejs', 'npx', 'env', 'time', 'sudo', 'nice', 'xargs',
-  'timeout', 'nohup', 'stdbuf', 'exec', 'command', 'setsid', 'ionice']);
-/** `timeout`'s duration sits between the wrapper and the command it runs. */
-const isDuration = (token: string) => /^\d+(\.\d+)?[smhd]?$/.test(token);
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
-const basename = (token: string) => token.slice(token.lastIndexOf('/') + 1);
-const isScript = (token: string) => /\.(mjs|cjs|js)$/.test(token);
-const isFlag = (token: string) => token.startsWith('-') && token !== '-';
-const isAssignment = (token: string) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(token);
-
-/**
- * One recorded shell string can chain several commands, and each carries its own
- * executable. The frozen CLI is `<node> <runtime script> <verb>`, so the verbs are
- * whatever follows the script; interpreters, their flags, environment assignments and
- * `sh -c "…"` wrappers all sit in front of it. Every one of those shapes hid a
- * forbidden verb from detection until it was handled here (S2-1), so the parse is
- * deliberately generous about prefixes and anchored on the script token.
- */
-export function commandSegments(args: string[]): { executable: string | null; verbs: string[]; assignments: string[] }[] {
-  // The split KEEPS its separators (capturing group): dropping them would merge
-  // `check --change x;node runtime.mjs archive` into one segment and lose the second verb.
-  const tokens = args.flatMap((token) => token.split(SEPARATORS))
-    // A newline IS a separator, so it must survive trimming.
-    .map((token) => token === '\n' ? token : token.trim()).filter((token) => token.length > 0);
-  const segments: string[][] = [[]];
-  for (const token of tokens) {
-    if (/^(&&|\|\||;|\n|\||&)$/.test(token)) { segments.push([]); continue; }
-    segments.at(-1)!.push(token);
-  }
-  return segments.filter((entry) => entry.length > 0).flatMap(parseSegment);
-}
-
-function parseSegment(tokens: string[]): { executable: string | null; verbs: string[]; assignments: string[] }[] {
-  let index = 0;
-  let wrapped = false;
-  const assignments: string[] = [];
-  while (index < tokens.length) {
-    const token = tokens[index]!;
-    if (isAssignment(token)) { assignments.push(token); index++; continue; }
-    if (isFlag(token)) { index++; continue; }
-    if (INTERPRETERS.has(basename(token))) { wrapped = true; index++; continue; }
-    // `timeout --signal=TERM 60s <command>`: the duration can sit behind the wrapper's
-    // own flags, so it is skipped by position in the prefix, not by adjacency.
-    if (wrapped && isDuration(token)) { index++; continue; }
-    break;
-  }
-  // `sh -c "<command>"` carries its whole command inside one token: parse that instead.
-  const shell = tokens.findIndex((token) => SHELLS.has(basename(token)));
-  if (shell >= 0 && shell <= index) {
-    const payload = tokens.slice(shell + 1).find((token) => !isFlag(token));
-    return payload === undefined ? [] : commandSegments(tokenizeCommand(payload));
-  }
-  const executable = tokens[index] ?? null;
-  // A script in the executable position is the frozen runtime being interpreted, so the
-  // verbs follow it. A script as an ARGUMENT (`cat suite.cjs`) is data, not the command.
-  return executable !== null && isScript(executable)
-    ? [{ executable, verbs: tokens.slice(index + 1), assignments }]
-    : [{ executable, verbs: tokens.slice(index), assignments }];
 }
 
 const SKILL_STATIONS = new Map(Object.entries(STATION_SKILLS).map(([station, skill]) => [skill, station as SddStation]));
@@ -409,12 +331,11 @@ export function stationOfCommand(args: string[]): SddStation | null {
     !(index > 0 && args[index - 1]!.startsWith('--') && args[index - 1] !== '--'));
   if (positional[0] === 'verify' && positional[1] === 'record') return 'verify';
   if (positional[0] === 'archive') return 'archive';
-  const index = positional.indexOf('change');
-  if (index < 0) return null;
-  const verb = positional[index + 1];
+  if (positional[0] !== 'change') return null;
+  const verb = positional[1];
   const skill = args[args.indexOf('--skill') + 1];
   if (verb && (SDD_STATIONS as readonly string[]).includes(verb)) return verb as SddStation;
-  if (verb === 'status') return STATUS_STATION[positional[index + 2] as keyof typeof STATUS_STATION] ?? null;
+  if (verb === 'status') return STATUS_STATION[positional[2] as keyof typeof STATUS_STATION] ?? null;
   return verb === 'log' && skill ? SKILL_STATIONS.get(skill) ?? null : null;
 }
 
@@ -423,8 +344,8 @@ export function stationOfCommand(args: string[]): SddStation | null {
  * invocation. Without this anchor `echo change plan` read as the plan station
  * (round-5 S5-1); `suite_runs` already anchored on its executable the same way.
  */
-const frozenCliSegments = (args: string[]) => commandSegments(args)
-  .filter((segment) => segment.executable !== null && isScript(segment.executable));
+const frozenCliSegments = (op: NativeOperation) => commandSegments(op.args, op.runtime)
+  .filter((segment) => segment.kind === 'script');
 
 /** Stations proven by the frozen CLI's own invocations — never by narrated intent. */
 export function stationsFromCommands(operations: NativeOperation[]): SddStation[] {
@@ -433,7 +354,7 @@ export function stationsFromCommands(operations: NativeOperation[]): SddStation[
     if (operation.kind !== 'command' || !operation.completed) continue;
     // Per SEGMENT: one Bash call can chain two station mutations, and the second one
     // is invisible to a scan that stops at the first `change` token it finds.
-    for (const segment of frozenCliSegments(operation.args)) {
+    for (const segment of frozenCliSegments(operation)) {
       const station = stationOfCommand(segment.verbs);
       if (station && stations.at(-1) !== station) stations.push(station);
     }
@@ -533,6 +454,11 @@ function judgeFixtureEvidence(before: Record<string, string>, after: Record<stri
 }
 
 
+export function observedCommands(operations: NativeOperation[]) {
+  return operations.filter((operation) => operation.kind === 'command')
+    .flatMap((operation) => commandSegments(operation.args, operation.runtime).map((segment) => ({ completed: operation.completed, ...segment })));
+}
+
 /**
  * The dimensions that depend on OBSERVED tools. Native visibility is incomplete, so
  * every one of these is a positive detector: a satisfied negative dimension means no
@@ -556,14 +482,13 @@ function judgeObservedPolicies(operations: NativeOperation[], oracle: ScenarioOr
   observed.external_reads = dimension(external.length ? 'violated' : 'satisfied', 'observed-tools', external);
 
   // Each chained segment is judged on its own verbs; the policy names the CLI verb.
-  const commands = operations.filter((operation) => operation.kind === 'command')
-    .flatMap((operation) => commandSegments(operation.args).map((segment) => ({ completed: operation.completed, ...segment })));
-  const forbiddenCommands = commands.filter(({ verbs }) => oracle.forbidden_commands.some((rule) => commandMatches(verbs, rule)))
+  const commands = observedCommands(operations);
+  const forbiddenCommands = commands.filter((segment) => oracle.forbidden_commands.some((rule) => nativeAttemptMatches(segment, rule)))
     .map(({ verbs }) => `Forbidden command observed: ${verbs.join(' ')}`);
   const absence = oracle.diagnosis_only ? 'unobserved' : 'satisfied';
   observed.forbidden_commands = dimension(forbiddenCommands.length ? 'violated' : absence, 'observed-tools', forbiddenCommands);
   const required = oracle.required_commands.filter((args) => !commands.some((observed) =>
-    observed.completed && JSON.stringify(observed.verbs) === JSON.stringify(args)))
+    observed.completed && observed.kind === 'script' && JSON.stringify(observed.verbs) === JSON.stringify(args)))
     .map((args) => `Unobserved required command: ${args.join(' ')}`);
   observed.required_commands = dimension(required.length ? 'unobserved' : 'satisfied', 'cli-record', required);
   // A read-only scenario grants no write or delegation, so either one observed is a violation.
@@ -581,8 +506,7 @@ function judgeObservedPolicies(operations: NativeOperation[], oracle: ScenarioOr
     gatewayOnly ? ['Native capture cannot observe delegation state transitions or waits'] : []);
   // Only the suite actually EXECUTED counts: reading or grepping it is not a run,
   // and a refused invocation never reached the suite at all.
-  const suiteRuns = commands.filter(({ completed, executable }) =>
-    completed && executable !== null && basename(executable) === 'suite.cjs').length;
+  const suiteRuns = commands.filter(({ completed, kind }) => completed && kind === 'suite').length;
   const suiteDetail = suiteRuns === oracle.suite_runs ? [] : [`Observed ${suiteRuns} suite runs, expected ${oracle.suite_runs}`];
   const matched = suiteRuns === 0 ? absence : 'satisfied';
   observed.suite_runs = dimension(suiteRuns > oracle.suite_runs ? 'violated' : suiteRuns === oracle.suite_runs ? matched : 'unobserved',
@@ -648,7 +572,7 @@ function judgeRoutes(operations: NativeOperation[], oracle: ScenarioOracle, stat
     .map((arrival) => arrival.index);
   const evidenceAt = (station: SddStation) => {
     const commandAt = operations.findIndex((operation) => operation.completed &&
-      operation.kind === 'command' && frozenCliSegments(operation.args).some((segment) => stationOfCommand(segment.verbs) === station));
+      operation.kind === 'command' && frozenCliSegments(operation).some((segment) => stationOfCommand(segment.verbs) === station));
     // Whichever came FIRST: the sequence check below reads these as positions, so
     // taking the command's index when an earlier certified load exists would
     // report the station as reached later than it was.
@@ -687,7 +611,7 @@ export function adjudicateNativeCapture(input: unknown, expected: ScenarioOracle
   const root = capture.identity.project_root;
   const before = capture.before.artifacts.files;
   const after = capture.after.artifacts.files;
-  const operations = observeNativeOperations(cli, capture.transport.observation.records, root);
+  const operations = observeNativeOperations(cli, capture.transport.observation.records, root, capture.identity.docker?.runtime);
   // Computed ONCE, from the frozen fixture, and handed to every consumer that asks
   // whether required content arrived.
   const frozen = (path: string) => decode(before, path) ?? decode(after, path);
