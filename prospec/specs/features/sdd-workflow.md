@@ -3,7 +3,7 @@ feature: sdd-workflow
 status: active
 last_updated: 2026-12-12
 story_count: 62
-req_count: 416
+req_count: 419
 ---
 
 # SDD Workflow
@@ -113,6 +113,7 @@ req_count: 416
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-12 | derive-verify-grade-guidance | ADDED REQ-LIB-116; ADDED REQ-TEMPLATES-281; ADDED REQ-TESTS-165 | REQ-LIB-116, REQ-TEMPLATES-281, REQ-TESTS-165 |
 | 2026-12-12 | compare-workflow-verification | ADDED REQ-TESTS-163; ADDED REQ-TESTS-164 | REQ-TESTS-163, REQ-TESTS-164 |
 | 2026-12-12 | check-workflow-model | ADDED REQ-TESTS-161; ADDED REQ-TESTS-162 | REQ-TESTS-161, REQ-TESTS-162 |
 | 2026-12-12 | lean-grade | ADDED REQ-TESTS-159; ADDED REQ-TESTS-160 | REQ-TESTS-159, REQ-TESTS-160 |

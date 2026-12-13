@@ -163,7 +163,7 @@
         "{{constitution_path}}"
       ],
       "mandatory": 0,
-      "mandatory_context_tokens": 10611
+      "mandatory_context_tokens": 10516
     }
   },
   "reference_ceiling_tokens": 52315,

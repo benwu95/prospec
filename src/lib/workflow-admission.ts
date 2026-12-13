@@ -71,10 +71,12 @@ export function requireTransition(metadata: ChangeMetadata, target: ChangeStatus
   }
 }
 
+export const REVIEWABLE_STATUSES: readonly ChangeStatus[] = ['implemented', 'verified'];
+
 export function requireReviewableStatus(status: ChangeStatus): void {
-  if (status !== 'implemented' && status !== 'verified') {
+  if (!REVIEWABLE_STATUSES.includes(status)) {
     throw new PrerequisiteError(
-      `Review evidence and verification require implemented or verified status (found ${status})`,
+      `Review evidence and verification require ${REVIEWABLE_STATUSES.join(' or ')} status (found ${status})`,
       'Run `prospec status` and complete implementation before recording evidence',
     );
   }

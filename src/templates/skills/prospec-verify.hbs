@@ -12,7 +12,7 @@ When triggered, briefly describe:
 - That you'll perform a comprehensive audit of the implementation
 - All 5+1 verification dimensions will be checked (task completion, spec compliance, Constitution full audit, Knowledge ↔ implementation consistency, tests, and design conformance when proposal.md declares a Design Source other than `none`)
 - That the dimensions are **adjudicated by two different authorities**: 1/5, 4/5 and 5/5 by the deterministic `prospec check` engine (you interpret and narrate its verdicts, you do not decide them), 2/5 and 6 by an independent fresh-context reviewer, 3/5 by both (mechanical rule inventory, judged violations)
-- A quality grade (S/A/B/C/D) with deployment recommendation will be provided
+- A quality grade ({{#with (verifyGrades)}}{{join grades "/"}}{{/with}}) with deployment recommendation will be provided
 
 {{> cli-probe}}
 
@@ -70,10 +70,12 @@ dimension is **`not-adjudicated`**, a distinct state from both PASS and `not-app
 
 - `prospec verify record` sources it from the report and records it as a **WARN** (with the check's
   own skip reason spelled out in the warnings ledger).
-- **Grade S becomes unreachable** for this run: S asserts that everything mechanically checkable was mechanically checked.
-- **Every WARN counts against grade A's ≤ 2 budget — there is no exemption class.** The old
+{{#with (verifyGrades)}}
+- **Grade {{clean}} becomes unreachable** for this run: {{clean}} asserts that everything mechanically checkable was mechanically checked.
+- **Every WARN counts against grade {{within_budget}}'s ≤ {{warn_budget}} budget — there is no exemption class.** The old
   three-shape engine-unavailability exclusion existed for CLI-less projects; with the CLI required,
   that population is empty and the carve-out is gone.
+{{/with}}
 - Do **not** substitute your own reasoning for the missing verdict. Reading tasks.md yourself and calling 1/5 PASS re-creates exactly the generator-is-its-own-validator problem this split exists to remove; the honest output is "not adjudicated", plus the command the developer should run.
 - `not-applicable` remains reserved for a dimension that genuinely does not apply (no delta-spec under `quick`, no tasks.md under `backfill`, no or `none` Design Source, no Knowledge base). Never conflate the two.
 
@@ -268,28 +270,30 @@ reproducible without an LLM and which are judgment calls:
 Machine ledger (prospec check):  1/5 PASS · 4/5 WARN · 5/5 FAIL
 Judgment ledger:                 2/5 PASS (fresh context) · 3/5 PASS (12/12 rules, mixed) · 6 not-applicable
 
-Quality Grade: [S / A / B / C / D]  ← computed by `prospec verify record`, never by hand
+{{#with (verifyGrades)}}
+Quality Grade: [{{join grades " / "}}]  ← computed by `prospec verify record`, never by hand
 
-S (Excellent): All PASS, every machine dimension actually adjudicated, and no judgment dimension self-verified in-session
-A (Good): Mostly PASS, <= 2 WARN, no FAIL
-B (Fair): WARNs over the budget, no FAIL
-C (Needs Improvement): Has FAIL (<= 2)
-D (Poor): Multiple FAIL (> 2)
+{{clean}} (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment
+{{within_budget}} (Good): <= {{warn_budget}} WARN, no FAIL, {{clean}} unavailable
+{{over_budget}} (Fair): > {{warn_budget}} WARN, no FAIL
+{{within_ceiling}} (Needs Improvement): Has FAIL (<= {{fail_ceiling}})
+{{over_ceiling}} (Poor): FAIL count (> {{fail_ceiling}})
 
 Deployment Recommendation:
-- S, A: Ready to deploy
-- B: Recommended to fix before deploying
-- C, D: Not recommended for deployment
+- {{join advancing ", "}}: Ready to deploy
+- {{over_budget}}: Recommended to fix before deploying
+- {{within_ceiling}}, {{over_ceiling}}: Not recommended for deployment
 ```
 
-Merge rules (both directions matter; all executed by `prospec verify record`):
-- **A machine FAIL caps the grade at C or below** — it cannot be narrated away, and no number of
+Merge rules executed by `prospec verify record`:
+- Use the greater of two counts — warning strings and dimensions marked {{join warning_results " or "}}. FAIL takes precedence.
+- **A machine FAIL caps the grade at {{within_ceiling}} or below** — it cannot be narrated away, and no number of
   judgment PASSes offsets it.
-- **A `not-adjudicated` machine dimension makes S unreachable AND consumes A's ≤ 2 WARN budget**
+- **A `not-adjudicated` machine dimension makes {{clean}} unreachable AND consumes {{within_budget}}'s ≤ {{warn_budget}} WARN budget**
   like every other WARN — there is no exemption class (the CLI is required; see "When a machine
   check skips").
-- **A judgment dimension graded `in-session` caps the grade below S** — S asserts independent
-  verification, so a judgment the implementing session graded itself can reach at most A. The cap is a
+- **A judgment dimension graded `in-session` caps the grade below {{clean}}** — {{clean}} asserts independent
+  verification, so a judgment the implementing session graded itself can reach at most {{self_cap}}. The cap is a
   separate signal from the WARN budget (it never pushes an already-warned run lower — it only blocks
   the top grade), and `verify record` prints the remedy: re-grade in fresh context, then re-record.
 
@@ -310,32 +314,31 @@ one `--dimension <name>=<result>` each with a run-level `--graded-by <fresh-suba
 supplying both is refused. Either way cover exactly `delta-spec-compliance`, `constitution`, `design`
 (one that does not apply is reported `not-applicable` — `=not-applicable`, never omitted), and declare
 each judgment verdict's `graded_by` (refused when absent), plus one `--warning "<detail, in the artifact language>"` per
-budget-counted WARN. The CLI:
+budget-counted WARN.
+
+Recording requires `{{join reviewable "` or `"}}`. {{join advancing "/"}} alone cannot skip implementation.
+For each new verdict the CLI accepts, it performs these steps.
 
 - **self-sources the machine dimensions** (1/5 `task-completion`, 4/5 `knowledge`, 5/5 `tests`) from
   a live assessment of current content and workflow facts. `prospec-report.json` is a display artifact, not gate authority; it may be absent or stale. The CLI refuses an LLM relay of an engine verdict and rechecks observed inputs before its first write;
-- computes the S/A/B/C/D grade per the decision table above (bit-identical on rerun);
+- computes the {{join grades "/"}} grade per the decision table above (bit-identical on rerun);
 - appends the structured `skill: prospec-verify` `quality_log` entry (`grade`, `dimensions` with
   adjudicators, gate three-state `result`, `warnings`) — never hand-write this entry;
-- on **S/A** atomically advances `status: verified` (the gate `prospec-archive` looks for); on
-  **B/C/D** leaves `status` unchanged — state in the report that the change is NOT verified, list
-  the WARN/FAIL items to resolve, then re-run `prospec-verify` after fixing. **On a re-entering
-  already-`verified` change, "unchanged" means it stays `verified`** — status never regresses, and
-  `quality_log` keeps the earlier S/A entry, so `status` does not record this grade — but
-  `metadata-completeness` does: for a `verified` change it reads only the LATEST `prospec-verify`
-  entry, so it stays red until a fresh S/A is earned. That combination is NOT archivable: say so in the report and resolve the WARN/FAIL
-  items until a re-run reaches S/A. Reading `status: verified` as a pass here archives a change
-  whose latest verify graded B/C/D;
+- on **{{join advancing "/"}}** atomically advances an implemented change to `status: verified`. On re-entry it remains verified.
+- on **{{join holding "/"}}** leaves `status` unchanged. For an
+  already-`verified` change, "unchanged" means it stays `verified` — status never regresses.
+  A change whose latest grade is {{join holding "/"}} is NOT archivable. Report this and the WARN/FAIL items, then
+  re-run `prospec-verify` after fixing them until the grade reaches {{join advancing "/"}}.
 - applies the proven-backfill policy (backfill reference) from `metadata.scale` + the
   `backfill-draft.md` provenance check;
 - with `--dimensions`, appends the judgment evidence to `verify.md` under a dated, graded heading and
   names that path. Evidence never enters `metadata.yaml`, so cite `verify.md` rather than inline prose.
 
-`verified` means S/A only — WARN-heavy (B) or FAIL (C/D) changes do not graduate. Full lifecycle (`implemented → verified`): `{{knowledge_base_path}}/_status-lifecycle.md`.
+For a `verified` change, `metadata-completeness` checks the latest `prospec-verify` entry
+(`hasVerifyGrade`). Read the latest grade even when an earlier {{join advancing "/"}} remains in `quality_log`.
+Full lifecycle (`implemented → verified`) in `{{@root.knowledge_base_path}}/_status-lifecycle.md`.
 
-The `metadata-completeness` drift check reads `grade` (`hasVerifyGrade` accepts `grade` ∈ {S,A}); `dimensions` and the review counts are not read by any check — together with `grade` they make quality trends aggregatable across archives.
-
-**Commit prompt (S/A only)**: reaching S/A is the single commit point — the last gate that can require code changes. Follow the canonical **Tastemaker Presentation & Human Gate** protocol defined in [`references/cascade-protocol.md §Tastemaker Presentation & Human Gate`](references/cascade-protocol.md) (confirm the implement exit synchronized affected-module Knowledge and counts, with descriptions citing no not-yet-graduated REQ ids). Prompt the user to commit the change as a single atomic-by-feature commit that folds the implement, review, and verify fixes plus Knowledge sync together. Do not commit automatically.
+**Commit prompt ({{join advancing "/"}} only)**: reaching {{join advancing "/"}} is the single commit point — the last gate that can require code changes. Follow the canonical **Tastemaker Presentation & Human Gate** protocol defined in [`references/cascade-protocol.md §Tastemaker Presentation & Human Gate`](references/cascade-protocol.md) (confirm the implement exit synchronized affected-module Knowledge and counts, with descriptions citing no not-yet-graduated REQ ids). Prompt the user to commit the change as a single atomic-by-feature commit that folds the implement, review, and verify fixes plus Knowledge sync together. Do not commit automatically.
 
 Content-equivalent commits preserve provenance evidence. Before re-verifying after a commit, inspect `knowledge-health` and name the modules whose Knowledge needs reconfirmation; their synchronization runs at the knowledge-update station, and its stamp reopens the recorded evidence. The `prospec-archive` Entry Gate remains the synchronization **backstop**.
 
@@ -347,30 +350,32 @@ Final Knowledge consistency summary:
 |------------|------|------|
 | Repository Knowledge verdict | `knowledge-health` PASS | Adopt its WARN or not-adjudicated result; name required module confirmation |
 | No undocumented features | Knowledge entries trace to a delta-spec REQ or shipped behavior | Features in Knowledge without any requirement |
-| Final Knowledge inputs | Synced and stamped at the implement exit, before the final test record; S/A prompt confirms validated content | Modules named for the knowledge-update station; archive remains the backstop |
+| Final Knowledge inputs | Synced and stamped at the implement exit, before the final test record; {{join advancing "/"}} prompt confirms validated content | Modules named for the knowledge-update station; archive remains the backstop |
 | Feature Spec graduation | Informational — Feature Specs update at `prospec-archive`; not gated here | — |
 
 WARN items are deployment risks — recommend resolving before `prospec-archive`.
 
+{{/with}}
 {{> escalation-guidance}}
 
 ## Output Contract
 
 {{> output-summary-note}}
 
+{{#with (verifyGrades)}}
 ### Success Criteria
 - [ ] all applicable dimensions executed (6 dimension sections for standard/full; `scale: quick` uses the condensed table — one row per applicable dimension, 2/5 shown as `not-applicable`, 6 only with a Design Source other than `none`)
 - [ ] each dimension graded PASS/WARN/FAIL/not-applicable/not-adjudicated with evidence, and its adjudicator named (manual)
 - [ ] every machine dimension's result equals its check's status in the report (no re-grading)
 - [ ] 3/5 has a statement for each rule with no `check:`, each `covers:` gap, and each not-adjudicated declared rule (or the missing-inventory WARN recorded)
-- [ ] status updated per grade (S/A -> verified)
+- [ ] status updated per grade ({{join advancing "/"}} -> verified)
 - [ ] FAIL items include remediation steps
 
 ### Failure Conditions
 - a dimension skipped, or a PASS without an evidence reference (manual)
 - a machine dimension's reported result differs from its check status, or `not-adjudicated` reported as PASS
 - 2/5 or 6 graded in-session without the fresh-context degradation disclosure
-- status: verified set for grade B/C/D
+- status: verified set for grade {{join holding "/"}}
 
 ### Output Summary
 Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-line>`
@@ -395,12 +400,13 @@ Verify the output against the Constitution. When rules carry RFC-2119 severity, 
 - **NEVER** fabricate mock dimensions, dummy JSON, or synthetic passes when a payload file is missing or unreadable — fail closed with concrete diagnostic errors
 - **NEVER** grade 2/5 or 6 in the implementation's own context without disclosure — fresh context is the requirement; on 2/5's degraded path, say so and record it with `--graded-by in-session`, accepting the mechanical grade cap (S unattainable) it brings
 - **NEVER** treat a drift-report `skipped` check as PASS — skipped means unchecked; present the skip reason instead
-- **NEVER** compute the grade or hand-write the verify `quality_log` entry yourself — `prospec verify record` owns the decision table, the entry serialization, and the S/A status advance
+- **NEVER** compute the grade or hand-write the verify `quality_log` entry yourself — `prospec verify record` owns the decision table, the entry serialization, and the {{join advancing "/"}} status advance
 - **NEVER** make subjective assessments — subjective grades vary between sessions; evidence-based scoring ensures consistency across verifications
 - **NEVER** ignore FAIL items and give "ready to deploy" — FAIL items represent unmet specifications that will surface as production bugs
-- **NEVER** set `status: verified` by hand or for grade B / C / D — `prospec verify record` advances it on S/A only; a lower gate lets unmet WARN/FAIL items reach `prospec-archive`
+- **NEVER** set `status: verified` by hand or for grade {{join holding " / "}} — `prospec verify record` advances it on {{join advancing "/"}} only; a lower gate lets unmet WARN/FAIL items reach `prospec-archive`
 - **NEVER** apply a `scale: backfill` grade relaxation from memory — the backfill NEVER rules (pre-existing-debt tolerance, fidelity + real-test-failure hardness, the `backfill-draft.md` provenance gate) are single-sourced in [`references/verify-backfill.md`](references/verify-backfill.md); when `metadata.scale: backfill`, read them there rather than any inlined restatement here
 
+{{/with}}
 ## Error Handling
 
 | Scenario | Action |
