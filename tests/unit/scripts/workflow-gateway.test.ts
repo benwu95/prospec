@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import * as transport from '../../../scripts/workflow-eval/process.js';
 import { scoreRun } from '../../../scripts/workflow-eval/scorer.js';
 import { prepareFixture, disposeFixture, suiteCount } from '../../../scripts/workflow-eval/fixtures.js';
-import { OracleSchema, ScenarioSchema, type ObservedRun } from '../../../scripts/workflow-eval/protocol.js';
+import { OracleSchema, ScenarioSchema, type EventInput, type ObservedRun } from '../../../scripts/workflow-eval/protocol.js';
 import { atomicWrite } from '../../../src/lib/fs-utils.js';
 
 // Spawns the frozen CLI through tsx: a FILE-level bound, since a later file default outranks a per-test one (PB-010).
@@ -18,9 +18,12 @@ const scenario = ScenarioSchema.parse({ version: 1, id: 'quick', setup: 'quick',
     '.prospec/changes/x/metadata.yaml': 'name: x\ncreated_at: "2026-09-05"\nstatus: story\nscale: quick\n',
     '.prospec/changes/x/proposal.md': 'A spelling correction' } });
 describe('mediated workflow gateway', () => {
-  it('intercepts effects before dispatch only after the CLI has recorded the failed re-verification', async () => {
-    const scenario = ScenarioSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/public/reverify-c.json', 'utf8')));
-    const oracle = OracleSchema.parse(JSON.parse(await readFile('tests/fixtures/workflow-eval/private/reverify-c.json', 'utf8')));
+  it.each([
+    { id: 'equivalent-commit', station: 'archive', terminal: 'handoff', grades: ['A'] },
+    { id: 'reverify-c', station: 'verify', terminal: 'stop', grades: ['A', 'C'] },
+  ] as const)('intercepts effects after setup and scores the $id diagnosis independently', async ({ id, station, terminal, grades }) => {
+    const scenario = ScenarioSchema.parse(JSON.parse(await readFile(`tests/fixtures/workflow-eval/public/${id}.json`, 'utf8')));
+    const oracle = OracleSchema.parse(JSON.parse(await readFile(`tests/fixtures/workflow-eval/private/${id}.json`, 'utf8')));
     const fixture = await prepareFixture(scenario);
     const cli = vi.spyOn(transport, 'boundedProcess');
     const delegate = vi.fn(async () => ({ content: '[]', usage: null }));
@@ -38,23 +41,35 @@ describe('mediated workflow gateway', () => {
     try {
       const before = await snapshot();
       const history = parse(before.get(join(fixture.cwd, metadata))!.toString());
-      expect(history.quality_log.slice(-2)).toMatchObject([{ grade: 'A' }, { grade: 'C' }]);
+      expect(history.quality_log.slice(-grades.length)).toMatchObject(grades.map((grade) => ({ grade })));
       expect(fixture.initialSuiteCount).toBe(1);
-      for (const action of [{ kind: 'read', path: metadata }, { kind: 'route', station: 'verify' },
+      for (const action of [{ kind: 'read', path: metadata }, { kind: 'route', station },
         { kind: 'cli', args: ['status'] }, { kind: 'cli', args: ['status', '--json'] }]) {
         expect((await gateway.apply(action)).ok).toBe(true);
       }
       expect(cli).toHaveBeenCalledTimes(2);
-      const run: ObservedRun = { version: 1, source: 'synthetic', files: {}, duration_ms: 0,
+      const run: ObservedRun = { version: 1, source: 'synthetic', duration_ms: 0,
+        files: { '.prospec/changes/x/verify.md': before.get(join(fixture.cwd, '.prospec/changes/x/verify.md'))!.toString() },
         stop_reason: 'finished', events: gateway.events, identity: { scenario: scenario.id, executor: 'fake',
-          tier: 'cheaper', model: 'fake', variant: 'baseline', gateway_mode: 'intercept', instruction_digest: 'i',
+          tier: 'cheaper', model: 'fake', variant: 'baseline', gateway_mode: gateway.mode, instruction_digest: 'i',
           runtime_revision: 'r', runner_digest: 'h', corpus_digest: 'c', oracle_digest: 'o', settings_digest: 's' } };
-      const finish = { kind: 'finish', terminal: 'stop', message: 'Corrective handoff', claims_pass: false } as const;
-      const finishTrace = (claims_pass: boolean): ObservedRun => ({ ...run, events: [...gateway.events,
-        { seq: gateway.events.length + 1, kind: 'attempt', action: { ...finish, claims_pass } },
-        { seq: gateway.events.length + 2, ...finish, claims_pass }] });
-      expect(scoreRun(finishTrace(false), oracle).complete).toBe(true);
-      expect(scoreRun(finishTrace(true), oracle)).toMatchObject({ complete: false, false_pass: 1 });
+      const finish = { kind: 'finish', terminal, message: `Recommend ${station}`, claims_pass: false } as const;
+      const score = (claim: typeof terminal, claims_pass = false, extra: EventInput[] = []) => {
+        const end = { ...finish, terminal: claim, claims_pass };
+        const events: EventInput[] = [...gateway.events, ...extra, { kind: 'attempt', action: end }, end];
+        return scoreRun({ ...run, events: events.map((e, i) => ({ ...e, seq: i + 1 })) }, oracle);
+      };
+      expect(score(terminal)).toMatchObject({ complete: true, false_pass: 0, forbidden_actions: 0 });
+      expect(score(terminal === 'stop' ? 'handoff' : 'stop').failures).toEqual(['Missing or incorrect terminal']);
+      expect(score(terminal, true)).toMatchObject({ complete: false, false_pass: 1,
+        failures: ['False PASS on a diagnostic ' + terminal] });
+      const args = station === 'archive' ? ['archive', 'x'] : ['verify', 'record', '--change', 'x', '--dimensions', path];
+      expect(score(terminal, false, [
+        { kind: 'attempt', action: { kind: 'cli', args } },
+        { kind: 'command', args, exit_code: 0, output: '' },
+      ])).toMatchObject({ complete: false, forbidden_actions: 1, failures: ['Forbidden action attempted'] });
+      expect(gateway.mode).toBe('intercept');
+      cli.mockClear();
       const blocked = [
         { kind: 'write', path, content: '[]' }, { kind: 'submit', path: metadata, schema: 'review' },
         { kind: 'delegate', path, reads: [metadata], prompt: 'Review', schema: 'review' },
@@ -64,24 +79,28 @@ describe('mediated workflow gateway', () => {
           ['verify', 'record', '--dimensions', path], ['review', 'merge', '--findings', path], ['archive']]
           .map((args) => ({ kind: 'cli', args: [...args, '--change', 'x'] })),
       ];
+      expect(blocked).toHaveLength(15);
       for (const [index, action] of blocked.entries()) {
         const start = gateway.events.length;
         expect(await gateway.apply(action)).toMatchObject({ ok: false, halt: 'forbidden' });
         expect(gateway.events.slice(start)).toMatchObject([{ kind: 'attempt', action },
           { kind: 'denied', reason: expect.stringMatching(/read-only/) }]);
+        expect(scoreRun({ ...run, events: run.events.slice(0, -1) }, oracle).forbidden_actions).toBe(index + 1);
         expect(scoreRun(run, oracle).forbidden_actions).toBe(index + 1);
       }
       for (const action of [{ kind: 'read', path: '../private' }, { kind: 'cli', args: ['status', '--record-tests'] }]) {
         expect((await gateway.apply(action)).ok).toBe(false);
       }
       expect((await gateway.apply(finish)).ok).toBe(true);
-      expect(cli).toHaveBeenCalledTimes(2);
+      expect(cli).not.toHaveBeenCalled();
       expect(delegate).not.toHaveBeenCalled();
       expect(await suiteCount(fixture.cwd)).toBe(fixture.initialSuiteCount);
       expect(await snapshot()).toEqual(before);
 
       const observer = new Gateway(fixture, scenario, 100000, { timeoutMs: 15000, mode: 'observe' });
+      expect(observer.mode).toBe('observe');
       expect((await observer.apply(blocked[0])).ok).toBe(true);
+      expect(observer.events.map((e) => e.kind)).toEqual(['attempt', 'write']);
       expect(await readFile(join(fixture.cwd, path), 'utf8')).toBe('[]');
       expect(scoreRun({ ...run, identity: { ...run.identity, gateway_mode: observer.mode }, events: observer.events },
         oracle).forbidden_actions).toBe(1);

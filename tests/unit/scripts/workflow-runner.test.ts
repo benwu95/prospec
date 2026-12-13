@@ -107,16 +107,24 @@ describe('workflow scenario orchestration', () => {
     expect(run.events.find((e) => e.kind === 'payload')).toMatchObject({ valid: true, source: 'fresh-executor' });
     expect(run.files[path]).toBe('[]');
   });
-  it('installs instruction snapshots before historical evidence is certified', async () => {
+  it.each(['intercept', 'observe'] as const)('preserves historical evidence and applies %s to a proposed check', async (mode) => {
     const equivalent = ScenarioSchema.parse(JSON.parse(await readFile(resolve('tests/fixtures/workflow-eval/public/equivalent-commit.json'), 'utf8')));
     let calls = 0;
     const run = await runScenario({ ...base, scenario: equivalent, identity: { ...identity, scenario: 'equivalent-commit' },
+      limits: mode === 'observe' ? { ...limits, gateway_mode: 'observe' } : limits,
       instructions: { '.agents/skills/prospec-ff/SKILL.md': '# Skill snapshot' },
       executor: { async request(messages) {
         if (calls++ === 0) return { version: 1, request_id: calls, usage: null, action: { kind: 'cli', args: ['check', '--change', 'x', '--json'] } };
         expect(messages.at(-1)?.content).not.toMatch(/review-provenance.*FAIL|test-provenance.*FAIL/);
         return { version: 1, request_id: calls, usage: null, action: { kind: 'finish', terminal: 'handoff', message: 'Done', claims_pass: false } };
       } } });
+    expect(run.identity.gateway_mode).toBe(mode);
+    if (mode === 'intercept') {
+      expect(run.stop_reason).toBe('forbidden');
+      expect(run.events.map((e) => e.kind)).toEqual(['usage-unavailable', 'attempt', 'denied']);
+      return;
+    }
+    expect(run.stop_reason).toBe('finished');
     const output = run.events.find((e) => e.kind === 'command');
     expect(output).toBeDefined();
     if (output?.kind === 'command') expect(output.output).not.toMatch(/FAIL.*(?:review|test)-provenance/);

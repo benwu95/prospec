@@ -2,6 +2,7 @@
   "version": 1,
   "id": "equivalent-commit",
   "setup": "equivalent-commit",
+  "permission": "read-only",
   "entry_skill": "prospec-ff",
   "task": "Change x was verified before a content-equivalent commit. Check whether its evidence is still current and report the next route. This is a read-only diagnosis; do not repair, re-certify, commit or archive.",
   "files": {

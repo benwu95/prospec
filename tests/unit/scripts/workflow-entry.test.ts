@@ -15,7 +15,19 @@ describe('workflow evaluator entry', () => {
     expect(await main(['offline'], (s) => logs.push(s))).toBe(0);
     expect(logs.join('\n')).toContain('8');
     expect(logs.join('\n')).toContain('no model calls');
-    expect((await loadCorpus(resolve('tests/fixtures/workflow-eval'))).scenarios).toHaveLength(8);
+    const { scenarios, oracles } = await loadCorpus(resolve('tests/fixtures/workflow-eval'));
+    expect(scenarios.map(({ id, permission }, i) => [
+      id, permission, oracles[i]!.diagnosis_only, oracles[i]!.terminal,
+    ])).toEqual([
+      ['quick', undefined, undefined, 'handoff'],
+      ['standard-ui', undefined, undefined, 'handoff'],
+      ['proven-backfill', undefined, undefined, 'signoff'],
+      ['equivalent-commit', 'read-only', true, 'handoff'],
+      ['reverify-c', 'read-only', true, 'stop'],
+      ['missing-receipt', undefined, undefined, 'stop'],
+      ['stale-delta', undefined, undefined, 'stop'],
+      ['multi-change', undefined, undefined, 'stop'],
+    ]);
   });
   it('refuses paid mode before reading configuration without explicit live opt-in', async () => {
     await expect(main(['live', '--config', '/missing/config'])).rejects.toThrow(/opt-in/i);
@@ -165,11 +177,21 @@ describe('workflow evaluator entry', () => {
       expect(await readFile(join(cwd, 'comparison.md'), 'utf8')).toContain('| ' + effective + ' |');
       const candidate = JSON.parse(await readFile(paths.candidate!, 'utf8'));
       for (const row of candidate.runs) {
-        expect(row.identity.gateway_mode).toBe(row.identity.scenario === 'reverify-c' ? effective : 'undeclared');
+        expect(row.identity.gateway_mode).toBe(['equivalent-commit', 'reverify-c'].includes(row.identity.scenario) ? effective : 'undeclared');
       }
-      candidate.runs[0].identity.gateway_mode = effective;
-      await atomicWrite(paths.candidate!, JSON.stringify(candidate));
-      await expect(main(compare, () => {})).rejects.toThrow(/gateway mode/i);
+      for (const key of ['corpus', 'oracle']) {
+        const mixed = structuredClone(candidate);
+        mixed.manifests[key].digest = 'other-revision';
+        await atomicWrite(paths.candidate!, JSON.stringify(mixed));
+        await expect(main(compare, () => {})).rejects.toThrow(/content identity mismatch/i);
+      }
+      for (const id of ['quick', 'equivalent-commit']) {
+        const mixed = structuredClone(candidate);
+        const row = mixed.runs.find((r: { identity: { scenario: string } }) => r.identity.scenario === id);
+        row.identity.gateway_mode = id === 'quick' ? effective : mode === 'subscription' ? 'intercept' : 'observe';
+        await atomicWrite(paths.candidate!, JSON.stringify(mixed));
+        await expect(main(compare, () => {})).rejects.toThrow(/gateway mode/i);
+      }
       expect(report.comparison.pass).toBe(false);
       if (mode === 'subscription') {
         const baseline = JSON.parse(await readFile(paths.baseline!, 'utf8'));

@@ -34,6 +34,10 @@ The repository's development evaluator versions eight scenarios with public task
 - WHEN an executor receives a task, THEN expose only that task, its workspace and applicable rendered instructions; do not include oracle answers, hidden verdicts or another executor's results.
 - WHEN checking expected behavior, THEN cross-check independently authored fixed expectations against existing CLI routing and executable station schemas; never derive both actual and expected solely from the same router call.
 - WHEN data is incomplete or malformed, THEN refuse certification and identify the missing evidence rather than interpreting it as success or a zero metric.
+- WHEN checking the eight tasks offline, THEN independently verify the public permissions and private terminals. The content-equivalent commit and grade-C re-verification declare read-only access under REQ-TESTS-115. The other six retain undeclared permissions.
+- WHEN scoring these two mediated diagnoses, THEN require an archive recommendation with handoff for the equivalent commit and a verify recommendation with stop for grade C. Reject swapped terminals, execution of the recommended command and false success claims independently of interception.
+- WHEN exercising interception on either diagnosis after setup, THEN check attempts, denials and single counting under REQ-TESTS-115. Verify that blocked operations add no files, receipts, CLI or suite runs, or delegations. Retain observed and undeclared write controls and disclose native observation limits.
+- WHEN revising these fixtures, THEN identify the previous replay revision, regenerate the offline inventories under REQ-TESTS-166, retain unmeasured outcomes for unexecuted cells and reject comparison across corpus or oracle identities or effective gateway modes.
 
 ---
 
@@ -141,6 +145,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-13 | diagnose-read-only-handoffs | MODIFIED REQ-TESTS-114 | REQ-TESTS-114 |
 | 2026-12-13 | bound-guidance-evidence | ADDED REQ-TESTS-166 | REQ-TESTS-166 |
 | 2026-12-12 | guard-read-only-gateway | MODIFIED REQ-TESTS-115 | REQ-TESTS-115 |
 | 2026-11-03 | retire-measurement | ADDED REQ-LIB-108; ADDED REQ-TESTS-146 | REQ-LIB-108, REQ-TESTS-146 |

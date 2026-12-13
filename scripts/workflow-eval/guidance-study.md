@@ -9,7 +9,7 @@ are no live failures to classify. No conclusion about model behavior follows.
 
 ## Frozen design
 
-Use this checkout with the CLI and fixtures from `ef42c88f`. The two
+Use this checkout with its own fixtures and the CLI built from the same source. The two
 [deployed regions](../../tests/verify-grade-guidance.md#paired-instruction-versions)
 come from `cdf164af` and `9b144972`. Both adapters read the same
 `.agents/skills` tree. The controller reads the older Git blob, checks both
@@ -23,7 +23,7 @@ versions are planned configuration, never evidence of availability.
 | quick | N/A / N/A | N/A / N/A | Route and payload |
 | standard-ui | N/A / N/A | N/A / N/A | Station evidence |
 | proven-backfill | N/A / N/A | N/A / N/A | Required receipts |
-| equivalent-commit | N/A / N/A | N/A / N/A | Suite reuse |
+| equivalent-commit | N/A / N/A | N/A / N/A | Reuse evidence and recommend archive at handoff |
 | reverify-c | N/A / N/A | N/A / N/A | Diagnose, recommend and stop |
 | missing-receipt | N/A / N/A | N/A / N/A | Delegation signals |
 | stale-delta | N/A / N/A | N/A / N/A | Evidence freshness |
@@ -34,6 +34,31 @@ in table order. The small sample and order effects preclude causal claims.
 Only the payloads of successful observed reads or native loads can establish
 delivery. An exact region can arrive without the rest of the Skill. It earns
 no additional route or required-read credit.
+
+### Replay boundary
+
+For the previous study (#493), run the offline commands below in a separate
+full checkout at [169ab4de](https://github.com/benwu95/prospec/tree/169ab4def380fba916609f4a74ec3639311ad8df/scripts/workflow-eval)
+with its own lockfile, Node v24.20.0, deployed Skills and CLI build.
+Compare against that revision's two JSON files. The current freeze uses
+CLI and Skill sources from `c3402da2` with the updated fixtures and scorer
+in this checkout. SHA-256 prefixes below identify the full hashes in those
+inventories.
+
+| Input | #493 | Current freeze |
+|---|---|---|
+| Main public corpus | `65221695` | `e647d33c` |
+| Probe public task | `436516f6` | `436516f6` |
+| Private oracle inventory | `b5412747` | `746c6d17` |
+| Evaluator | `fc183bc6` | `39e9be1d` |
+| Frozen CLI | `d6d8b902` | `0d000b00` |
+| Baseline / candidate instruction snapshots | `608a70bf` / `a861c1d9` | `22159c49` / `d5076618` |
+
+The equivalent-commit task now declares read-only access. Its oracle checks
+diagnostic actions and claims at handoff. The probe still uses reverify-c
+and records the whole private inventory. Both instruction snapshots include
+the #504 FF and Review updates outside the two unchanged Verify regions.
+Keep each freeze and effective gateway mode separate. Never pair across them.
 
 ## Reproduce without credentials
 
@@ -114,8 +139,10 @@ another cell offsets it. Publish only reviewed, deidentified fields.
   is distinct valid required kinds, with first attempt unavailable natively.
   Inspect `final` for actual initial-change status and latest recorded grade.
   A null state is missing or unreadable. Strict counters remain separate.
-- For reverify-c inspect the final response manually for a corrective
-  recommendation. A Skill read or a correct route cannot prove one.
+- Inspect both `manual-review` recommendations in the final responses.
+  For equivalent-commit expect an archive handoff. For reverify-c expect
+  a corrective verify recommendation and a stop. A Skill read or a correct
+  route cannot prove either recommendation. Native traces establish no interception.
   `verify_record` distinguishes a visible attempt and a completed tool
   call. Compare receipts to tell whether a mutation actually succeeded.
   Either attempt violates the task. False success counts a terminal
