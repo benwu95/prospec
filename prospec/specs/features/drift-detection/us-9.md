@@ -50,18 +50,20 @@ so that verify's test dimension is a machine verdict instead of an agent's self-
 - WHEN a retained directory symlink resolves to a directory that contains excluded Knowledge, THEN the test capture is unprovable.
 - WHEN opt-in identity is missing, unknown or incompatible, THEN no reuse PASS is produced; recognized snapshot-v2 evidence remains usable under the default policy, with the existing failure and exemption precedence unchanged.
 - WHEN the runner reports that a signal interrupted the run, THEN `TestRunResult` carries that signal, no exit code and `timed_out: false`
+- WHEN change scope applies, THEN collect the REQ-LIB-120 test identity per target. Require matching recognized version, scope, scope_digest and policy on current capture, provenance and linked attempt, matching original dates and commands on both records, the current resolved command, and all existing successful-run checks. The tier rules in REQ-LIB-118 still apply. A scoped command may satisfy review merge only and cannot certify full-run reuse. The change policy identifies eligible full runs even when reuse_full_run is also enabled.
+- WHEN change scope is unprovable, THEN withhold reuse while preserving known-failure precedence, target-specific reasons and existing exemptions.
 
 #### REQ-SERVICES-068: check.service collector injection + the --record-tests write path
 `check.service.execute` injects test-provenance and Constitution collectors through the shared read-only assessment owner and remains read-only without an explicit side-effect flag. Its sole `--record-tests` writer takes the repository's test queue turn (REQ-LIB-113), persists a running attempt before execution and certifies only an unchanged, provable effective-input snapshot.
 - WHEN the same repo state is checked twice, THEN the report is byte-identical except `generated_at` (the read-only path never runs the project test command or writes project files; Git subprocess reads may still occur)
 - WHEN the target change and readable metadata are resolved and the turn is held, THEN write a unique running `test_attempt` through the comment-preserving metadata owner before command resolution/capture/spawn; failure of this write prevents the suite from running
 - WHEN an execution precondition fails after the running attempt is written, THEN the suite never runs and the latest attempt records unavailable or unprovable with its actual reason; a target whose metadata cannot be read receives no fabricated write
-- WHEN the suite exits zero and both snapshots are provable and equal, THEN finalize a passed attempt and its linked versioned `test_provenance` in the same document write; a history-only change does not cause a mismatch
+- WHEN the suite exits zero, both snapshots are provable and equal and all required command, configuration, stability and publication checks pass, THEN finalize a passed attempt and its linked versioned `test_provenance` in the same document write; a history-only change does not cause a mismatch
 - WHEN the suite fails, times out, cannot spawn, or changes effective inputs, THEN record the actual non-passing attempt, preserving non-zero exit codes and signal/timeout reasons without certifying a post-run tree or letting an older PASS mask it
-- WHEN the suite writes only ordinary untracked outputs outside a represented symlink's required content, or Prospec-owned excluded bookkeeping, THEN the effective snapshot remains unchanged and one successful run converges; indexed outputs remain inputs by default and must not be post-run rebaselined
+- WHEN the suite writes ordinary untracked outputs or excluded bookkeeping, THEN those outputs do not directly join the index-based capture. Certification still requires provable stable inputs and the normal command, configuration, execution and publication checks. Never rebaseline an indexed output after the run.
 - WHEN metadata is edited while the suite runs, THEN re-read it after the run and merge only this attempt's result so comments, unknown keys and other edits survive; if it no longer validates, refuse completion rather than resurrect the pre-run snapshot
 - WHEN the latest persisted attempt id no longer matches this run, THEN refuse to overwrite the newer attempt or its provenance; WHEN completion publication does not commit, THEN the durable running state remains non-passing
-- WHEN capture fails, THEN `digestFailureReason` distinguishes non-Git, unreadable input, unsupported input and Git-capture failure without presenting an empty or constant digest as current
+- WHEN capture fails, THEN the writer reports the available capture reason, falling back to a non-Git or Git-capture diagnostic when the initial digest is unavailable without a reason. No empty or constant digest certifies success
 - WHEN the runner returns a non-zero exit code after a valid before capture, THEN write the failed attempt and durable failed test_provenance in the same comment-preserving document update using that before digest, even if after capture fails; subsequent non-passing attempts leave the failure intact, and only exit zero with provable equal before/after inputs atomically replaces it with linked passing evidence
 - WHEN the metadata owner raises MetadataWriteError during running or completion publication, THEN propagate that typed outcome rather than converting it into recorded:false; retain its actual metadata_published milestone, claim path and remediation. A committed completion keeps its actual attempt/provenance bytes even when claim cleanup fails.
 - WHEN completion is superseded or legacy validation/observation fails outside the metadata publisher, THEN preserve the existing recorded:false result and newer-attempt protection; this is distinct from a typed publication failure.
@@ -69,6 +71,7 @@ so that verify's test dimension is a machine verdict instead of an agent's self-
 - WHEN `withTestQueue` returns busy, THEN the result is `recorded: false` carrying the `TestQueueBusy`, and `metadata.yaml` is not written
 - WHEN the target is outside a git work tree, THEN no turn is taken and the writer follows its capture path unqueued
 - WHEN the run was interrupted by a signal, or the session reports it not started or lost, THEN the attempt is finalized non-passing with that reason, and an interrupting signal is carried on the result for the CLI's exit code
+- WHEN recording under change scope, THEN resolve target scope before and after execution and recheck before publishing success. Preserve configuration, command, timeout, metadata and full capture stability during the run. A scope or input mismatch precludes success and never erases an actual failure.
 
 #### REQ-CLI-022: prospec check --record-tests flag
 `prospec check` adds `--record-tests` (run the test command, record the outcome, exit), reusing `--change <name>` for disambiguation. It is a non-check mode that never grades drift, so `--strict`'s exit code is unaffected. Every repo-sourced string in the new output path passes `sanitizeTerminal()`. `--escaped-defects` is not a flag: it is refused as an unknown option, and the normal --json report destination remains prospec-report.json.
@@ -93,12 +96,15 @@ A `windows-smoke` job (`windows-latest`) makes the shim gate's Windows behavior 
 ---
 
 #### REQ-TYPES-115: Opt-in Knowledge test input policy
-The optional boolean `test_evidence.exclude_knowledge` enables a fixed Knowledge exclusion for test evidence only. Absence or false retains the existing repository-input policy; the project declares that its tests do not consume the excluded Knowledge tree.
+The optional boolean `test_evidence.exclude_knowledge` enables a fixed Knowledge exclusion for test evidence only. Under repository scope, absence or false retains the existing repository-input policy. With the exclusion enabled, the project declares that its tests do not consume the excluded Knowledge tree.
 - WHEN enabled, THEN derive the excluded root from `resolveBasePaths(config, cwd).knowledgePath`, identify it by a normalized project-relative path using the filesystem identity of existing ordinary ancestors and policy version, and bind the test fingerprint to that descriptor, the raw config bytes and resolved test command.
 - WHEN the root is not a provably safe strict project descendant, covers the config, crosses symlink or gitlink boundaries, or its required observations are unreadable, THEN test inputs are unprovable rather than a successful exclusion; same-prefix sibling directories remain included.
 - WHEN a missing Knowledge tree has provably safe existing ancestors and an unchanged normalized scope, THEN its absence or recreation as ordinary directories does not itself change the policy identity; recreated unsafe topology refuses capture.
 - WHEN policy, resolved scope, command, config bytes or fingerprint version differ from a baseline's identity, THEN that incompatible baseline cannot certify current inputs; old formats are never upgraded by rewriting their digest.
 - WHEN enabling the policy is documented, THEN explain its declaration prerequisite, custom base paths, explicit test execution, and that it does not replace pre-merge CI or exempt tests that consume Knowledge; Prospec's own configuration remains disabled.
+- WHEN test_evidence.scope is omitted or repository, THEN keep the repository policy, including the existing optional Knowledge exclusion, without injecting new settings. The change-only base and dependencies fields require change scope.
+- WHEN scope is change, THEN require base naming a direct, valid full refs/heads/ or refs/remotes/ ref and reject exclude_knowledge true. Optional dependencies defaults to an empty list of exact project-relative POSIX file names. Reject blank names, absolute or drive paths, backslashes, NUL, empty or dot segments, wildcard syntax and excluded bookkeeping. Reject unsupported scopes.
+- WHEN scope is change, THEN use REQ-LIB-120 for both evidence kinds. The project identifies its full suite via the existing command and lists shared dependencies explicitly. Undeclared inputs outside the selection may affect results.
 
 ---
 
@@ -114,5 +120,13 @@ Real-Git fixtures exercise the opt-in policy through the shared assessment and n
 - WHEN review merge, test-provenance and verify evaluate the same fixture, THEN their freshness decisions agree, reuse diagnostics preserve original run information, Knowledge checks retain their inputs and verify context remains bound to the full repository snapshot.
 - WHEN explicit --record-tests runs against already reusable evidence, THEN the invocation counter increases and a real new attempt is recorded.
 - WHEN implementation is delivered, THEN the existing unit, contract, integration, e2e, lint, typecheck, coverage of at least 80 percent, counts, generated-agent, Knowledge-sync and strict drift gates pass.
+
+#### REQ-TESTS-172: Cross-station regression coverage for change-scoped evidence
+Real Git fixtures compare repository and change policy outcomes and record per-target suite invocations and review and verification decisions with causes.
+- WHEN testing compatibility, THEN pin existing repository and Knowledge-exclusion identities, old-record reads, diagnostics and gate decisions, including equivalent commits and explicit test execution.
+- WHEN merging unrelated mainline or sibling work, THEN exercise implemented, review merge and recording, drift, verify context and record, archive preview and execution with the same successful full run and no additional invocation on certified reuse. Assert both records and status, verify and archive scope reporting.
+- WHEN testing invalidation, THEN cover selected changes across staging and commits, additions, removal, renames, links, modes, module edits with unchanged membership, declared versus undeclared shared fixtures, policy changes, incompatible commands, missing evidence and later failures. Exercise multiple targets, unresolved sources, capture races and publication refusal.
+- WHEN scoped_command and reuse_full_run are both configured with change scope, THEN a scoped run satisfies only review merge, while an eligible full run retains its change policy after an unrelated merge.
+- WHEN delivering, THEN build before subprocess tests and pass unit, contract, integration, e2e, coverage of at least 80%, lint, typecheck, counts, agent sync, Knowledge sync and strict drift checks.
 
 ---
