@@ -2664,11 +2664,16 @@ describe('collectTestProvenance (REQ-LIB-033)', () => {
     });
   });
 
-  it('reports a change with no test_provenance as never recorded', () => {
+  it('treats missing and null test evidence nodes as absent across changes', () => {
     initRepo();
     write('.prospec/changes/c2/metadata.yaml', 'name: c2\nstatus: implemented\nscale: standard\n');
+    write('.prospec/changes/c3/metadata.yaml', 'name: c3\nstatus: story\ntest_attempt:\n');
+    write('.prospec/changes/c4/metadata.yaml', 'name: c4\nstatus: story\ntest_provenance: null\n');
     const r = collectTestProvenance(tmpDir, 'pnpm test', computeChangeDigest(tmpDir));
-    expect(r.changes[0]).toMatchObject({ recorded_digest: null, recorded_exit_code: null, recorded_command: '' });
+    expect(r.changes.map((change) => change.name)).toEqual(['c2', 'c3', 'c4']);
+    for (const change of r.changes) {
+      expect(change).toMatchObject({ recorded_digest: null, recorded_exit_code: null, recorded_command: '', attempt_outcome: '' });
+    }
   });
 
   // Wiring proof for the Windows shim path: unresolvability is a fact about THIS

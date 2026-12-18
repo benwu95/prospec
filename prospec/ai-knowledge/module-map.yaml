@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-18T08:41:22.554Z
-    source_digest: source-v1:668f802380e16bf6021b3ac10a0a721a50a363cf4b57bfdadc96118a8b4e7bd4
+    last_verified: 2026-12-18T10:25:48.527Z
+    source_digest: source-v1:196e6f1d3e86a9208622c79b09bf6dcf83f32a32dc742b62832f50c878f039a6
   - name: services
     description: One `execute()` service per command, shared agent guidance — init /
       quickstart / upgrade, knowledge init + update, change story / plan / tasks
@@ -254,8 +254,8 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-18T06:10:49.872Z
-    source_digest: source-v1:6acf028883ae6082d8ef1ee96ce4ab20a7587c9e13abfad962355fee8bd14096
+    last_verified: 2026-12-18T10:25:48.527Z
+    source_digest: source-v1:7048ccacb61c242856ed654225715094eef1b3e26d4ef052206a47a0ea9d0bbb
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
       entry guidance, 12 shared partials, 27 references, 1 agent-config, 5
@@ -362,5 +362,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-18T08:41:22.554Z
-    source_digest: source-v1:770a4e78bc6e45122e85a4f7b21c990797129f811a4aaa92266bd624a65c11e4
+    last_verified: 2026-12-18T10:25:48.527Z
+    source_digest: source-v1:4da7524837b47e26553c496711fe76d094a7be9f5248198cd9f4a8b14309f67e

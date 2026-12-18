@@ -135,10 +135,11 @@ describe('status-output — issue registration (issue #131)', () => {
     expect(output()).toMatch(/issue:\s+#131/);
   });
 
-  it('prints a tests: line only for a change whose latest evidence is scoped (REQ-CLI-067)', () => {
+  it('reports the scoped tier without claiming a review merge verdict (REQ-CLI-067)', () => {
     const report = withIssue();
     formatStatusOutput({ ...report, changes: [{ ...report.changes[0]!, testTier: 'scoped' }] }, 'normal');
-    expect(output()).toMatch(/tests:\s+scoped run recorded .*full/);
+    expect(output()).toMatch(/tests:\s+scoped .*review merge only.*full/);
+    expect(output()).not.toContain('accepted');
     logSpy.mockClear();
     formatStatusOutput(withIssue(), 'normal');
     expect(output()).not.toContain('tests:');

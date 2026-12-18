@@ -3216,8 +3216,8 @@ export function selectionTier(record: Pick<TestEvidenceRecord, 'latestAttempt' |
 }
 
 export function readTestEvidenceRecord(meta: Record<string, unknown>): TestEvidenceRecord {
-  const prov = meta.test_provenance as Record<string, unknown> | undefined;
-  const attempt = meta.test_attempt as Record<string, unknown> | undefined;
+  const prov = asRecord(meta.test_provenance) ?? undefined;
+  const attempt = asRecord(meta.test_attempt) ?? undefined;
   const recordedTier = readRecordedTier(prov);
   const attemptTier = readRecordedTier(attempt);
   const identity = (value: Record<string, unknown> | undefined): TestEvidenceIdentity | undefined => value ? {

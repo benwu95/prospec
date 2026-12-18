@@ -88,7 +88,7 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
       console.log(`  issue:   ${sanitizeTerminal(change.issue)}`);
     }
     if (change.testTier === 'scoped') {
-      console.log(`  tests:   ${pc.yellow('scoped run recorded')} — accepted by review merge; implemented and verify need a full \`prospec check --record-tests\``);
+      console.log(`  tests:   ${pc.yellow('scoped tier')} (review merge only) — implemented and verify need a full \`prospec check --record-tests\``);
     }
     for (const line of formatPremiseNotice(change.premise)) console.log(`  ${line}`);
     if (change.next === null) {
