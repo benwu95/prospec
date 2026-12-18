@@ -527,7 +527,7 @@ claude mcp add -s user prospec-b -- prospec mcp serve --cwd /path/to/B
 | 命令 | 說明 |
 |------|------|
 | `prospec check [--json] [--strict]` | 零 LLM 確定性檢查：驗證規格、程式碼、依賴方向與知識庫完整性 |
-| `prospec check --record-tests [options]` | 執行專案測試並將結果與退出碼記錄至變更的 `metadata.yaml` |
+| `prospec check --record-tests [options]` | 執行專案測試並將結果與退出碼記錄至變更的 `metadata.yaml`；`--scoped` 改跑 `test_evidence.scoped_command`（只有 review merge 接受） |
 | `prospec check --record-review [options]` | 記錄程式碼 digest 與 `delta-spec.md` 指紋作為審查比對基準 |
 | `prospec exclusive -- <command> [args…]` | 在 repository 測試佇列的執行權下執行一個命令（與 `--record-tests` 共用同一個佇列）；以該命令的 exit code 結束 |
 | `prospec check --init-ci` | 生成 GitHub Actions CI 閘門（`.github/workflows/prospec-check.yml` ＋ `.github/workflows/prospec-check-comment.yml`） |
@@ -603,7 +603,9 @@ Knowledge freshness 蓋章或記錄 review／test evidence 前，先用 `git add
 
 啟用 `test_evidence.exclude_knowledge` 的條件與路徑限制見[設定參考](./configuration.zh-TW.md#測試證據)。Opt-in 證據使用 `test-inputs-v1`／`repository-inputs-without-knowledge-v1`，attempt 與 provenance 均記錄 `test_policy: {version: 1, excluded_path: <專案相對路徑>}`。Policy、config bytes、解析後命令或任何保留輸入改變，證據即失效；缺少或未知身分必須真正重跑。
 
-Review、`implemented`、`test-provenance` 與 verify 共用測試閘門。通過認證的重用保留原 attempt ID、日期、命令與 exit code，並回報 policy／reason。Verify 的 opt-in Step 0 讀取新產生的 `prospec check --json` 報告，要求目標列於 `test-provenance` 的 `subjects` 且存在 `test_evidence[<name>]`；skipped／exempt 或缺失證據不符合條件。明確指定 `--record-tests` 不會重用已認證的證據；[測試佇列](#測試佇列)忙碌時不執行任何測試。較新的失敗或未完成 attempt 不會恢復舊 PASS。Review 與 verification-context snapshots 仍包含 Knowledge；Knowledge 檢查、文件 review 與專案定義的 pre-merge CI 照常執行。
+`prospec check --record-tests --scoped` 改跑 `test_evidence.scoped_command`，同樣排進佇列，並在 attempt 與寫入的 provenance 記錄 `tier: scoped`；沒設定這個 key 時不寫入任何紀錄，`--scoped` 沒搭配 `--record-tests` 會被拒絕。只有 `review merge` 接受 scoped 證據，並印出一行提醒仍需全套；設定了 key 而 review merge 拒收時，補救指令會同時列出 scoped 與全套。`implemented`、`test-provenance` 與 verify 拒絕 scoped 證據；變更最新的證據是 scoped 時，`prospec status` 會顯示 `tests:` 行。
+
+Review、`implemented`、`test-provenance` 與 verify 共用測試閘門。通過認證的重用保留原 attempt ID、日期、命令與 exit code，並回報 policy／reason——`exclude_knowledge` 下是 `excluded_path`，`test_evidence.reuse_full_run` 下是 `reuse: "full-run"`；後者只認證同一個 change、輸入（包含 Knowledge）與命令都沒變的全套執行，永遠不認證 scoped。Verify 的 opt-in Step 0 讀取新產生的 `prospec check --json` 報告，要求目標列於 `test-provenance` 的 `subjects` 且存在 `test_evidence[<name>]`；skipped／exempt 或缺失證據不符合條件。明確指定 `--record-tests` 不會重用已認證的證據；[測試佇列](#測試佇列)忙碌時不執行任何測試。較新的失敗或未完成 attempt 不會恢復舊 PASS。Review 與 verification-context snapshots 仍包含 Knowledge；Knowledge 檢查、文件 review 與專案定義的 pre-merge CI 照常執行。
 
 #### 測試佇列
 

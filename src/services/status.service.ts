@@ -49,6 +49,7 @@ import {
 
 import type { DriftReport } from '../types/drift-report.js';
 import { DRIFT_REPORT_FILENAME, DriftReportSchema } from '../types/drift-report.js';
+import { readTestEvidenceRecord, selectionTier } from '../lib/drift-sources.js';
 
 /**
  * `prospec status` — deterministic SDD routing over `.prospec/changes/`.
@@ -246,6 +247,8 @@ async function collectFacts(
   pauseFor: (aiProposedPremise: boolean) => PauseStation[],
 ): Promise<ChangeRouteFacts> {
   const issue = normalizeIssueRef(metadata.issue);
+  // Through the one absent-means-full mapping, by the same tier gates select by.
+  const testTier = selectionTier(readTestEvidenceRecord(metadata as unknown as Record<string, unknown>)) === 'scoped' ? 'scoped' as const : undefined;
   const maxStationRetries = resolveMaxStationRetries(config);
   const escalationHistory = reduceEscalationHistory(metadata.quality_log, maxStationRetries);
   const tasksText = await readFileIfExists(path.join(changeDir, 'tasks.md'));
@@ -287,6 +290,7 @@ async function collectFacts(
         ? knowledgeSyncReasons(await findUnsyncedModules(changeDir, metadata, cwd, config), name)
         : [],
     ...(issue === undefined ? {} : { issue }),
+    ...(testTier === undefined ? {} : { testTier }),
   };
 }
 

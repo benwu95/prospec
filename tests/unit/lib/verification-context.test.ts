@@ -279,6 +279,43 @@ Spec text.
     expect(aStale.context.test_attempt.status).toBe('stale');
   });
 
+  it('accepts only full evidence: a current green scoped record is not reported as passed (REQ-LIB-118)', () => {
+    setupRepo();
+    setupChange('c-probe');
+    const digest = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
+    const record = (tier?: 'scoped') => ({
+      testAttempt: { id: 'att-s', outcome: 'passed', command: 'pnpm test', exit_code: 0, before_digest: digest, after_digest: digest, ...(tier ? { tier } : {}) },
+      testProvenance: { date: '2026-12-18', digest, exit_code: 0, command: 'pnpm test', attempt_id: 'att-s', fingerprint_version: 'snapshot-v2', scope: 'repository-inputs-v2', ...(tier ? { tier } : {}) },
+    });
+    setupChange('c-full', record());
+    expect(assessVerificationContext(tmpDir, 'c-full').context.test_attempt.status).toBe('passed');
+    setupChange('c-scoped', record('scoped'));
+    const scoped = assessVerificationContext(tmpDir, 'c-scoped').context.test_attempt;
+    expect(scoped.status).not.toBe('passed');
+    expect(scoped.summary).toMatch(/scoped test run .* requires a full run/);
+  });
+
+  it('carries the full-run reuse opt-in into the gate collector: a certified full run is summarized as reused (REQ-LIB-119)', () => {
+    setupRepo();
+    setupChange('c-probe');
+    const digest = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
+    const record = {
+      testAttempt: { id: 'att-r', outcome: 'passed', command: 'pnpm test', exit_code: 0, date: '2026-12-18', before_digest: digest, after_digest: digest },
+      testProvenance: { date: '2026-12-18', digest, exit_code: 0, command: 'pnpm test', attempt_id: 'att-r', fingerprint_version: 'snapshot-v2', scope: 'repository-inputs-v2' },
+    };
+    setupChange('c-reuse', record);
+    expect(assessVerificationContext(tmpDir, 'c-reuse').context.test_attempt.summary).toBe('test run passed against current repository inputs');
+    // Opting in edits .prospec.yaml — a repository input — so commit it and re-record against the new digest.
+    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'), 'test_evidence:\n  reuse_full_run: true\n');
+    execFileSync('git', ['-C', tmpDir, 'commit', '-qam', 'opt in'], { stdio: 'ignore' });
+    const next = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
+    const swap = (o: Record<string, unknown>) => JSON.parse(JSON.stringify(o).replaceAll(digest, next));
+    setupChange('c-reuse-on', { testAttempt: swap(record.testAttempt), testProvenance: swap(record.testProvenance) });
+    const reused = assessVerificationContext(tmpDir, 'c-reuse-on').context.test_attempt;
+    expect(reused.status).toBe('passed');
+    expect(reused.summary).toMatch(/certified full run of this change/);
+  });
+
   it('reports no-command when test_command is not configured', () => {
     setupRepo();
     fs.writeFileSync(

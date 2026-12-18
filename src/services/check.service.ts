@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { captureChangeMetadata, readChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
-import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TestPolicySchema, type TestAttempt, type DimensionGradedBy } from '../types/change.js';
+import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TestPolicySchema, type TestAttempt, type TestTier, type DimensionGradedBy } from '../types/change.js';
 import { randomUUID } from 'node:crypto';
 import {
   readConfig,
   resolveMaxStationRetries,
+  resolveScopedTestCommand,
   resolveTestCommand,
   resolveTestQueueLeaseMs,
   resolveTestQueueWaitMs,
@@ -39,6 +40,9 @@ export interface CheckOptions {
   recordReview?: boolean;
   /** Run the project's test command and record its outcome instead of running checks. */
   recordTests?: boolean;
+  /** With `--record-tests`: run `test_evidence.scoped_command` and record a
+   *  `tier: scoped` result, which only review merge accepts (REQ-SERVICES-133). */
+  scoped?: boolean;
   /** Disambiguate which change `--record-review`/`--record-tests` targets when several are in flight. */
   change?: string;
   /** With `--record-review`: the reviewer's self-declared grading context,
@@ -110,6 +114,8 @@ export interface RecordTestsResult {
   interruptedBy?: string;
   /** A non-fatal note beside the outcome, e.g. a queue turn that could not be released. */
   warning?: string;
+  /** Set for a scoped run (`--scoped`); absent for a full run. */
+  tier?: 'scoped';
 }
 
 export const CI_WORKFLOW_PATH = '.github/workflows/prospec-check.yml';
@@ -143,6 +149,9 @@ export async function execute(
       );
     }
   }
+  if (options.scoped && !options.recordTests) {
+    throw new PrerequisiteError('--scoped has no effect without --record-tests', 'Run `prospec check --record-tests --scoped --change <name>`');
+  }
   if (options.autoDraftDryRun && !options.autoDraft) {
     throw new PrerequisiteError('--auto-draft-dry-run has no effect without --auto-draft');
   }
@@ -156,7 +165,8 @@ export async function execute(
   }
 
   if (options.recordTests) {
-    return recordTestProvenance(cwd, options.change, {
+    const tier: TestTier = options.scoped ? 'scoped' : 'full';
+    return recordTestProvenance(cwd, options.change, tier, resolveScopedTestCommand(config) !== null, {
       waitMs: resolveTestQueueWaitMs(config),
       leaseMs: resolveTestQueueLeaseMs(config),
       ...(options.onQueueWait === undefined ? {} : { onWait: options.onQueueWait }),
@@ -347,17 +357,25 @@ const QUEUE_ABORT_REASON = {
 async function recordTestProvenance(
   cwd: string,
   explicitChange: string | undefined,
+  tier: TestTier,
+  scopedConfigured: boolean,
   queue: QueueSettings,
 ): Promise<RecordTestsResult> {
   const change = await resolveChange(cwd, explicitChange, true, 'Which change to record the test run for?');
   const metadataPath = path.join(cwd, '.prospec', 'changes', change, 'metadata.yaml');
+  const tierField = tier === 'scoped' ? { tier } : {};
   if (!existsSync(metadataPath)) {
-    return { kind: 'record-tests', change, recorded: false, reason: 'metadata.yaml not found' };
+    return { kind: 'record-tests', change, recorded: false, reason: 'metadata.yaml not found', ...tierField };
+  }
+  // Refused before a queue turn is taken: nothing runs and metadata is untouched.
+  if (tier === 'scoped' && !scopedConfigured) {
+    return { kind: 'record-tests', change, recorded: false, ...tierField,
+      reason: 'no scoped test command — set test_evidence.scoped_command in .prospec.yaml, or record a full run without --scoped' };
   }
   // Outside a git work tree there is no repository to share a queue with, and the capture
   // below refuses before any suite is spawned.
   if (!isGitWorkTree(cwd)) {
-    return recordUnderTurn(cwd, change, metadataPath, (command, timeoutMs) => runTestCommand(cwd, command, timeoutMs));
+    return recordUnderTurn(cwd, change, metadataPath, tier, (command, timeoutMs) => runTestCommand(cwd, command, timeoutMs));
   }
   const projectRoot = realpathSync(cwd);
   const outcome = await withTestQueue(
@@ -370,12 +388,12 @@ async function recordTestProvenance(
       leaseMs: queue.leaseMs,
       ...(queue.onWait === undefined ? {} : { onWait: queue.onWait }),
     },
-    (session) => recordUnderTurn(cwd, change, metadataPath, (command, timeoutMs) => (
+    (session) => recordUnderTurn(cwd, change, metadataPath, tier, (command, timeoutMs) => (
       session.run(timeoutMs, (hooks) => runTestCommand(cwd, command, timeoutMs, undefined, hooks))
     )),
   );
   if (outcome.kind === 'busy') {
-    return { kind: 'record-tests', change, recorded: false, reason: 'the repository test queue is busy — nothing was run', busy: outcome.busy };
+    return { kind: 'record-tests', change, recorded: false, reason: 'the repository test queue is busy — nothing was run', busy: outcome.busy, ...tierField };
   }
   return outcome.warning === undefined ? outcome.value : { ...outcome.value, warning: outcome.warning };
 }
@@ -385,19 +403,25 @@ async function recordUnderTurn(
   cwd: string,
   change: string,
   metadataPath: string,
+  tier: TestTier,
   runSuite: SuiteRunner,
 ): Promise<RecordTestsResult> {
   const id = randomUUID();
   const date = new Date().toISOString().slice(0, 10);
+  // Only a scoped run writes `tier` (REQ-TYPES-120): a full run's nodes carry
+  // exactly the fields they always did.
+  const tierField = tier === 'scoped' ? { tier } as const : {};
   const { doc: initial } = readChangeMetadata(metadataPath, change);
-  initial.set('test_attempt', initial.createNode({ id, date, outcome: 'running' } satisfies TestAttempt));
+  initial.set('test_attempt', initial.createNode({ id, date, outcome: 'running', ...tierField } satisfies TestAttempt));
   await writeChangeMetadataDoc(metadataPath, initial, change);
   // Command resolution reads repository inputs too; include it inside the fence.
   const capture = async () => {
     const configPath = path.join(cwd, '.prospec.yaml');
     const configBytes = readFileSync(configPath);
     const config = await readConfig(cwd);
-    const command = resolveTestCommand(config, cwd);
+    // A scoped record runs only the scoped command — never the full fallback the
+    // assessment uses, or a key removed while queued would record a full run as scoped.
+    const command = tier === 'scoped' ? resolveScopedTestCommand(config) : resolveTestCommand(config, cwd);
     const timeoutMs = command === null ? null : resolveTestTimeoutMs(config);
     if (!configBytes.equals(readFileSync(configPath))) throw new Error('Configuration changed during command resolution');
     return { command, timeoutMs, configBytes, state: computeTestState(cwd, { config, configBytes, command }) };
@@ -418,7 +442,7 @@ async function recordUnderTurn(
     }
   };
   const skipped = async (outcome: TestAttempt['outcome'], reason: string, command?: string) =>
-    finish({ id, date, outcome, reason, ...(before.digest !== null ? { before_digest: before.digest } : {}), ...(command ? { command } : {}) }, { kind: 'record-tests', change, recorded: false, reason, ...(command ? { command } : {}) });
+    finish({ id, date, outcome, reason, ...tierField, ...(before.digest !== null ? { before_digest: before.digest } : {}), ...(command ? { command } : {}) }, { kind: 'record-tests', change, recorded: false, reason, ...tierField, ...(command ? { command } : {}) });
   let command: string | null;
   let timeoutMs: number | null;
   let beforeConfig: Buffer;
@@ -428,7 +452,9 @@ async function recordUnderTurn(
       ? `${error.message} — ${error.suggestion}`
       : `test configuration is unreadable: ${String(error)}`);
   }
-  if (command === null || timeoutMs === null) return skipped('unavailable', 'no test command — set tech_stack.test_command in .prospec.yaml');
+  if (command === null || timeoutMs === null) return skipped('unavailable', tier === 'scoped'
+    ? 'no scoped test command — set test_evidence.scoped_command in .prospec.yaml'
+    : 'no test command — set tech_stack.test_command in .prospec.yaml');
   if (before.digest === null) return skipped('unprovable', before.reason ?? digestFailureReason(cwd), command);
   const run = await runSuite(command, timeoutMs);
   let after: TestInputState;
@@ -454,7 +480,7 @@ async function recordUnderTurn(
       : `inputs changed during test run or capture is unprovable${indexInputsHint(commandStable && after.digest !== null && after.digest !== before.digest)} — re-run against stable inputs`);
   // An aborted run carries no command of its own: the one that was resolved is the record.
   const ran = run.command === '' ? command : run.command;
-  const attempt: TestAttempt = { id, date, outcome, ...trace, command: ran, before_digest: before.digest,
+  const attempt: TestAttempt = { id, date, outcome, ...tierField, ...trace, command: ran, before_digest: before.digest,
     ...(after.digest !== null ? { after_digest: after.digest } : {}),
     ...(run.exit_code !== null ? { exit_code: run.exit_code } : {}),
     ...(run.signal ? { signal: run.signal } : {}), ...(reason ? { reason } : {}),
@@ -462,8 +488,8 @@ async function recordUnderTurn(
   // Nonzero is durable even when after-capture fails; only certified success clears it.
   const recorded = outcome === 'passed' || outcome === 'failed';
   const provenance = recorded ? { command: ran, exit_code: run.exit_code, digest: before.digest, date,
-    ...trace, attempt_id: id } : undefined;
-  return finish(attempt, { kind: 'record-tests', change, recorded, command: ran,
+    ...trace, ...tierField, attempt_id: id } : undefined;
+  return finish(attempt, { kind: 'record-tests', change, recorded, command: ran, ...tierField,
     exitCode: run.exit_code, treeChangedDuringRun: !stable, ...(reason ? { reason } : {}),
     ...(run.interrupted_by ? { interruptedBy: run.interrupted_by } : {}) }, provenance);
 

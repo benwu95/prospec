@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import { TestPolicySchema, type TestPolicy } from '../types/change.js';
+import { TestPolicySchema, type TestPolicy, type TestTier } from '../types/change.js';
 import {
   ProspecConfigSchema,
   DEFAULT_ARTIFACT_LANGUAGE,
@@ -352,6 +352,25 @@ function validatePauseStations(entries: readonly unknown[], source: string, raw:
  */
 export function resolveTestCommand(config: ProspecConfig, cwd: string): string | null {
   return resolveProjectTestCommand(config, cwd);
+}
+
+/**
+ * Resolve `test_evidence.scoped_command` (REQ-LIB-118) — the project's own
+ * command for the tests a change affects. No fallback detection: a project that
+ * did not configure one has no scoped command.
+ */
+export function resolveScopedTestCommand(config: ProspecConfig): string | null {
+  const command = config.test_evidence?.scoped_command?.trim();
+  return command ? command : null;
+}
+
+/**
+ * The command for one test evidence tier: the scoped command for `scoped`,
+ * falling back to the full command once the key is gone so a removed key never
+ * reads as "no test command"; the canonical full command otherwise.
+ */
+export function resolveTierTestCommand(config: ProspecConfig, cwd: string, tier: TestTier): string | null {
+  return (tier === 'scoped' ? resolveScopedTestCommand(config) : null) ?? resolveTestCommand(config, cwd);
 }
 
 /**

@@ -12,6 +12,8 @@ import {
   type GateResult,
   type TestEvidenceIdentity,
   type TestEvidenceReuse,
+  type RecordedTestTier,
+  type TestTier,
 } from './change.js';
 
 export type { DimensionResult };
@@ -202,6 +204,20 @@ export function testGateRemediation(changeName: string): string {
   return `prospec check --record-tests --change ${changeName}`;
 }
 
+/** The scoped remediation review merge adds when `test_evidence.scoped_command`
+ *  is configured (REQ-LIB-118) — the full one above stays listed beside it. */
+export function scopedTestGateRemediation(changeName: string): string {
+  return `prospec check --record-tests --scoped --change ${changeName}`;
+}
+
+/** Which evidence tiers an entrance accepts (REQ-LIB-118). Only review merge
+ *  widens it; every other caller keeps the full-only default. */
+export interface TestEvidencePolicy {
+  acceptedTiers: readonly TestTier[];
+}
+export const DEFAULT_TEST_EVIDENCE_POLICY: TestEvidencePolicy = { acceptedTiers: ['full'] };
+export const REVIEW_MERGE_TEST_EVIDENCE_POLICY: TestEvidencePolicy = { acceptedTiers: ['full', 'scoped'] };
+
 export const TEST_EVIDENCE_VERDICTS = ['pass', 'exempt', 'refuse'] as const;
 export type TestEvidenceVerdict = (typeof TEST_EVIDENCE_VERDICTS)[number];
 export const TEST_EVIDENCE_EXEMPTIONS = ['no-command', 'proven-backfill'] as const;
@@ -213,6 +229,8 @@ export interface TestEvidenceAttempt {
   date?: string;
   id: string;
   outcome: string;
+  /** Present only for a non-full attempt (REQ-TYPES-120). */
+  tier?: Exclude<RecordedTestTier, 'full'>;
   command?: string;
   exitCode?: number;
   signal?: string;
@@ -234,6 +252,8 @@ export interface TestEvidenceFacts {
   currentIdentity?: TestEvidenceIdentity;
   currentCommand?: string | null;
   snapshotReason?: string;
+  /** The current config opts into full-run reuse (REQ-TYPES-121); absent otherwise. */
+  fullRunReuse?: true;
   /** Durable `test_provenance` — the last certified run, pass or fail. */
   recordedDigest: string | null;
   recordedExitCode: number | null;
@@ -242,6 +262,8 @@ export interface TestEvidenceFacts {
   recordedIdentity?: TestEvidenceIdentity;
   recordedDate?: string;
   versionSupported: boolean;
+  /** The durable record's tier — present only when it is not `full`. */
+  recordedTier?: Exclude<RecordedTestTier, 'full'>;
   latestAttempt?: TestEvidenceAttempt;
 }
 
@@ -274,6 +296,8 @@ export type TestEvidenceDecision =
  *  formatters render (a refusal is the thrown `TestGateError`, never a result). */
 export interface TestGateOutcome {
   reuse?: TestEvidenceReuse;
+  /** Set only when the gate certified scoped evidence (review merge). */
+  tier?: 'scoped';
   verdict: 'pass' | 'exempt';
   /** Set on an exemption: which explicit policy admitted it, and why. */
   exemption?: TestEvidenceExemption;

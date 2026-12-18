@@ -13,13 +13,14 @@ import { resolveLogLevel } from '../log-level.js';
  *
  * Usage:
  *   prospec check [--json] [--strict] [--init-ci] [--record-review]
- *                [--record-tests]
+ *                [--record-tests [--scoped]]
  *
  * Deterministic, zero-LLM drift check (REQ-CLI-011). `--strict` maps any
  * FAIL to exit code 1 — warn and skipped never affect the exit code.
  * `--record-review` records the active change's review baseline (REQ-CLI-012);
  * `--record-tests` runs the project's test command and records its outcome
- * (REQ-CLI-022) — both are non-check modes that exit without grading drift.
+ * (REQ-CLI-022) — both are non-check modes that exit without grading drift;
+ * `--scoped` runs `test_evidence.scoped_command` instead (REQ-CLI-067).
  */
 export function registerCheckCommand(program: Command): void {
   program
@@ -30,6 +31,7 @@ export function registerCheckCommand(program: Command): void {
     .option('--init-ci', 'Scaffold the Prospec Check workflows (prospec-check.yml + prospec-check-comment.yml) and exit')
     .option('--record-review', "Record a baseline matching the latest accepted PASS review merge and exit")
     .option('--record-tests', "Run the project's test command, record the outcome, and exit")
+    .option('--scoped', 'With --record-tests: run test_evidence.scoped_command and record a scoped result (accepted by review merge only)')
     .option('--auto-draft', 'Auto-draft fix changes for detected FAIL/WARN findings')
     .option(
       '--auto-draft-dry-run',
@@ -52,6 +54,7 @@ export function registerCheckCommand(program: Command): void {
         initCi?: boolean;
         recordReview?: boolean;
         recordTests?: boolean;
+        scoped?: boolean;
         change?: string;
         gradedBy?: DimensionGradedBy;
         autoDraft?: boolean;
@@ -67,6 +70,7 @@ export function registerCheckCommand(program: Command): void {
             initCi: options.initCi,
             recordReview: options.recordReview,
             recordTests: options.recordTests,
+            scoped: options.scoped,
             change: options.change,
             gradedBy: options.gradedBy,
             autoDraft: options.autoDraft,

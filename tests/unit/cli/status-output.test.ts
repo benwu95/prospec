@@ -135,6 +135,16 @@ describe('status-output — issue registration (issue #131)', () => {
     expect(output()).toMatch(/issue:\s+#131/);
   });
 
+  it('reports the scoped tier without claiming a review merge verdict (REQ-CLI-067)', () => {
+    const report = withIssue();
+    formatStatusOutput({ ...report, changes: [{ ...report.changes[0]!, testTier: 'scoped' }] }, 'normal');
+    expect(output()).toMatch(/tests:\s+scoped .*review merge only.*full/);
+    expect(output()).not.toContain('accepted');
+    logSpy.mockClear();
+    formatStatusOutput(withIssue(), 'normal');
+    expect(output()).not.toContain('tests:');
+  });
+
   it('prints no issue line for a change that registered none', () => {
     formatStatusOutput(withIssue(), 'normal');
     expect(output()).not.toContain('issue:');

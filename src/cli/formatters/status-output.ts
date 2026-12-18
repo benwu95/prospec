@@ -87,6 +87,9 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
     if (change.issue !== undefined) {
       console.log(`  issue:   ${sanitizeTerminal(change.issue)}`);
     }
+    if (change.testTier === 'scoped') {
+      console.log(`  tests:   ${pc.yellow('scoped tier')} (review merge only) — implemented and verify need a full \`prospec check --record-tests\``);
+    }
     for (const line of formatPremiseNotice(change.premise)) console.log(`  ${line}`);
     if (change.next === null) {
       if (isHumanHaltCode(change.code)) {

@@ -1,5 +1,5 @@
-import { isProvenanceAudited, FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, TestPolicySchema, type TestEvidenceIdentity, type TestEvidenceReuse } from '../types/change.js';
-import type { TestEvidenceDecision, TestEvidenceFacts } from '../types/station.js';
+import { isProvenanceAudited, FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, TestPolicySchema, FULL_RUN_REUSE_POLICY, type TestEvidenceIdentity, type TestEvidenceReuse } from '../types/change.js';
+import { DEFAULT_TEST_EVIDENCE_POLICY, type TestEvidenceDecision, type TestEvidenceFacts, type TestEvidencePolicy } from '../types/station.js';
 import { assessDrops } from './landing-fidelity.js';
 import { KNOWLEDGE_SIZE_RULES, overBudgetUnits, type KnowledgeSizeBudget, type KnowledgeSizeRule } from '../types/config.js';
 import {
@@ -1042,7 +1042,10 @@ export function evaluateCanonicalDocDrift(src: CanonicalDocDriftSource): CheckOu
  * PASS never masks a newer failure. An exemption is `exempt`, never `pass`:
  * the caller records it as not-adjudicated.
  */
-export function evaluateChangeTestEvidence(facts: TestEvidenceFacts): TestEvidenceDecision {
+export function evaluateChangeTestEvidence(
+  facts: TestEvidenceFacts,
+  tierPolicy: TestEvidencePolicy = DEFAULT_TEST_EVIDENCE_POLICY,
+): TestEvidenceDecision {
   const attempt = facts.latestAttempt;
   const attemptDetail = attempt
     ? [
@@ -1095,6 +1098,24 @@ export function evaluateChangeTestEvidence(facts: TestEvidenceFacts): TestEviden
     reason: string,
   ): Extract<TestEvidenceDecision, { verdict: 'exempt' | 'refuse' }> =>
     provenBackfill ? { verdict: 'exempt', exemption: 'proven-backfill', reason } : refuse(reason);
+
+  // Tier (REQ-LIB-118): after the known failures and the machine-wide
+  // no-command exemption, before the unavailable-attempt exemption and the
+  // identity checks — so a scoped command that cannot spawn never exempts an
+  // entrance that requires the full run, and an opt-in project's scoped record
+  // is refused for its tier rather than as an incompatible identity.
+  const rejectedTier = [attempt?.tier ?? 'full', ...(facts.recordedDigest !== null ? [facts.recordedTier ?? 'full'] : [])]
+    .find((tier) => !(tierPolicy.acceptedTiers as readonly string[]).includes(tier));
+  if (rejectedTier !== undefined) {
+    const reason = rejectedTier === 'unrecognized'
+      ? `unrecognized test evidence tier for change "${facts.changeName}" — re-run \`prospec check --record-tests --change ${facts.changeName}\``
+      : `${rejectedTier} test run for change "${facts.changeName}" does not satisfy this gate, which requires a full run — run \`prospec check --record-tests --change ${facts.changeName}\``;
+    // The ungradeable marker belongs to an attempt this entrance would accept: an
+    // unspawnable SCOPED command says nothing about the full command, so a full-only
+    // entrance reports the tier (FAIL in drift), not an ungraded skip.
+    const attemptAccepted = (tierPolicy.acceptedTiers as readonly string[]).includes(attempt?.tier ?? 'full');
+    return { ...insufficient(reason), ...(attempt?.outcome === 'unavailable' && attemptAccepted ? { attemptUnavailable: true } : {}) };
+  }
 
   if (attempt?.outcome === 'unavailable') {
     const inputsMoved = facts.currentDigest !== null && typeof attempt.beforeDigest === 'string' && attempt.beforeDigest !== facts.currentDigest;
@@ -1162,10 +1183,25 @@ export function evaluateChangeTestEvidence(facts: TestEvidenceFacts): TestEviden
       `stale test run for change "${facts.changeName}": code changed since the recorded run or current inputs are unprovable${facts.currentDigest === null ? (facts.snapshotReason ? ` (${facts.snapshotReason})` : '') : indexInputsHint(true)} — re-run \`prospec check --record-tests\``,
     );
   }
-  return { verdict: 'pass', attemptId: attempt.id, ...(projected && policy.success ? { reuse: {
-    attempt_id: attempt.id, date: facts.recordedDate!, command: facts.recordedCommand, exit_code: 0 as const,
-    test_policy: policy.data, reason: 'compatible effective test inputs; Knowledge excluded by policy; original successful run reused',
-  } } : {}) };
+  // Reuse payloads (REQ-LIB-119) only ever ride a pass, and only for a full run:
+  // a scoped record certified fresh at review merge is never offered as reuse.
+  const fullTier = attempt.tier === undefined && facts.recordedTier === undefined;
+  const reuse: TestEvidenceReuse | undefined = !fullTier
+    ? undefined
+    : projected
+      ? (policy.success ? {
+          attempt_id: attempt.id, date: facts.recordedDate!, command: facts.recordedCommand, exit_code: 0,
+          test_policy: policy.data, reason: 'compatible effective test inputs; Knowledge excluded by policy; original successful run reused',
+        } : undefined)
+      : facts.fullRunReuse && facts.recordedDate && facts.recordedDate === attempt.date
+          && facts.currentCommand && facts.recordedCommand === facts.currentCommand && attempt.command === facts.currentCommand
+        ? {
+            attempt_id: attempt.id, date: facts.recordedDate, command: facts.recordedCommand, exit_code: 0,
+            test_policy: FULL_RUN_REUSE_POLICY,
+            reason: 'certified full run of this change under unchanged repository inputs (Knowledge included) and the same command',
+          }
+        : undefined;
+  return { verdict: 'pass', attemptId: attempt.id, ...(reuse ? { reuse } : {}) };
 }
 
 /**
@@ -1188,6 +1224,7 @@ function testEvidenceFactsOf(
     currentIdentity: src.current_identity,
     currentCommand: src.current_command,
     snapshotReason: src.snapshot_reason,
+    ...(src.full_run_reuse ? { fullRunReuse: true as const } : {}),
     recordedDigest: c.recorded_digest,
     recordedIdentity: c.recorded_identity,
     recordedDate: c.recorded_date,
@@ -1195,8 +1232,10 @@ function testEvidenceFactsOf(
     recordedCommand: c.recorded_command,
     recordedAttemptId: c.recorded_attempt_id,
     versionSupported: c.version_supported ?? false,
+    ...(c.recorded_tier !== undefined ? { recordedTier: c.recorded_tier } : {}),
     latestAttempt: c.attempt_outcome
       ? {
+          ...(c.attempt_tier !== undefined ? { tier: c.attempt_tier } : {}),
           id: c.attempt_id ?? '',
           identity: c.attempt_identity,
           date: c.attempt_date,

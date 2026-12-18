@@ -98,6 +98,10 @@ test_policy:
 
 `excluded_path` is the resolved project-relative Knowledge directory. Absent/false keeps the default identity. Reuse preserves records; missing/unknown/changed identity requires a real run. Review stays full-scope.
 
+### Scoped test tier
+
+`prospec check --record-tests --scoped` runs `test_evidence.scoped_command` and writes `tier: scoped` on `test_attempt` and on any `test_provenance` it writes. A full run writes no `tier`; an absent `tier` is a full run. Only `prospec review merge` accepts scoped evidence — `change status implemented`, `test-provenance` and verify require a full run; any other `tier` value is accepted by no gate.
+
 ### `issue` — the external-tracker registration
 
 ```yaml

@@ -15,6 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execute, CI_WORKFLOW_PATH, CI_COMMENT_WORKFLOW_PATH } from '../../../src/services/check.service.js';
 import { collectModuleDigests } from '../../../src/lib/drift-sources.js';
+import { assessCurrentTestEvidence } from '../../../src/lib/drift-assessment.js';
+import { REVIEW_MERGE_TEST_EVIDENCE_POLICY } from '../../../src/types/station.js';
 import { resolveLanguageScope } from '../../../src/lib/language-policy.js';
 import { languagePolicyRule } from '../../../src/lib/constitution-rules.js';
 import type { ProspecConfig } from '../../../src/types/config.js';
@@ -42,6 +44,21 @@ import {
 // `prospec check --record-tests` does, so the one run whose result is RECORDED was
 // the likeliest to time out. A genuinely hung test still fails here, just later.
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
+
+// Lets one --scoped case edit the configuration right after execute() has read it,
+// before the queue turn re-reads it (review R1-3).
+const afterConfigRead = vi.hoisted(() => ({ once: null as (() => void) | null }));
+vi.mock('../../../src/lib/config.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/config.js')>();
+  return {
+    ...actual,
+    readConfig: async (...args: Parameters<typeof actual.readConfig>) => {
+      const config = await actual.readConfig(...args);
+      const hook = afterConfigRead.once; afterConfigRead.once = null; hook?.();
+      return config;
+    },
+  };
+});
 
 // Lets one --init-ci case fail a chosen write; every other write passes through.
 const writeFailure = vi.hoisted(() => ({ path: undefined as string | undefined }));
@@ -1173,6 +1190,93 @@ describe('test-provenance gate + --record-tests (REQ-SERVICES-068)', () => {
     expect(rec.recorded).toBe(false);
     expect(rec.reason).toContain('metadata.yaml not found');
     expect(existsSync(path.join(tmpDir, 'SUITE_RAN2'))).toBe(false);
+  });
+
+  describe('--scoped (REQ-SERVICES-133)', () => {
+    const metadataPath = () => path.join(tmpDir, '.prospec/changes/c1/metadata.yaml');
+    const meta = () => parseYaml<{ test_attempt: Record<string, unknown>; test_provenance?: Record<string, unknown> }>(readFileSync(metadataPath(), 'utf8'));
+    /** Full command exits `full`; the scoped command writes a marker and exits `scoped`. */
+    function setCommands(full: number, scoped: number): void {
+      write('scoped.cjs', `require('fs').writeFileSync('SCOPED_RAN', 'x'); process.exit(${scoped});\n`);
+      write('.prospec.yaml', [
+        'version: "1.0"', 'project:', '  name: t', 'paths:', '  base_dir: prospec',
+        'tech_stack:', '  language: typescript', `  test_command: ${NODE} -e process.exit(${full})`,
+        'test_evidence:', `  scoped_command: ${NODE} scoped.cjs`,
+      ].join('\n'));
+    }
+
+    it('refuses before any queue turn or write when the key is not configured', async () => {
+      initGitChange(); setTestCommand(0);
+      const before = readFileSync(metadataPath(), 'utf8');
+      const rec = await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(rec).toMatchObject({ kind: 'record-tests', recorded: false, tier: 'scoped', reason: expect.stringContaining('test_evidence.scoped_command') });
+      expect(readFileSync(metadataPath(), 'utf8')).toBe(before);
+    });
+
+    it('refuses --scoped without --record-tests', async () => {
+      initGitChange();
+      await expect(execute({ cwd: tmpDir, scoped: true })).rejects.toThrow(/--scoped has no effect without --record-tests/);
+    });
+
+    it('runs the scoped command and writes tier: scoped on the attempt and its provenance', async () => {
+      initGitChange(); setCommands(0, 0);
+      const rec = await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(rec).toMatchObject({ recorded: true, exitCode: 0, tier: 'scoped' });
+      expect(existsSync(path.join(tmpDir, 'SCOPED_RAN'))).toBe(true);
+      const { test_attempt, test_provenance } = meta();
+      expect(test_attempt).toMatchObject({ outcome: 'passed', tier: 'scoped', command: expect.stringContaining('scoped.cjs') });
+      expect(test_provenance).toMatchObject({ tier: 'scoped', exit_code: 0, attempt_id: test_attempt.id });
+    });
+
+    it('records the running attempt with its tier before the suite starts', async () => {
+      initGitChange(); setCommands(0, 0);
+      write('scoped.cjs', "require('assert').match(require('fs').readFileSync('.prospec/changes/c1/metadata.yaml','utf8'), /tier: scoped[\\s\\S]*outcome: running|outcome: running[\\s\\S]*tier: scoped/);\n");
+      const rec = await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(rec).toMatchObject({ recorded: true, exitCode: 0 });
+    });
+
+    it('a scoped key removed while queued records nothing — never a full run labelled scoped', async () => {
+      initGitChange(); setCommands(0, 0);
+      const before = meta().test_provenance;
+      afterConfigRead.once = () => setTestCommand(0);
+      const rec = await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(rec).toMatchObject({ recorded: false, tier: 'scoped', reason: expect.stringContaining('test_evidence.scoped_command') });
+      expect(meta().test_attempt).toMatchObject({ outcome: 'unavailable', tier: 'scoped' });
+      expect(meta().test_attempt).not.toHaveProperty('command');
+      expect(meta().test_provenance).toEqual(before);
+      // …and that attempt never buys review merge the no-command exemption (review R2-1).
+      const review = await assessCurrentTestEvidence(tmpDir, 'c1', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(review.decision).toMatchObject({ verdict: 'refuse', reason: expect.stringContaining('no longer configured') });
+    });
+
+    it('a failing scoped run is a durable failure carrying its tier', async () => {
+      initGitChange(); setCommands(0, 4);
+      await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(meta().test_provenance).toMatchObject({ tier: 'scoped', exit_code: 4 });
+      expect(testCheck(await execute({ cwd: tmpDir }))?.status).toBe('fail');
+    });
+
+    it('a green scoped run replaces a durable full failure; the drift check still demands a full run', async () => {
+      initGitChange(); setCommands(1, 0);
+      await execute({ cwd: tmpDir, recordTests: true });
+      expect(meta().test_provenance).toMatchObject({ exit_code: 1 });
+      await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      expect(meta().test_provenance).toMatchObject({ exit_code: 0, tier: 'scoped' });
+      const result = await execute({ cwd: tmpDir });
+      expect(testCheck(result)?.status).toBe('fail');
+      const finding = (result.kind === 'report' ? result.report.structural.findings : []).find((f) => f.check === 'test-provenance');
+      expect(finding?.detail).toMatch(/scoped test run .* requires a full run/);
+    });
+
+    it('a later full run writes no tier on either node and certifies again', async () => {
+      initGitChange(); setCommands(0, 0);
+      await execute({ cwd: tmpDir, recordTests: true, scoped: true });
+      const rec = await execute({ cwd: tmpDir, recordTests: true });
+      expect(rec).not.toHaveProperty('tier');
+      expect(meta().test_attempt).not.toHaveProperty('tier');
+      expect(meta().test_provenance).not.toHaveProperty('tier');
+      expect(testCheck(await execute({ cwd: tmpDir }))?.status).toBe('pass');
+    });
   });
 });
 
