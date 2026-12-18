@@ -64,7 +64,7 @@ import { estimateTokens } from './token-accounting.js';
 import { DRIFT_REPORT_FILENAME, type ConstitutionRuleEntry, type KnowledgeSizeRatchetCause } from '../types/drift-report.js';
 import type { ModuleMap } from '../types/module-map.js';
 import type { FeatureMap } from '../types/feature-map.js';
-import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, type TestEvidenceIdentity, type TestPolicy } from '../types/change.js';
+import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, type TestEvidenceIdentity, type TestPolicy, type RecordedTestTier } from '../types/change.js';
 import type { TestEvidenceFacts } from '../types/station.js';
 import { readChangeMetadata } from './change-metadata.js';
 import { PrerequisiteError } from '../types/errors.js';
@@ -388,6 +388,9 @@ export interface TestProvenanceChange {
   recorded_digest: string | null;
   /** `test_provenance.attempt_id` — the attempt the durable record certifies. */
   recorded_attempt_id?: string;
+  /** Non-full tiers only (REQ-TYPES-120); absent reads as full. */
+  recorded_tier?: Exclude<RecordedTestTier, 'full'>;
+  attempt_tier?: Exclude<RecordedTestTier, 'full'>;
   version_supported?: boolean;
   recorded_identity?: TestEvidenceIdentity;
   recorded_date?: string;
@@ -414,6 +417,8 @@ export interface TestProvenanceChange {
 
 export interface TestProvenanceSource {
   current_identity?: TestEvidenceIdentity;
+  /** The test input state opted into full-run reuse (REQ-TYPES-121). */
+  full_run_reuse?: true;
   current_command?: string | null;
   snapshot_reason?: string;
   available: boolean;
@@ -2815,9 +2820,12 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
       testReason ??= 'Knowledge exclusion intersects a Git submodule';
     }
     validateTest(validatePolicy);
+    // Full-run reuse rides the state, never the identity (REQ-TYPES-121), and only
+    // under the default identity: the Knowledge-exclusion identity has its own reuse.
+    const reuseFlag = !enabled && context?.config.test_evidence?.reuse_full_run === true ? { fullRunReuse: true as const } : {};
     const test: TestInputState = testReason !== undefined
       ? { digest: null, clean: repository.clean, identity, reason: testReason }
-      : { ...repository, digest: testHash ? testHash.digest('hex') : repository.digest, identity };
+      : { ...repository, digest: testHash ? testHash.digest('hex') : repository.digest, identity, ...reuseFlag };
     return { repository, test, ...(inventory === undefined ? {} : { inventory }) };
   } catch (error) {
     const repository = { digest: null, clean: null, reason: describeError(error) };
@@ -3153,6 +3161,8 @@ export function collectTestProvenance(
       version_supported: record.versionSupported,
       recorded_identity: record.recordedIdentity,
       recorded_date: record.recordedDate,
+      ...(record.recordedTier !== undefined ? { recorded_tier: record.recordedTier } : {}),
+      ...(attempt?.tier !== undefined ? { attempt_tier: attempt.tier } : {}),
       attempt_identity: attempt?.identity,
       attempt_date: attempt?.date,
       attempt_id: attempt?.id,
@@ -3177,6 +3187,7 @@ export function collectTestProvenance(
     command_unavailable_reason,
     current_digest,
     current_identity: testState?.identity,
+    ...(testState?.fullRunReuse ? { full_run_reuse: true as const } : {}),
     current_command: testCommand === null ? null : tokenizeCommand(testCommand).join(' '),
     snapshot_reason: testState?.reason,
     working_tree_clean: workingTreeClean,
@@ -3188,12 +3199,27 @@ export function collectTestProvenance(
  *  drift collector and the target gate collector (one mapping, not two). */
 export type TestEvidenceRecord = Pick<
   TestEvidenceFacts,
-  'recordedDigest' | 'recordedExitCode' | 'recordedCommand' | 'recordedAttemptId' | 'recordedIdentity' | 'recordedDate' | 'versionSupported' | 'latestAttempt'
+  'recordedDigest' | 'recordedExitCode' | 'recordedCommand' | 'recordedAttemptId' | 'recordedIdentity' | 'recordedDate' | 'versionSupported' | 'recordedTier' | 'latestAttempt'
 >;
+
+/** The single absent-means-full mapping of a recorded `tier` (REQ-TYPES-120):
+ *  undefined for full, `scoped`, or `unrecognized` for any other written value. */
+export function readRecordedTier(value: Record<string, unknown> | undefined): Exclude<RecordedTestTier, 'full'> | undefined {
+  if (value === undefined || value.tier === undefined) return undefined;
+  return value.tier === 'scoped' ? 'scoped' : 'unrecognized';
+}
+
+/** The tier a gate selects its command by: the latest attempt's, or with no
+ *  attempt the durable record's (REQ-LIB-118). */
+export function selectionTier(record: Pick<TestEvidenceRecord, 'latestAttempt' | 'recordedTier'>): Exclude<RecordedTestTier, 'full'> | undefined {
+  return record.latestAttempt ? record.latestAttempt.tier : record.recordedTier;
+}
 
 export function readTestEvidenceRecord(meta: Record<string, unknown>): TestEvidenceRecord {
   const prov = meta.test_provenance as Record<string, unknown> | undefined;
   const attempt = meta.test_attempt as Record<string, unknown> | undefined;
+  const recordedTier = readRecordedTier(prov);
+  const attemptTier = readRecordedTier(attempt);
   const identity = (value: Record<string, unknown> | undefined): TestEvidenceIdentity | undefined => value ? {
     fingerprintVersion: readString(value.fingerprint_version), scope: readString(value.scope),
     ...(value.test_policy !== undefined ? { testPolicy: value.test_policy } : {}),
@@ -3207,8 +3233,10 @@ export function readTestEvidenceRecord(meta: Record<string, unknown>): TestEvide
     recordedAttemptId: prov && typeof prov.attempt_id === 'string' ? prov.attempt_id : undefined,
     versionSupported: (prov?.fingerprint_version === FINGERPRINT_VERSION && prov?.scope === EVIDENCE_SCOPE)
       || (prov?.fingerprint_version === TEST_FINGERPRINT_VERSION && prov?.scope === TEST_EVIDENCE_SCOPE),
+    ...(recordedTier !== undefined ? { recordedTier } : {}),
     latestAttempt: attempt
       ? {
+          ...(attemptTier !== undefined ? { tier: attemptTier } : {}),
           ...(attempt.fingerprint_version !== undefined || attempt.scope !== undefined || attempt.test_policy !== undefined ? { identity: identity(attempt) } : {}),
           date: typeof attempt.date === 'string' ? attempt.date : undefined,
           id: readString(attempt.id),
@@ -3284,6 +3312,7 @@ export function collectChangeTestEvidence(
       ...('identity' in snapshot ? { currentIdentity: snapshot.identity } : {}),
       currentCommand: testCommand === null ? null : tokenizeCommand(testCommand).join(' '),
       ...(snapshot.reason ? { snapshotReason: snapshot.reason } : {}),
+      ...('fullRunReuse' in snapshot && snapshot.fullRunReuse ? { fullRunReuse: true as const } : {}),
       ...readTestEvidenceRecord(metadata as unknown as Record<string, unknown>),
     },
   };

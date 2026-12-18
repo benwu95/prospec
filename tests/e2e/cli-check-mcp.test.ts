@@ -96,6 +96,68 @@ describe('prospec check E2E', () => {
     expect(refused.stderr).toContain('graded-by');
   });
 
+  it('refuses --scoped without --record-tests and records a scoped run only with the key configured (REQ-CLI-067)', async () => {
+    scaffoldProject();
+    writeFixture(
+      '.prospec/changes/done/metadata.yaml',
+      ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented'].join('\n') + '\n',
+    );
+    gitInitFixture();
+    const metadataPath = path.join(tmpDir, '.prospec', 'changes', 'done', 'metadata.yaml');
+    const lone = await runCli(['check', '--scoped']);
+    expect(lone.exitCode).not.toBe(0);
+    expect(lone.stderr + lone.stdout).toContain('--record-tests');
+
+    const before = fs.readFileSync(metadataPath, 'utf-8');
+    const unset = await runCli(['check', '--record-tests', '--scoped', '--change', 'done']);
+    expect(unset.stdout).toContain('test_evidence.scoped_command');
+    expect(fs.readFileSync(metadataPath, 'utf-8')).toBe(before);
+
+    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'),
+      `\ntech_stack:\n  test_command: ${JSON.stringify(`${process.execPath} -e 0`)}\ntest_evidence:\n  scoped_command: ${JSON.stringify(`${process.execPath} -e 0`)}\n`);
+    const scoped = await runCli(['check', '--record-tests', '--scoped', '--change', 'done']);
+    expect(scoped.exitCode).toBe(0);
+    expect(scoped.stdout).toContain('[scoped]');
+    expect(fs.readFileSync(metadataPath, 'utf-8')).toMatch(/test_attempt:\n(?:[ \t]+\S[^\n]*\n)*?[ \t]+tier: scoped/);
+  });
+
+  it('certifies a full-run reuse without invoking the suite again, never for a scoped run (REQ-TESTS-171)', async () => {
+    scaffoldProject();
+    const counter = path.join(path.dirname(tmpDir), `${path.basename(tmpDir)}-invocations.log`);
+    writeFixture('count.cjs', `require('node:fs').appendFileSync(${JSON.stringify(counter)}, 'x');\n`);
+    const node = JSON.stringify(`${process.execPath} count.cjs`);
+    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'),
+      `\ntech_stack:\n  test_command: ${node}\ntest_evidence:\n  scoped_command: ${node}\n  reuse_full_run: true\n`);
+    writeFixture(
+      '.prospec/changes/done/metadata.yaml',
+      ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented'].join('\n') + '\n',
+    );
+    gitInitFixture();
+    const invocations = () => (fs.existsSync(counter) ? fs.readFileSync(counter, 'utf-8').length : 0);
+    const reuse = async () => {
+      await runCli(['check', '--json']);
+      const report = JSON.parse(fs.readFileSync(path.join(tmpDir, 'prospec-report.json'), 'utf-8'));
+      return report.test_evidence?.done;
+    };
+    try {
+      expect((await runCli(['check', '--record-tests', '--change', 'done'])).exitCode).toBe(0);
+      expect(invocations()).toBe(1);
+      // First round clean, inputs unchanged: the report certifies reuse and verify adds 0 runs.
+      expect(await reuse()).toMatchObject({ exit_code: 0, command: expect.stringContaining('count.cjs'), test_policy: { version: 1, reuse: 'full-run' } });
+      expect(invocations()).toBe(1);
+      // An explicit record still runs the suite.
+      expect((await runCli(['check', '--record-tests', '--change', 'done'])).exitCode).toBe(0);
+      expect(invocations()).toBe(2);
+      // Only a scoped run since: no reuse, so verify needs one more full run.
+      expect((await runCli(['check', '--record-tests', '--scoped', '--change', 'done'])).exitCode).toBe(0);
+      expect(invocations()).toBe(3);
+      expect(await reuse()).toBeUndefined();
+      expect(invocations()).toBe(3);
+    } finally {
+      fs.rmSync(counter, { force: true });
+    }
+  });
+
   it('lists the two adjudication checks and the parsed Constitution inventory', async () => {
     scaffoldProject();
     writeFixture(

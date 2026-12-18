@@ -533,7 +533,7 @@ deliberately not included in this version.
 | Command | Description |
 |---------|-------------|
 | `prospec check [--json] [--strict]` | Zero-LLM deterministic check: verify specs, code, dependencies, and knowledge integrity |
-| `prospec check --record-tests [options]` | Run test suite and record command, exit code, and digest into `metadata.yaml` |
+| `prospec check --record-tests [options]` | Run test suite and record command, exit code, and digest into `metadata.yaml`; `--scoped` runs `test_evidence.scoped_command` instead (accepted by review merge only) |
 | `prospec check --record-review [options]` | Record code digest and `delta-spec.md` fingerprint as review baseline |
 | `prospec exclusive -- <command> [args…]` | Run one command under the repository test queue turn that `--record-tests` also takes; exits with the command's exit code |
 | `prospec check --init-ci` | Scaffold hardened GitHub Actions CI workflows (`.github/workflows/prospec-check.yml` + `.github/workflows/prospec-check-comment.yml`) |
@@ -608,7 +608,9 @@ Stage intended new files with `git add` before Knowledge freshness stamps or rec
 
 For the opt-in conditions and path restrictions of `test_evidence.exclude_knowledge`, see the [Configuration Reference](./configuration.md#test-evidence). Opt-in evidence uses `test-inputs-v1` / `repository-inputs-without-knowledge-v1`, with `test_policy: {version: 1, excluded_path: <project-relative path>}` on both attempt and provenance. Changing the policy, config bytes, resolved command or any retained input invalidates it; missing or unknown identities require a real run.
 
-Review, `implemented`, `test-provenance` and verify share the same test gate. Certified reuse preserves the original attempt ID, date, command and exit code and reports its policy/reason. Verify's opt-in Step 0 reads a fresh `prospec check --json` report and requires the target in `test-provenance`'s `subjects` plus `test_evidence[<name>]`; skipped/exempt or absent evidence does not qualify. Explicit `--record-tests` never reuses certified evidence; when the [test queue](#test-queue) is busy it runs nothing. A newer failed or unfinished attempt cannot revive an older PASS. Knowledge remains in review and verification-context snapshots; Knowledge checks, document review and project-defined pre-merge CI still apply.
+`prospec check --record-tests --scoped` runs `test_evidence.scoped_command` instead of the full suite, through the same queue, and records `tier: scoped` on the attempt and on any provenance it writes; without the key it records nothing, and `--scoped` without `--record-tests` is refused. Only `review merge` accepts scoped evidence — it prints a line saying a full run is still required, and when it refuses with the key set, its remediation names both the scoped and the full command. `implemented`, `test-provenance` and verify refuse scoped evidence, and `prospec status` shows a `tests:` line while a change's latest evidence is scoped.
+
+Review, `implemented`, `test-provenance` and verify share the same test gate. Certified reuse preserves the original attempt ID, date, command and exit code and reports its policy/reason — `excluded_path` under `exclude_knowledge`, or `reuse: "full-run"` under `test_evidence.reuse_full_run`, which certifies only a full run of the same change with unchanged inputs (Knowledge included) and command, never a scoped one. Verify's opt-in Step 0 reads a fresh `prospec check --json` report and requires the target in `test-provenance`'s `subjects` plus `test_evidence[<name>]`; skipped/exempt or absent evidence does not qualify. Explicit `--record-tests` never reuses certified evidence; when the [test queue](#test-queue) is busy it runs nothing. A newer failed or unfinished attempt cannot revive an older PASS. Knowledge remains in review and verification-context snapshots; Knowledge checks, document review and project-defined pre-merge CI still apply.
 
 #### Test queue
 

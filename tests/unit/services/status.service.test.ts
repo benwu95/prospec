@@ -1664,3 +1664,25 @@ quality_log:
   expect.soft(report.changes[0]?.escalationHistory?.pending).toBeNull();
   expect(report.changes[0]?.next).toBe('archive');
 });
+
+describe('status.service — scoped test tier (REQ-CLI-067)', () => {
+  const evidence = (tier?: string) => `test_attempt:\n  id: a1\n  outcome: passed\n${tier ? `  tier: ${tier}\n` : ''}`;
+  const changeWith = (extra: string) => ({
+    [`${CWD}/.prospec/changes/add-widget/metadata.yaml`]: metadataYaml({ name: 'add-widget', status: 'implemented', extra }),
+  });
+
+  it('carries testTier: scoped into the facts and the route when the latest attempt is scoped', async () => {
+    vol.fromJSON(changeWith(evidence('scoped')));
+    const report = await execute({ cwd: CWD });
+    expect(routedFacts[0]?.testTier).toBe('scoped');
+    expect(report.changes[0]?.testTier).toBe('scoped');
+  });
+
+  it.each([['a full attempt', evidence()], ['no test evidence', ''], ['an unrecognized tier', evidence('weird')]])(
+    'omits the key for %s', async (_n, extra) => {
+      vol.fromJSON(changeWith(extra));
+      const report = await execute({ cwd: CWD });
+      expect(Object.hasOwn(routedFacts[0] as object, 'testTier')).toBe(false);
+      expect(Object.hasOwn(report.changes[0] as object, 'testTier')).toBe(false);
+    });
+});

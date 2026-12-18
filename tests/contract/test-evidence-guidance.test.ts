@@ -74,7 +74,8 @@ describe('Knowledge test evidence guidance', () => {
 
   it('ships disabled configuration and an explicit versioned metadata example', () => {
     const example = parse(renderTemplate('references/config-example.yaml.hbs', {}));
-    expect(example.test_evidence).toEqual({ exclude_knowledge: false });
+    // Reuse stays disabled; the only other key is the optional scoped command (REQ-TEMPLATES-283).
+    expect(example.test_evidence).toEqual({ exclude_knowledge: false, scoped_command: expect.any(String), reuse_full_run: false });
     const initial = parse(renderTemplate('init/prospec.yaml.hbs', { project_name: 'example', base_dir: 'prospec' }));
     expect(initial.test_evidence?.exclude_knowledge ?? false).toBe(false);
     const metadata = renderTemplate('skills/references/metadata-format.hbs', {});

@@ -9,14 +9,18 @@ import { validateConfig, resolveTestCommand } from '../../../src/lib/config.js';
 import { assessVerificationContext } from '../../../src/lib/verification-context.js';
 import { DRIFT_CHECK_IDS } from '../../../src/types/drift-report.js';
 import { ConfigInvalid } from '../../../src/types/errors.js';
+import { REVIEW_MERGE_TEST_EVIDENCE_POLICY } from '../../../src/types/station.js';
 const gitCalls = vi.hoisted(() => ({ count: 0, exclusions: 0, logOne: 0, recording: 0, updateIndex: 0, adds: 0, failConfig: false, addAfterListing: false, observedAddition: false, addOnStatus: 0, statusCount: 0, spawns: 0 }));
-const configRace = vi.hoisted(() => ({ onFirstConfigRead: null as (() => void) | null }));
+const configRace = vi.hoisted(() => ({ onFirstConfigRead: null as (() => void) | null, onFirstMetadataRead: null as (() => void) | null }));
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof import('node:fs')>();
   return { ...actual, readFileSync: ((p: unknown, ...rest: unknown[]) => {
     const out = (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
     if (configRace.onFirstConfigRead && String(p).endsWith('.prospec.yaml')) {
       const hook = configRace.onFirstConfigRead; configRace.onFirstConfigRead = null; hook();
+    }
+    if (configRace.onFirstMetadataRead && String(p).endsWith('metadata.yaml')) {
+      const hook = configRace.onFirstMetadataRead; configRace.onFirstMetadataRead = null; hook();
     }
     return out;
   }) as typeof actual.readFileSync };
@@ -329,6 +333,75 @@ describe('assessCurrentTestEvidence — narrow target assessment with live reche
     expect(a.decision.verdict).toBe('pass');
     mutate();
     expect(a.recheck()).toBe(false);
+  });
+
+  describe('scoped evidence (REQ-LIB-118)', () => {
+    const scopedConfig = withCommand + 'test_evidence:\n  scoped_command: node -e 2\n';
+    const scopedMetadata = (digest: string) => freshMetadata(digest)
+      .replace('test_provenance:\n', 'test_provenance:\n  tier: scoped\n')
+      .replace('test_attempt:\n', 'test_attempt:\n  tier: scoped\n');
+
+    it('judges a scoped record against the scoped command only where scoped is accepted', async () => {
+      write('.prospec.yaml', scopedConfig);
+      write('.prospec/changes/x/metadata.yaml', scopedMetadata(computeChangeState(root).digest!));
+      const review = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(review.decision).toEqual({ verdict: 'pass', attemptId: 'a1' });
+      expect(review.facts.currentCommand).toBe('node -e 2');
+      expect(review.recheck()).toBe(true);
+      const implemented = await assessCurrentTestEvidence(root, 'x');
+      expect(implemented.decision).toMatchObject({ verdict: 'refuse', reason: expect.stringMatching(/requires a full run/) });
+      expect(implemented.facts.currentCommand).toContain(process.execPath);
+    });
+
+    // Review R2-1: a scoped attempt that never ran is no fact about the full command.
+    const unavailableScoped = (digest: string) => 'name: x\ncreated_at: today\nstatus: tasks\nscale: full\n' +
+      `test_attempt:\n  id: a2\n  outcome: unavailable\n  tier: scoped\n  reason: no scoped test command\n  before_digest: ${digest}\n`;
+
+    it('never exempts on an unavailable scoped attempt once the scoped key is gone and the full command resolves', async () => {
+      write('.prospec.yaml', withCommand);
+      write('.prospec/changes/x/metadata.yaml', unavailableScoped(computeChangeState(root).digest!));
+      const a = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(a.facts.currentCommand).toContain(process.execPath);
+      expect(a.decision).toMatchObject({ verdict: 'refuse', knownFailure: false,
+        reason: expect.stringMatching(/test_evidence\.scoped_command is no longer configured.*prospec check --record-tests --change x/) });
+    });
+
+    it('a proven backfill keeps its relaxation when the scoped key is gone (review R3-1)', async () => {
+      write('.prospec.yaml', withCommand);
+      write('.prospec/changes/x/backfill-draft.md', '# draft\n');
+      const metadata = (digest: string) => unavailableScoped(digest).replace('scale: full', 'scale: backfill');
+      write('.prospec/changes/x/metadata.yaml', metadata(computeChangeState(root).digest!));
+      const a = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(a.decision).toMatchObject({ verdict: 'exempt', exemption: 'proven-backfill',
+        reason: expect.stringMatching(/test_evidence\.scoped_command is no longer configured/) });
+      // Without the draft the same record is refused.
+      rmSync(path.join(root, '.prospec/changes/x/backfill-draft.md'));
+      write('.prospec/changes/x/metadata.yaml', metadata(computeChangeState(root).digest!));
+      expect((await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY)).decision).toMatchObject({ verdict: 'refuse' });
+    });
+
+    it('still exempts when the full command is itself unavailable', async () => {
+      write('.prospec.yaml', 'version: "1.0"\nproject:\n  name: t\n');
+      write('.prospec/changes/x/metadata.yaml', unavailableScoped(computeChangeState(root).digest!));
+      const a = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(a.decision).toMatchObject({ verdict: 'exempt', exemption: 'no-command', reason: expect.stringMatching(/no test command configured/) });
+    });
+
+    it('keeps the unavailable-attempt exemption while the scoped key is still configured', async () => {
+      write('.prospec.yaml', scopedConfig);
+      write('.prospec/changes/x/metadata.yaml', unavailableScoped(computeChangeState(root).digest!));
+      const a = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(a.decision).toMatchObject({ verdict: 'exempt', exemption: 'no-command' });
+    });
+
+    it('refuses when the record changes tier between command selection and fact collection', async () => {
+      write('.prospec.yaml', scopedConfig);
+      const digest = computeChangeState(root).digest!;
+      write('.prospec/changes/x/metadata.yaml', scopedMetadata(digest));
+      configRace.onFirstMetadataRead = () => write('.prospec/changes/x/metadata.yaml', freshMetadata(digest));
+      const a = await assessCurrentTestEvidence(root, 'x', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
+      expect(a.decision).toMatchObject({ verdict: 'refuse', reason: expect.stringMatching(/changed during the assessment/) });
+    });
   });
 
   it('refuses when the resolved command changes even though the config bytes are untouched (package.json test script appears)', async () => {

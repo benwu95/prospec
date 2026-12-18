@@ -227,6 +227,9 @@ export interface ChangeRouteFacts {
    *  change registered none. Display data, NOT a routing fact — every station
    *  verdict is computed as if it were not here. */
   issue?: string;
+  /** `scoped` when the change's latest test evidence is a scoped run
+   *  (REQ-CLI-067); absent for a full run. Display data, NOT a routing fact. */
+  testTier?: 'scoped';
 }
 
 /**
@@ -288,6 +291,8 @@ export interface ChangeRoute {
   unresolvedWarnings?: UnresolvedWarning[];
   /** The registered tracker reference, carried through for display only. */
   issue?: string;
+  /** The scoped test tier, carried through for display only. */
+  testTier?: 'scoped';
 }
 
 /**

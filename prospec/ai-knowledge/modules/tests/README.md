@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 377 test files, 10,625 tests (unit 7378, contract 2444, integration 357, e2e 446)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 380 test files, 10,703 tests (unit 7445, contract 2453, integration 357, e2e 448)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->

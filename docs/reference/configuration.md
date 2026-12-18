@@ -88,8 +88,14 @@ Skill and reference budgets ship with Prospec: **12,500 tokens per skill** and *
 | Field | Type | Default / required | Description |
 | --- | --- | --- | --- |
 | `test_evidence.exclude_knowledge` | boolean | `false` | Allows certified test evidence reuse across Knowledge-only changes. Enable only when the project's tests do not read Knowledge. |
+| `test_evidence.scoped_command` | string | absent | A command that runs only the tests a change affects. `prospec check --record-tests --scoped` runs it and records `tier: scoped`, which `prospec review merge` accepts; `implemented`, `test-provenance` and verify still require a full `tech_stack.test_command` run. Must be non-empty when set. |
+| `test_evidence.reuse_full_run` | boolean | `false` | Lets verify cite this change's certified full run instead of re-running the suite, when the inputs (Knowledge included) and the resolved command are unchanged since that run. A scoped run never qualifies. |
 
-Absent or `false` preserves the full input scope. With `true`, the excluded directory is `{paths.base_dir}/ai-knowledge`; its existing directory ancestors must be readable ordinary directories, not symlinks. Unsafe or unprovable paths are refused.
+A scoped run goes through the same test queue and records into the same single `test_attempt`/`test_provenance`, so a green scoped run replaces an earlier full failure until the next full run; a scoped command does not replace a full one — configure a resolvable `tech_stack.test_command` as well.
+
+`reuse_full_run` keeps the default `snapshot-v2` identity and records nothing new: a passing gate additionally reports `test_policy: {version: 1, reuse: "full-run"}` when the latest full attempt is linked to the provenance, both share a date, and the recorded, attempted and currently resolved commands match. `.prospec.yaml` is itself a repository input, so turning the key on or off makes the existing record stale — the first verify after the switch still runs the suite. The record does not capture toolchain versions (Node, global tools); re-run with `--record-tests` after such a change, and keep pre-merge CI.
+
+For `exclude_knowledge`, absent or `false` preserves the full input scope. With `true`, the excluded directory is `{paths.base_dir}/ai-knowledge`; its existing directory ancestors must be readable ordinary directories, not symlinks. Unsafe or unprovable paths are refused.
 
 The opt-in identity is `test-inputs-v1` / `repository-inputs-without-knowledge-v1`, with `test_policy: {version: 1, excluded_path: <project-relative path>}` on both attempt and provenance. Changing the policy, config bytes, resolved command or any retained input invalidates the evidence; missing or unknown identities require a real run.
 

@@ -3,13 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { readConfig, resolveBasePaths, resolveKnowledgeTokenBudget, resolveTestCommand } from './config.js';
+import { readConfig, resolveBasePaths, resolveKnowledgeTokenBudget, resolveScopedTestCommand, resolveTestCommand, resolveTierTestCommand } from './config.js';
+import { readChangeMetadata } from './change-metadata.js';
 import { loadModuleMap } from './knowledge-reader.js';
 import { resolveLanguageScope } from './language-policy.js';
 import { languagePolicyRule } from './constitution-rules.js';
-import { FINGERPRINT_VERSION, EVIDENCE_SCOPE } from '../types/change.js';
+import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, type TestTier } from '../types/change.js';
 import type { CurrentDriftAssessment } from '../types/drift-report.js';
-import type { CurrentTestEvidenceAssessment } from '../types/station.js';
+import { DEFAULT_TEST_EVIDENCE_POLICY, type CurrentTestEvidenceAssessment, type TestEvidenceDecision, type TestEvidencePolicy } from '../types/station.js';
 import { ConfigNotFound, PrerequisiteError } from '../types/errors.js';
 import type { ProspecConfig } from '../types/config.js';
 import { AGENT_CONFIGS } from '../types/skill.js';
@@ -41,6 +42,8 @@ import {
   collectTaskStates,
   collectTestProvenance,
   collectChangeTestEvidence,
+  readTestEvidenceRecord,
+  selectionTier,
   computeEvidenceStates,
   computeTestState,
   collectBudgetOverrides,
@@ -282,6 +285,7 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
 export async function assessCurrentTestEvidence(
   cwd: string,
   changeName: string,
+  tierPolicy: TestEvidencePolicy = DEFAULT_TEST_EVIDENCE_POLICY,
 ): Promise<CurrentTestEvidenceAssessment> {
   const configPath = path.join(cwd, '.prospec.yaml');
   // Bytes first, parse second, then prove the bytes did not move in between —
@@ -297,12 +301,34 @@ export async function assessCurrentTestEvidence(
       'Retry once the configuration is stable — the verdict never lands on a command the observed bytes do not prove',
     );
   }
-  const command = resolveTestCommand(config, cwd);
+  // The command follows the recorded tier (REQ-LIB-118): only an entrance that
+  // accepts scoped evidence judges a scoped record against the scoped command.
+  const acceptsScoped = tierPolicy.acceptedTiers.includes('scoped');
+  const tierOf = (record: Parameters<typeof selectionTier>[0]): TestTier =>
+    acceptsScoped && selectionTier(record) === 'scoped' ? 'scoped' : 'full';
+  const metadataPath = path.join(cwd, '.prospec', 'changes', changeName, 'metadata.yaml');
+  // A missing record is collectChangeTestEvidence's to refuse, with its remediation.
+  const tier: TestTier = acceptsScoped && existsSync(metadataPath)
+    ? tierOf(readTestEvidenceRecord(readChangeMetadata(metadataPath, changeName).metadata as unknown as Record<string, unknown>))
+    : 'full';
+  const command = resolveTierTestCommand(config, cwd, tier);
   const draftPath = path.join(cwd, '.prospec', 'changes', changeName, 'backfill-draft.md');
   const testState = computeTestState(cwd, { config, configBytes, command });
   const observed = collectChangeTestEvidence(cwd, changeName, command, testState);
   const facts = observed.facts;
-  const decision = evaluateChangeTestEvidence(facts);
+  // The record moved between choosing the command and collecting the facts:
+  // the verdict would judge one tier's record against another tier's command.
+  const evaluated = tierOf(facts) === tier
+    ? evaluateChangeTestEvidence(facts, tierPolicy)
+    : { verdict: 'refuse' as const, knownFailure: false, reason: `test evidence for change "${changeName}" changed during the assessment — retry` };
+  // A scoped attempt that could not run proves nothing once its key is gone and the
+  // command judged here is the full one: the missing key never buys the no-command
+  // exemption (REQ-LIB-118). A full command that is itself unavailable still exempts.
+  const scopedKeyGone = tier === 'scoped' && resolveScopedTestCommand(config) === null;
+  const decision = scopedKeyGone && evaluated.verdict === 'exempt' && evaluated.exemption === 'no-command'
+    && facts.commandUnavailableReason == null
+    ? scopedKeyGoneDecision(changeName, facts.scale === 'backfill' && facts.backfillDraftPresent)
+    : evaluated;
   const factsJson = JSON.stringify(facts);
   return {
     facts,
@@ -310,16 +336,27 @@ export async function assessCurrentTestEvidence(
     recheck: () => {
       try {
         if (!configBytes.equals(readFileSync(configPath))) return false;
-        if (resolveTestCommand(config, cwd) !== command) return false;
+        if (resolveTierTestCommand(config, cwd, tier) !== command) return false;
         if (existsSync(draftPath) !== facts.backfillDraftPresent) return false;
         const snapshot = computeTestState(cwd, { config, configBytes, command });
         const now = collectChangeTestEvidence(cwd, changeName, command, snapshot);
-        return observed.metadataBytes.equals(now.metadataBytes) && JSON.stringify(now.facts) === factsJson;
+        return observed.metadataBytes.equals(now.metadataBytes) && tierOf(now.facts) === tier && JSON.stringify(now.facts) === factsJson;
       } catch {
         return false;
       }
     },
   };
+}
+
+/**
+ * Insufficient evidence, as `evaluateChangeTestEvidence` grades it: refused, or
+ * exempted for a proven backfill (REQ-LIB-080) — never the no-command exemption.
+ */
+function scopedKeyGoneDecision(changeName: string, provenBackfill: boolean): TestEvidenceDecision {
+  const reason = `scoped test attempt for change "${changeName}" could not run and test_evidence.scoped_command is no longer configured — run \`prospec check --record-tests --change ${changeName}\``;
+  return provenBackfill
+    ? { verdict: 'exempt', exemption: 'proven-backfill', reason }
+    : { verdict: 'refuse', knownFailure: false, reason };
 }
 
 /**

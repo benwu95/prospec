@@ -348,6 +348,8 @@ describe('change-status test gate — implemented requires fresh green evidence 
     ['latest attempt failed (exit 1)', FRESH_GREEN.replace('outcome: passed', 'outcome: failed').replace('exit_code: 0\n  before', 'exit_code: 1\n  before'), /failing test attempt/],
     ['durable non-zero provenance', FRESH_GREEN.replace('exit_code: 0\n  digest', 'exit_code: 1\n  digest'), /exited 1/],
     ['attempt still running', FRESH_GREEN.replace('outcome: passed', 'outcome: running'), /uncertified test attempt \(running\)/],
+    // REQ-LIB-080 / REQ-LIB-118: implemented accepts only a full run.
+    ['a green current scoped run', FRESH_GREEN.replace('test_provenance:\n', 'test_provenance:\n  tier: scoped\n').replace('test_attempt:\n', 'test_attempt:\n  tier: scoped\n'), /scoped test run .* requires a full run/],
   ];
   it.each(refusals)('refuses %s with the target-scoped remediation and leaves metadata byte-identical', async (_n, evidence, reason) => {
     seed('tasks', evidence);

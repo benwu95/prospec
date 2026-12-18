@@ -1822,3 +1822,58 @@ describe('review metadata publication outcomes', () => {
     } finally { spy.mockRestore(); }
   });
 });
+
+describe('review-merge accepts scoped test evidence (REQ-LIB-118, REQ-LIB-080, REQ-CLI-067)', () => {
+  const minor = { id: 'F-9', location: 'src/a.ts:1', severity: 'minor', lens: 'maintainability', summary: 'nit' };
+  const WITH_SCOPED = WITH_COMMAND + 'test_evidence:\n  scoped_command: node -e 2\n';
+  const SCOPED_GREEN = FRESH_GREEN
+    .replace('test_provenance:\n', 'test_provenance:\n  tier: scoped\n')
+    .replace('test_attempt:\n', 'test_attempt:\n  tier: scoped\n')
+    .replaceAll('command: node -e 0', 'command: node -e 2');
+
+  it('merges on a green current scoped record and reports the scoped tier', async () => {
+    seed([minor], undefined, SCOPED_GREEN, WITH_SCOPED);
+    const result = await execute({ cwd: CWD, findingsPath: FINDINGS });
+    expect(result.testGate).toEqual({ verdict: 'pass', warningRecorded: false, tier: 'scoped' });
+  });
+
+  it('a full record keeps the unchanged outcome shape (no tier key)', async () => {
+    seed([minor], undefined, FRESH_GREEN, WITH_SCOPED);
+    const result = await execute({ cwd: CWD, findingsPath: FINDINGS });
+    expect(result.testGate).toEqual({ verdict: 'pass', warningRecorded: false });
+  });
+
+  it('refuses a failing scoped record as a known failure', async () => {
+    const red = SCOPED_GREEN.replace(/test_attempt:[\s\S]*$/, 'test_attempt:\n  tier: scoped\n  id: a2\n  outcome: failed\n  command: node -e 2\n  exit_code: 1\n');
+    seed([minor], undefined, red, WITH_SCOPED);
+    await expect(execute({ cwd: CWD, findingsPath: FINDINGS })).rejects.toMatchObject({ reason: expect.stringMatching(/failing test attempt/) });
+  });
+
+  it('with the key set, a refusal names both the scoped and the full re-record', async () => {
+    seed([minor], undefined, '', WITH_SCOPED);
+    const caught = await execute({ cwd: CWD, findingsPath: FINDINGS }).catch((error: unknown) => error);
+    expect(caught).toBeInstanceOf(TestGateError);
+    const error = caught as TestGateError;
+    expect(error.remediation).toBe('prospec check --record-tests --change add-widget');
+    expect(error.scopedRemediation).toBe('prospec check --record-tests --scoped --change add-widget');
+    expect(error.suggestion).toContain('prospec check --record-tests --scoped --change add-widget');
+    expect(error.suggestion).toContain('prospec check --record-tests --change add-widget');
+  });
+
+  it('without the key, a refusal keeps the single full remediation', async () => {
+    seed([minor], undefined, '', WITH_COMMAND);
+    const caught = await execute({ cwd: CWD, findingsPath: FINDINGS }).catch((error: unknown) => error);
+    expect((caught as TestGateError).scopedRemediation).toBeUndefined();
+    expect((caught as TestGateError).suggestion).not.toContain('--scoped');
+  });
+
+  it('a scoped record whose key was removed is judged against the full command, never as no-command', async () => {
+    seed([minor], undefined, SCOPED_GREEN, WITH_COMMAND);
+    const result = await execute({ cwd: CWD, findingsPath: FINDINGS });
+    expect(result.testGate).toMatchObject({ verdict: 'pass', tier: 'scoped' });
+  });
+
+  // The tier race between command selection and fact collection is pinned where the
+  // guard lives (drift-assessment.test.ts): here review merge's metadata fence refuses first,
+  // so a test at this level cannot tell the guard apart (review R1-4).
+});

@@ -47,6 +47,14 @@ tech_stack:
 # Review, verification-context freshness, Knowledge checks and CI still apply.
 test_evidence:
   exclude_knowledge: false
+  # Optional — remove to disable: a shell-free command running only the tests a
+  # change affects. Review fix rounds may record it with `prospec check
+  # --record-tests --scoped`; review merge accepts that run, while implemented
+  # and verify still require the full suite.
+  scoped_command: node --test test/unit
+  # true lets verify cite this change's certified full run instead of re-running
+  # it, when inputs (Knowledge included) and the command are unchanged since.
+  reuse_full_run: false
 
 paths:
   # Root of the prospec artifact tree (Constitution, index.md, specs, knowledge).

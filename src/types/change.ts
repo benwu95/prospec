@@ -472,12 +472,21 @@ export const TestPolicySchema = z.strictObject({
 });
 export type TestPolicy = z.infer<typeof TestPolicySchema>;
 
+/** The reuse policy of `test_evidence.reuse_full_run` (REQ-TYPES-121): the same change's
+ *  certified full run, Knowledge included, under unchanged inputs and command. */
+export const FullRunReusePolicySchema = z.strictObject({
+  version: z.literal(1),
+  reuse: z.literal('full-run'),
+});
+export type FullRunReusePolicy = z.infer<typeof FullRunReusePolicySchema>;
+export const FULL_RUN_REUSE_POLICY: FullRunReusePolicy = { version: 1, reuse: 'full-run' };
+
 export const TestEvidenceReuseSchema = z.object({
   attempt_id: z.string().min(1),
   date: z.string().min(1),
   command: z.string().min(1),
   exit_code: z.literal(0),
-  test_policy: TestPolicySchema,
+  test_policy: z.union([TestPolicySchema, FullRunReusePolicySchema]),
   reason: z.string().min(1),
 });
 export type TestEvidenceReuse = z.infer<typeof TestEvidenceReuseSchema>;
@@ -494,8 +503,18 @@ const EvidenceTraceShape = {
   head: z.string().optional(),
 };
 
+/** Test evidence tiers (REQ-TYPES-120): only `scoped` is ever written — an
+ *  absent `tier` is a full run, so a project without a scoped command writes
+ *  the same fields as before. */
+export const TEST_TIERS = ['full', 'scoped'] as const;
+export type TestTier = (typeof TEST_TIERS)[number];
+/** A tier as the gates read it: a hand-written value outside TEST_TIERS stays
+ *  readable but is accepted by no gate. */
+export type RecordedTestTier = TestTier | 'unrecognized';
+
 export const NewTestAttemptSchema = z.object({
   ...EvidenceTraceShape,
+  tier: z.literal('scoped').optional(),
   test_policy: TestPolicySchema.optional(),
   id: z.string().min(1),
   outcome: z.enum(['running', 'passed', 'failed', 'unprovable', 'timeout', 'unavailable']),
@@ -509,6 +528,7 @@ export const NewTestAttemptSchema = z.object({
 });
 export const TestAttemptSchema = readMetadataObject(NewTestAttemptSchema.extend({
   test_policy: z.unknown().optional(),
+  tier: z.unknown().optional(),
 }).loose());
 export type TestAttempt = z.infer<typeof NewTestAttemptSchema>;
 
@@ -530,6 +550,7 @@ export const ReviewProvenanceSchema = readMetadataObject(z.looseObject({
 const TestProvenanceShape = {
   ...EvidenceTraceShape,
   test_policy: z.unknown().optional(),
+  tier: z.unknown().optional(),
   attempt_id: z.string().optional(),
   command: z.string(),
   exit_code: z.number().int(),
@@ -541,6 +562,7 @@ export const TestProvenanceSchema = readMetadataObject(z.looseObject(TestProvena
 export const NewTestProvenanceSchema = z.object({
   ...TestProvenanceShape,
   test_policy: TestPolicySchema.optional(),
+  tier: z.literal('scoped').optional(),
 });
 export type NewTestProvenance = z.infer<typeof NewTestProvenanceSchema>;
 

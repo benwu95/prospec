@@ -12,6 +12,18 @@ describe('test reuse output', () => {
     for (const value of ['original', '2026-10-13', 'node test.cjs', 'exit 0', 'docs/knowledge', reuse.reason]) expect(output).toContain(value);
     expect(formatTestGateWarning({ verdict: 'pass', warningRecorded: false })).toBeUndefined();
   });
+  it('prints the scoped-tier line when review merge certified a scoped run (REQ-CLI-067)', () => {
+    expect(formatTestGateWarning({ verdict: 'pass', warningRecorded: false, tier: 'scoped' }))
+      .toMatch(/tests: scoped run accepted for this review round — a full run is still required for implemented and verify/);
+    expect(formatTestGateWarning({ verdict: 'pass', warningRecorded: false })).toBeUndefined();
+  });
+  it('labels a recorded scoped run in the record-tests output', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    formatCheckOutput({ kind: 'record-tests', change: 'c1', recorded: true, command: 'node s.cjs', exitCode: 0, tier: 'scoped' }, 'normal');
+    const text = log.mock.calls.flat().join('\n');
+    expect(text).toContain('[scoped]');
+    expect(text).toMatch(/accepted by review merge only/);
+  });
   it('sanitizes every diagnostic string to one terminal line', () => {
     const attack = '\u001b]52;value\u0007\nforged\tline';
     const output = formatTestGateWarning({ verdict: 'pass', warningRecorded: false, reuse: {

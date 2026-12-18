@@ -112,8 +112,12 @@ amend preserves evidence when index members and effective content are unchanged.
 provable equal before/after inputs with exit 0. Verify/archive read current workflow facts and
 recheck their observations before writing; saved reports are display artifacts, never gate authority.
 Opt-in `test_evidence.exclude_knowledge: true` permits certified test reuse with compatible effective
-inputs; review and verification-context snapshots still include Knowledge. A test reuse does not
-waive Knowledge checks, document review or project-defined pre-merge CI.
+inputs; review and verification-context snapshots still include Knowledge. Opt-in
+`test_evidence.reuse_full_run: true` lets verify cite the same change's certified full run when inputs
+(Knowledge included) and the command are unchanged; a scoped run never qualifies. A test reuse does not
+waive Knowledge checks, document review or project-defined pre-merge CI. A `--scoped` run
+(`test_evidence.scoped_command`, recorded `tier: scoped`) satisfies review merge only; implemented
+and verify require a full run.
 
 ## Rules
 

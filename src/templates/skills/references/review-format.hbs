@@ -35,7 +35,7 @@ A class predicate describes the failure mode's structure rather than a list of q
 
 Only statuses fixed, verified, not-found, dropped, invalid resolve a row (trim and lowercase, otherwise unresolved). Escalate unknown unresolved severity.
 
-Apply only concrete local drop-in fixes, minors included. Escalate architectural, broad or ambiguous required fixes. Check majors against source. Only criticals require independent confirmation (run `repro`, read cited code) and a fail-then-pass mutation-verified regression test (pin) before fixing. With no mutation tool show red before and green after. Run the full suite after each fix and roll back failing fixes.
+Apply only concrete local drop-in fixes, minors included. Escalate architectural, broad or ambiguous required fixes. Check majors against source. Only criticals require independent confirmation (run `repro`, read cited code) and a fail-then-pass mutation-verified regression test (pin) before fixing. With no mutation tool show red before and green after. Run the full suite after each fix and roll back failing fixes.{{#if scoped_test_command}} In a review fix round, the scoped run per `project-test-runner` stands in for the full suite.{{/if}}
 
 ---
 

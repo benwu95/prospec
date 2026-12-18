@@ -227,7 +227,8 @@ function formatRecordTests(result: RecordTestsResult): void {
     return;
   }
   if (result.warning !== undefined) console.log(`  ${pc.yellow('⚠')} ${sanitizeTerminal(result.warning)}`);
-  const cmd = result.command === undefined ? '' : ` (\`${sanitizeTerminal(result.command)}\`)`;
+  const cmd = (result.command === undefined ? '' : ` (\`${sanitizeTerminal(result.command)}\`)`)
+    + (result.tier === 'scoped' ? ' [scoped]' : '');
   if (result.treeChangedDuringRun === true) {
     const reason = result.recorded && result.reason ? ` (${sanitizeTerminal(result.reason)})` : '';
     console.log(`  ${pc.yellow('●')} inputs changed during the run — passing evidence is not certified; re-run after inputs settle${reason}`);
@@ -247,6 +248,8 @@ function formatRecordTests(result: RecordTestsResult): void {
   );
   if (!passed) {
     console.log('  → recorded as failing; `test-provenance` will FAIL until the suite is green');
+  } else if (result.tier === 'scoped') {
+    console.log('  → scoped run: accepted by review merge only — implemented and verify need a full `prospec check --record-tests`');
   }
 
 }

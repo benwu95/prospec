@@ -11,7 +11,7 @@ import type { CircuitBreakerState, EscalationFailureDetails } from './cascade.js
 import type { AbandonFailureDetails } from './abandon.js';
 import type { HistoryFailureDetails } from './history.js';
 import { ALWAYS_ESCALATE_CATEGORIES, MAX_TEST_TIMEOUT_MS, PAUSE_AT_ENV_VAR, PAUSE_AT_NONE, PAUSE_STATIONS } from './config.js';
-import { TEST_GATE_NOT_ADJUDICATED, testGateRemediation, type TestGateEntrance } from './station.js';
+import { TEST_GATE_NOT_ADJUDICATED, scopedTestGateRemediation, testGateRemediation, type TestGateEntrance } from './station.js';
 
 export class ProspecError extends Error {
   readonly code: string;
@@ -363,6 +363,9 @@ export class TestGateError extends ProspecError {
   readonly entrance: TestGateEntrance;
   readonly reason: string;
   readonly remediation: string;
+  /** The scoped re-record, listed beside `remediation` at review merge when
+   *  `test_evidence.scoped_command` is configured. */
+  readonly scopedRemediation?: string;
   readonly circuitBreaker?: CircuitBreakerState;
   readonly warningRecorded: boolean;
   readonly escalation?: EscalationFailureDetails;
@@ -374,22 +377,30 @@ export class TestGateError extends ProspecError {
     circuitBreaker?: CircuitBreakerState;
     warningRecorded?: boolean;
     escalation?: EscalationFailureDetails;
+    /** Review merge with `test_evidence.scoped_command` set: list the scoped
+     *  re-record beside the full one (REQ-LIB-118). */
+    scopedAvailable?: boolean;
     cause?: unknown;
   }) {
     const remediation = testGateRemediation(options.changeName);
+    const scopedRemediation = options.scopedAvailable ? scopedTestGateRemediation(options.changeName) : undefined;
+    const run = scopedRemediation === undefined
+      ? `Run \`${remediation}\``
+      : `Run \`${scopedRemediation}\` (a scoped run, accepted by review merge only) or the full \`${remediation}\``;
     const warningRecorded = options.warningRecorded ?? false;
     super(
       `${options.entrance} refused for ${options.changeName}: ${options.reason}`,
       'TEST_GATE_REFUSED',
       warningRecorded
-        ? `The \`${TEST_GATE_NOT_ADJUDICATED}\` warning was recorded in metadata.yaml but the merge was not completed — ${options.escalation?.persistence.artifact_persisted ? 'review.md was written; metadata acceptance did not complete' : 'review.md was left untouched'}. Run \`${remediation}\`, then retry`
-        : `Run \`${remediation}\`, then retry`,
+        ? `The \`${TEST_GATE_NOT_ADJUDICATED}\` warning was recorded in metadata.yaml but the merge was not completed — ${options.escalation?.persistence.artifact_persisted ? 'review.md was written; metadata acceptance did not complete' : 'review.md was left untouched'}. ${run}, then retry`
+        : `${run}, then retry`,
       { cause: options.cause },
     );
     this.name = 'TestGateError';
     this.entrance = options.entrance;
     this.reason = options.reason;
     this.remediation = remediation;
+    this.scopedRemediation = scopedRemediation;
     this.circuitBreaker = options.circuitBreaker;
     this.warningRecorded = warningRecorded;
     this.escalation = options.escalation;

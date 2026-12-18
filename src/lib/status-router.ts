@@ -529,6 +529,7 @@ export function routeWith(table: RoutingTable, facts: ChangeRouteFacts): ChangeR
     // print-only-when-registered branch reads absence, not falsiness. The same
     // shape carries unresolved WARNs — absent when there are none.
     ...(facts.issue === undefined ? {} : { issue: facts.issue }),
+    ...(facts.testTier === undefined ? {} : { testTier: facts.testTier }),
     ...(facts.unresolvedWarnings === undefined || facts.unresolvedWarnings.length === 0
       ? {}
       : { unresolvedWarnings: facts.unresolvedWarnings }),

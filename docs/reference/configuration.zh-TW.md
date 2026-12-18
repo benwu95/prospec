@@ -88,8 +88,14 @@ Skill 與 reference 預算隨 Prospec 版本提供：**每個 skill 為 12,500 t
 | 欄位 | 型別 | 預設／必填 | 說明 |
 | --- | --- | --- | --- |
 | `test_evidence.exclude_knowledge` | boolean | `false` | 允許僅修改 Knowledge 時重用通過認證的測試證據。只有專案測試不讀取 Knowledge 時才啟用。 |
+| `test_evidence.scoped_command` | string | 不設定 | 只跑變更影響到的測試的指令。`prospec check --record-tests --scoped` 會執行它並記錄 `tier: scoped`，`prospec review merge` 接受這筆紀錄；`implemented`、`test-provenance` 與 verify 仍要求以 `tech_stack.test_command` 跑全套。設定時不可為空字串。 |
+| `test_evidence.reuse_full_run` | boolean | `false` | 自上次全套執行後輸入（包含 Knowledge）與解析後的命令都沒變時，讓 verify 直接引用本 change 已認證的全套結果，不再重跑。Scoped 執行永遠不符合。 |
 
-未設定或 `false` 保留完整輸入範圍。設為 `true` 時，排除目錄為 `{paths.base_dir}/ai-knowledge`；其既存上層目錄須為可讀取的一般目錄，不能是 symlinks。不安全或無法證明的路徑會遭拒絕。
+Scoped 執行同樣排進測試佇列，並寫進同一筆 `test_attempt`／`test_provenance`，所以 scoped 全綠會取代先前的全套失敗紀錄，直到下一次全套執行；scoped 指令不能取代全套指令，仍須設定可解析的 `tech_stack.test_command`。
+
+`reuse_full_run` 沿用預設的 `snapshot-v2` 身分，不寫入任何新欄位：最新的全套 attempt 與 provenance 相連、日期相同，且紀錄的、執行的與目前解析出的命令都相同時，通過的閘門會另外回報 `test_policy: {version: 1, reuse: "full-run"}`。`.prospec.yaml` 本身也是 repository 輸入，所以開啟或關閉這個 key 都會讓既有紀錄過期——切換後的第一次 verify 仍會跑全套。紀錄不包含工具鏈版本（Node、全域工具）；這些改變後請以 `--record-tests` 重跑，pre-merge CI 也照常執行。
+
+`exclude_knowledge` 未設定或 `false` 保留完整輸入範圍。設為 `true` 時，排除目錄為 `{paths.base_dir}/ai-knowledge`；其既存上層目錄須為可讀取的一般目錄，不能是 symlinks。不安全或無法證明的路徑會遭拒絕。
 
 Opt-in 身分為 `test-inputs-v1`／`repository-inputs-without-knowledge-v1`，attempt 與 provenance 都包含 `test_policy: {version: 1, excluded_path: <專案相對路徑>}`。Policy、config bytes、解析後命令或任何保留輸入改變，證據即失效；缺少或未知身分必須真正重跑。
 

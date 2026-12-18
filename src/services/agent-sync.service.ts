@@ -6,6 +6,7 @@ import {
   resolveArtifactLanguage,
   isDefaultArtifactLanguage,
   resolveKnowledgeTokenBudget,
+  resolveScopedTestCommand,
 } from '../lib/config.js';
 import { resolveLanguageScope, entryLanguageContext } from '../lib/language-policy.js';
 import { renderTemplate } from '../lib/template.js';
@@ -179,6 +180,12 @@ export async function execute(
     knowledge_base_path: knowledgeBasePath,
     constitution_path: constitutionPath,
     tech_stack: config.tech_stack ?? {},
+    // Scoped review-round guidance renders only where the project configured a
+    // scoped command (REQ-TEMPLATES-283); unset, the skills render as before.
+    scoped_test_command: resolveScopedTestCommand(config) !== null,
+    // Verify may cite a certified full-run reuse only where the project opted in
+    // (REQ-TEMPLATES-284); unset, verify renders as before.
+    full_run_reuse: config.test_evidence?.reuse_full_run === true,
     artifact_language: artifactLanguage,
     // The cli-first probe floor (issue #107): skills STOP when the installed
     // CLI is older — always a variable, never a hardcoded version literal.

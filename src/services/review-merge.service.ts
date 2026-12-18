@@ -4,6 +4,7 @@ import { EscalationError, MetadataWriteError, PrerequisiteError, TestGateError }
 import {
   ReviewFindingsInputSchema,
   REVIEW_RESOLVED_STATUSES,
+  REVIEW_MERGE_TEST_EVIDENCE_POLICY,
   hasReviewStatus,
   type ReviewFinding,
   type TestEvidenceDecision,
@@ -42,12 +43,12 @@ import {
   upsertReviewRoundEntry,
   isReviewCloseEntry,
 } from '../lib/change-metadata.js';
-import { readConfig, resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
+import { readConfig, resolveConfigPath, resolveMaxStationRetries, resolveScopedTestCommand, validateConfig } from '../lib/config.js';
 import { resolveLanguageScope } from '../lib/language-policy.js';
 import { stringifyYamlDocument } from '../lib/yaml-utils.js';
 import { todayIso } from '../lib/date-utils.js';
 import { assessCurrentTestEvidence } from '../lib/drift-assessment.js';
-import { computeChangeDigest, computeDeltaSpecDigest } from '../lib/drift-sources.js';
+import { computeChangeDigest, computeDeltaSpecDigest, selectionTier } from '../lib/drift-sources.js';
 import { ReviewCircuitBreaker } from '../lib/review-circuit-breaker.js';
 import type { Document } from 'yaml';
 import { REVIEW_LIMIT_GUIDANCE, REVIEW_ROUNDS_MAX, type CircuitBreakerState } from '../types/cascade.js';
@@ -164,6 +165,9 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const configBytes = inputSnapshot.values.config;
   const parsedConfig = configBytes == null ? null : validateConfig(configBytes, configPath);
   const retryBound = resolveMaxStationRetries(parsedConfig);
+  // Review merge alone accepts scoped evidence (REQ-LIB-118); a refusal then
+  // names the scoped re-record beside the full one.
+  const scopedAvailable = parsedConfig !== null && resolveScopedTestCommand(parsedConfig) !== null;
   // Consuming a ticket changes its lifecycle fields, not the delegated input.
   const delegationInputs = () => canonicalDigest(delegationAttemptInputs(readTickets(changeDir, 'settle'), 'review'));
   const delegationDigest = delegationInputs();
@@ -279,7 +283,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     maxFixInducedRatio: options.maxFixInducedRatio,
   });
   const threshold = breaker.getMaxConsecutiveTestFailures();
-  let assessment = await assessCurrentTestEvidence(cwd, changeName);
+  let assessment = await assessCurrentTestEvidence(cwd, changeName, REVIEW_MERGE_TEST_EVIDENCE_POLICY);
   const decision = assessment.decision;
   const streak = readTestFailureStreak(docMetrics);
   const nextStreak = reduceTestFailureStreak(streak, observationOf(decision), threshold);
@@ -291,7 +295,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const unstable = (warningRecorded: boolean): TestGateError =>
     new TestGateError({
       changeName,
-      entrance: 'review merge',
+      entrance: 'review merge', scopedAvailable,
       reason: 'test evidence, configuration, metadata or review.md changed before the write — nothing further was written',
       warningRecorded,
     });
@@ -316,7 +320,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
       if (blocked.escalationReport && details.decision) {
         blocked.escalationReport = projectEscalationReport(blocked.escalationReport, details.decision);
       }
-      return new TestGateError({ changeName, entrance: 'review merge', reason, cause,
+      return new TestGateError({ changeName, entrance: 'review merge', scopedAvailable, reason, cause,
         ...(blocked.tripped ? { circuitBreaker: blocked } : {}), escalation: details });
     };
     if (trigger) {
@@ -344,7 +348,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
         // checking the exact bytes this writer produced, then compare live facts.
         if (!inputsStable() || !metadataBytesStable() || !reviewBytesStable()) throw refusal('inputs changed after the escalation event; metrics were not written');
         const previousFacts = canonicalDigest(assessment.facts);
-        try { assessment = await assessCurrentTestEvidence(cwd, changeName); }
+        try { assessment = await assessCurrentTestEvidence(cwd, changeName, REVIEW_MERGE_TEST_EVIDENCE_POLICY); }
         catch (cause) { throw refusal('test evidence revalidation failed after the escalation event', cause); }
         if (canonicalDigest(assessment.facts) !== previousFacts) throw refusal('test evidence changed after the escalation event; metrics were not written');
       } else eventPersisted = true;
@@ -426,7 +430,8 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   // Exemption: the WARN lands FIRST through the metadata owner, then the facts are
   // re-assessed and the review bytes re-read; a refusal after that point keeps the
   // truthful warning (the one disclosed metadata exception) and writes nothing else.
-  let testGate: TestGateOutcome = { verdict: 'pass', warningRecorded: false, ...(decision.verdict === 'pass' && decision.reuse ? { reuse: decision.reuse } : {}) };
+  let testGate: TestGateOutcome = { verdict: 'pass', warningRecorded: false, ...(decision.verdict === 'pass' && decision.reuse ? { reuse: decision.reuse } : {}),
+    ...(decision.verdict === 'pass' && selectionTier(assessment.facts) === 'scoped' ? { tier: 'scoped' as const } : {}) };
   if (decision.verdict === 'exempt' && !replay) {
     // An exemption ALWAYS persists its WARN: `assessCurrentTestEvidence` above
     // refuses an unreadable target record, so a document is always in hand here.
@@ -445,18 +450,18 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
       try { await writeChangeMetadataDoc(metadataPath, metadataDoc, changeName, { beforeCommit: () => requireStableInputs(false) }); }
       catch (cause) {
         if (!(cause instanceof MetadataWriteError) || !cause.details.metadata_published) throw cause;
-        throw new TestGateError({ changeName, entrance: 'review merge',
+        throw new TestGateError({ changeName, entrance: 'review merge', scopedAvailable,
           reason: cause instanceof Error ? cause.message : String(cause),
           warningRecorded: true, cause });
       }
       metadataBytes = Buffer.from(stringifyYamlDocument(metadataDoc));
       if (!metadataBytesStable()) throw unstable(true);
       try {
-        assessment = await assessCurrentTestEvidence(cwd, changeName);
+        assessment = await assessCurrentTestEvidence(cwd, changeName, REVIEW_MERGE_TEST_EVIDENCE_POLICY);
       } catch (err) {
         throw new TestGateError({
           changeName,
-          entrance: 'review merge',
+          entrance: 'review merge', scopedAvailable,
           reason: `revalidation after the exemption warning failed: ${err instanceof Error ? err.message : String(err)}`,
           warningRecorded: true,
         });
@@ -516,7 +521,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
       grant_consumed: metadataPublished && additions.some(e => e.escalation?.kind === 'consume'),
     });
     return warningRecorded
-      ? new TestGateError({ changeName, entrance: 'review merge', reason: message, warningRecorded: true, escalation: details, cause })
+      ? new TestGateError({ changeName, entrance: 'review merge', scopedAvailable, reason: message, warningRecorded: true, escalation: details, cause })
       : new EscalationError(message, 'Re-run with the unchanged receipt and current-event authorization', details, cause);
   };
 
