@@ -415,7 +415,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **捕捉的事實**：
     - 變更名稱、scale、規格來源／內文／digest，以及適用的 REQ ID 清單（`quick` 時為提案內文）。
     - 凍結的基準版本、digest 與場景清單（或顯式的 unavailable 狀態），以及 proposal mismatch 揭露。
-    - 測試嘗試事實：Step 0 `test_attempt` ID、結果、exit code 與測試 provenance／新鮮度。
+    - Step 0 的 `test_attempt` ID、結果、exit code 與證據有效性。在 change 模式下會包含目標範圍，並省略未觀測到的 exit code。
     - 儲存庫程式碼快照身分（`snapshot-v2`）。
     - 標準化 `context_id`（上下文正規化內容的 sha256 摘要；排除變動時間戳記）。
   - **穩定性與拒絕規則**：在準備階段會再次核對輸入；任何進行中的檔案異動或不穩定的輸入觀測均會中止並零寫入。
@@ -591,21 +591,27 @@ claude mcp add -s user prospec-b -- prospec mcp serve --cwd /path/to/B
 「證據」把已記錄的審查或測試結果，與當時檢查的儲存庫內容連結起來，讓 Prospec 判斷先前的 PASS 現在是否仍有效。
 
 - 先完成 Knowledge、事實計數與生成檔同步，再依序進行最後 review → tests → verify。
-- Index 成員與有效內容不變時，staging、commit 或 amend 保留證據。新檔加入 index，或修改 indexed 程式、manifest、lockfile、文件與生成檔，則需要重新驗證。
+- 若能確認範圍與有效輸入均未改變，staging、commit 或 amend 會保留證據。範圍或其涵蓋的輸入改變後，請重新驗證。
 - 測試必須實際 exit 0，且執行前後的輸入快照皆可證明且相等，才能建立通過紀錄。最新 attempt 若仍 running 或未經認證，不能沿用舊 PASS；已知失敗會保留到穩定成功為止。
-- 舊版紀錄仍可讀，但需要實際重新審查與測試一次。
+- 舊版紀錄仍可讀。若缺少或無法辨識證據身分，請依類型實際重新審查或測試一次。
 - verify/archive 會評估目前輸入與工作流程事實，並在寫入前重新確認；archive dry-run 使用相同拒絕條件。僅有一份儲存的報告不足以允許操作。
 
-Review 與預設測試證據格式為 `snapshot-v2`／`repository-inputs-v2`；精確的輸入範圍與支援檔案類型見[輸入快照規格](../../prospec/specs/features/drift-detection/us-5.md)。成員來自 git index，內容讀工作樹；不支援或不可讀的輸入維持 unprovable。Indexed 檔案被一般目錄取代時，經 Git 確認刪除後視為刪除，包含 submodule 內的成員；目錄內的 untracked 子檔不會因此成為成員。取代該檔的 nested checkout 維持 unprovable，symlink 目標仍須涵蓋其內容。執行前後的檢查無法偵測所有短暫修改後還原（change-and-restore），也不涵蓋儲存庫輸入之外的依賴、外部服務與工具鏈變更。
+預設的 review 與測試證據格式為 `snapshot-v2`／`repository-inputs-v2`；精確的輸入範圍與支援檔案類型見[輸入快照規格](../../prospec/specs/features/drift-detection/us-5.md)。成員來自 git index，內容讀工作樹；不支援或不可讀的輸入維持 unprovable。Indexed 檔案被一般目錄取代時，經 Git 確認刪除後視為刪除，包含 submodule 內的成員；目錄內的 untracked 子檔不會因此成為成員。取代該檔的 nested checkout 維持 unprovable，symlink 目標仍須涵蓋其內容。執行前後的檢查無法偵測所有短暫修改後還原（change-and-restore），也不涵蓋儲存庫輸入之外的依賴、外部服務與工具鏈變更。
 
-Knowledge freshness 蓋章或記錄 review／test evidence 前，先用 `git add` stage 要交付的新檔，包含最後同步產生的新檔。Indexed 檔案的工作樹修改與刪除不必 stage。一般 untracked 本機檔案在加入 index 前不會使 evidence 過期；submodule 內要交付的檔案應加入它自己的 index。Digest 皆可證明但不相同時，拒收訊息會先提示此成員規則與檢查變更的 `git status --porcelain --untracked-files=all`（submodule 的檔案在該 submodule 內執行），再提供重新驗證方式。測試仍在工作樹執行：尚未 stage 的新檔可能影響結果，若最後沒有加入 index，evidence 仍可能維持有效。Pre-merge CI 驗證最後的 committed tree；evidence 不取代 CI。
+Knowledge freshness 蓋章或記錄 review／test evidence 前，先用 `git add` stage 要交付的新檔，包含最後同步產生的新檔。Indexed 檔案的工作樹修改與刪除不必 stage。記錄證據時，CLI 不會修改 index 或 ignore 檔案。一般 untracked 檔案無須加入忽略規則，在加入 index 前也不列入證據。`knowledge.generated_artifacts` 不會豁免證據檢查。Submodule 內要交付的檔案應加入它自己的 index。Digest 皆可證明但不相同時，拒收訊息會先提示此成員規則與檢查變更的 `git status --porcelain --untracked-files=all`（submodule 的檔案在該 submodule 內執行），再提供重新驗證方式。測試仍在工作樹執行：尚未 stage 的新檔可能影響結果，若最後沒有加入 index，evidence 仍可能維持有效。Pre-merge CI 驗證最後的 committed tree；evidence 不取代 CI。
 
 
-啟用 `test_evidence.exclude_knowledge` 的條件與路徑限制見[設定參考](./configuration.zh-TW.md#測試證據)。Opt-in 證據使用 `test-inputs-v1`／`repository-inputs-without-knowledge-v1`，attempt 與 provenance 均記錄 `test_policy: {version: 1, excluded_path: <專案相對路徑>}`。Policy、config bytes、解析後命令或任何保留輸入改變，證據即失效；缺少或未知身分必須真正重跑。
+啟用 `test_evidence.exclude_knowledge` 的條件與路徑限制見[設定參考](./configuration.zh-TW.md#測試證據)。此設定只影響測試，review 仍涵蓋 Knowledge。測試證據使用 `test-inputs-v1`／`repository-inputs-without-knowledge-v1`，attempt 與 provenance 均記錄 `test_policy: {version: 1, excluded_path: <專案相對路徑>}`。
 
-`prospec check --record-tests --scoped` 改跑 `test_evidence.scoped_command`，同樣排進佇列，並在 attempt 與寫入的 provenance 記錄 `tier: scoped`；沒設定這個 key 時不寫入任何紀錄，`--scoped` 沒搭配 `--record-tests` 會被拒絕。只有 `review merge` 接受 scoped 證據，並印出一行提醒仍需全套；設定了 key 而 review merge 拒收時，補救指令會同時列出 scoped 與全套。`implemented`、`test-provenance` 與 verify 拒絕 scoped 證據；變更最新的證據是 scoped 時，`prospec status` 會顯示 `tests:` 行。
+另一個選項是 `test_evidence.scope: change`。請使用完整 Git 歷史、直接指向 commit 的完整分支 ref 作為 `base`，並明確宣告 `related_modules` 與全套測試命令。若有共用相依檔案，請列在 `dependencies`。同一工作樹的所有 change 共用從 `HEAD` 與 `base` 唯一的 merge base 到工作樹的 diff。Prospec 再加入目標模組與相依檔案。若同步主線只改變選取範圍外的輸入，即可保留相容的 review 與已認證的全套測試結果。未宣告的範圍外輸入可能影響結果，請獨立執行完整的 pre-merge CI。
 
-Review、`implemented`、`test-provenance` 與 verify 共用測試閘門。通過認證的重用保留原 attempt ID、日期、命令與 exit code，並回報 policy／reason——`exclude_knowledge` 下是 `excluded_path`，`test_evidence.reuse_full_run` 下是 `reuse: "full-run"`；後者只認證同一個 change、輸入（包含 Knowledge）與命令都沒變的全套執行，永遠不認證 scoped。Verify 的 opt-in Step 0 讀取新產生的 `prospec check --json` 報告，要求目標列於 `test-provenance` 的 `subjects` 且存在 `test_evidence[<name>]`；skipped／exempt 或缺失證據不符合條件。明確指定 `--record-tests` 不會重用已認證的證據；[測試佇列](#測試佇列)忙碌時不執行任何測試。較新的失敗或未完成 attempt 不會恢復舊 PASS。Review 與 verification-context snapshots 仍包含 Knowledge；Knowledge 檢查、文件 review 與專案定義的 pre-merge CI 照常執行。
+Review 使用 `change-review-v1`，測試使用 `change-test-v1`。兩者均採用 `change-inputs-v1`，並以 `scope_digest` 識別範圍，測試的 policy 版本為 2。啟用後，`status`、`verify` 和 `archive`（含預覽）會分別顯示設定範圍及 review 與測試的實際紀錄範圍，並標示缺少或不支援的紀錄。狀態標籤無法證明證據仍有效。範圍、設定內容或選取的輸入改變時，請重新驗證。解析出的測試命令改變也需要重跑。驗證上下文始終涵蓋整個儲存庫，快照變更後即使可重用測試，仍須重新執行 `prospec verify context --change <name>`。
+
+無論採用哪一種 scope，`prospec check --record-tests --scoped` 改跑 `test_evidence.scoped_command`，同樣排進佇列，並在 attempt 與寫入的 provenance 記錄 `tier: scoped`。沒設定這個 key 時不寫入任何紀錄，`--scoped` 沒搭配 `--record-tests` 會被拒絕。只有 `review merge` 接受 scoped 證據，並印出一行提醒仍需全套。設定了 key 而 review merge 拒收時，補救指令會同時列出 scoped 與全套。`implemented`、`test-provenance` 與 verify 拒絕 scoped 證據。變更最新的證據是 scoped 時，`prospec status` 會顯示 `tests:` 行。
+
+在預設 repository 範圍內，`test_evidence.reuse_full_run` 只認證同一個 change、輸入（包含 Knowledge）與命令都沒變的全套執行，並回報 `reuse: "full-run"`。啟用 Knowledge 排除時會改回報 `excluded_path`。Change 範圍使用版本 2 的政策，無須另開 `reuse_full_run`。
+
+Review、`implemented`、`test-provenance` 與 verify 共用測試閘門。通過認證的重用保留原 attempt ID、日期、命令與 exit code，並回報 policy／reason。Verify 的 opt-in Step 0 讀取新產生的 `prospec check --json` 報告，要求目標列於 `test-provenance` 的 `subjects` 且存在 `test_evidence[<name>]`；skipped／exempt 或缺失證據不符合條件。明確指定 `--record-tests` 不會重用已認證的證據；[測試佇列](#測試佇列)忙碌時不執行任何測試。較新的失敗或未完成 attempt 不會恢復舊 PASS。Knowledge 檢查、文件 review 與專案定義的 pre-merge CI 照常執行。
 
 #### 測試佇列
 

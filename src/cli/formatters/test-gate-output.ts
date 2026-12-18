@@ -1,11 +1,22 @@
 import pc from 'picocolors';
-import type { TestEvidenceReuse } from '../../types/change.js';
+import { CHANGE_EVIDENCE_SCOPE, type TestEvidenceReuse } from '../../types/change.js';
+import { evidenceScopeLabel, type EvidenceScope } from '../../types/evidence-scope.js';
 import { TEST_GATE_NOT_ADJUDICATED, type TestGateOutcome } from '../../types/station.js';
 import { sanitizeTerminal } from './sanitize.js';
 
+const text = (value: string): string => sanitizeTerminal(value).replace(/[\r\n\t]/g, ' ');
+
+export function formatEvidenceScope(scope: EvidenceScope): string {
+  return `Evidence scope: ${text(evidenceScopeLabel(scope))}`;
+}
+
 export function formatTestEvidenceReuse(reuse: TestEvidenceReuse): string {
-  const text = (value: string): string => sanitizeTerminal(value).replace(/[\r\n\t]/g, ' ');
-  return `Reused test evidence: attempt ${text(reuse.attempt_id)} · ${text(reuse.date)} · ${text(reuse.command)} · exit ${reuse.exit_code} · ${'excluded_path' in reuse.test_policy ? `excluded ${text(reuse.test_policy.excluded_path)}` : 'full run (Knowledge included)'} — ${text(reuse.reason)}`;
+  const policy = 'reuse' in reuse.test_policy
+    ? 'full run (Knowledge included)'
+    : reuse.test_policy.version === 1
+      ? `excluded ${text(reuse.test_policy.excluded_path)}`
+      : `${CHANGE_EVIDENCE_SCOPE} ${text(reuse.test_policy.scope_digest)}`;
+  return `Reused test evidence: attempt ${text(reuse.attempt_id)} · ${text(reuse.date)} · ${text(reuse.command)} · exit ${reuse.exit_code} · ${policy} — ${text(reuse.reason)}`;
 }
 
 /** The line review merge prints when it certified a scoped run (REQ-CLI-067). */

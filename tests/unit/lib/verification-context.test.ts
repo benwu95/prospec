@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { assessVerificationContext } from '../../../src/lib/verification-context.js';
 import { PrerequisiteError } from '../../../src/types/errors.js';
 import { computeAcceptanceDigest } from '../../../src/lib/acceptance-baseline.js';
+import { validateConfig } from '../../../src/lib/config.js';
+import { computeEvidenceStates } from '../../../src/lib/drift-sources.js';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
@@ -146,6 +148,84 @@ Spec text.
     expect(a1.context.context_id).not.toBe(a2.context.context_id);
     expect(a1.context.snapshot.digest).not.toBe(a2.context.snapshot.digest);
     expect(a1.recheck()).toBe(false);
+  });
+
+  function setupScopedAttempt(base = 'refs/heads/evidence-base', outcome = 'timeout') {
+    setupRepo();
+    execFileSync('git', ['-C', tmpDir, 'branch', 'evidence-base']);
+    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'), `test_evidence: { scope: change, base: ${base} }\n`);
+    setupChange('scoped', {
+      testAttempt: { id: 'attempt', outcome, command: 'pnpm test', reason: 'interrupted' },
+    });
+    fs.appendFileSync(path.join(tmpDir, '.prospec/changes/scoped/metadata.yaml'), 'related_modules: []\n');
+  }
+
+  it('binds change scope alongside the full snapshot and never invents an unobserved exit', () => {
+    setupScopedAttempt();
+    const before = assessVerificationContext(tmpDir, 'scoped');
+    expect(before.context.test_attempt.status).toBe('stale');
+    expect(before.context.test_attempt).not.toHaveProperty('exit_code');
+    expect(before.context.evidence_scope).toEqual({
+      configured: 'change', review: 'missing', test: 'missing', scope_digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(before.context.snapshot.scope).toBe('repository-inputs-v2');
+    expect(before.recheck()).toBe(true);
+    execFileSync('git', ['-C', tmpDir, 'branch', '-D', 'evidence-base']);
+    expect(before.recheck()).toBe(false);
+  });
+
+  it('refuses to prepare context when the configured change selection cannot be proved', () => {
+    setupScopedAttempt('refs/heads/absent');
+    expect(() => assessVerificationContext(tmpDir, 'scoped')).toThrow(
+      /scope is unprovable.*configured=change · review=missing · test=missing/i,
+    );
+  });
+
+  it('reports the observed failure first when the scope is also unavailable', () => {
+    setupScopedAttempt('refs/heads/absent');
+    setupChange('scoped', {
+      testAttempt: { id: 'attempt', outcome: 'failed', command: 'pnpm test', exit_code: 9 },
+    });
+    expect(() => assessVerificationContext(tmpDir, 'scoped')).toThrow(
+      /exited 9.*scope is unprovable.*configured=change · review=missing · test=missing/i,
+    );
+  });
+
+  it('omits the exit field for interrupted failures under change scope', () => {
+    setupScopedAttempt('refs/heads/evidence-base', 'failed');
+    const { test_attempt } = assessVerificationContext(tmpDir, 'scoped').context;
+    expect(test_attempt.status).toBe('failed');
+    expect(test_attempt).not.toHaveProperty('exit_code');
+  });
+
+  it('reuses a scoped test across unrelated base updates but invalidates the full grading context', () => {
+    setupScopedAttempt();
+    const configPath = path.join(tmpDir, '.prospec.yaml');
+    const configBytes = fs.readFileSync(configPath);
+    const config = validateConfig(configBytes.toString('utf8'), configPath);
+    const command = 'pnpm test';
+    const states = computeEvidenceStates(tmpDir, { config, configBytes, command });
+    const { digest, identity } = states.forChange!('scoped', []).test;
+    expect(digest).toBeTruthy();
+    const trace = { fingerprint_version: identity.fingerprintVersion, scope: identity.scope,
+      scope_digest: identity.scopeDigest, test_policy: identity.testPolicy, exit_code: 0, command, date: '2026-12-10' };
+    setupChange('scoped', {
+      testAttempt: { ...trace, id: 'run', outcome: 'passed', before_digest: digest, after_digest: digest },
+      testProvenance: { ...trace, attempt_id: 'run', digest },
+    });
+    fs.appendFileSync(path.join(tmpDir, '.prospec/changes/scoped/metadata.yaml'), 'related_modules: []\n');
+    const before = assessVerificationContext(tmpDir, 'scoped');
+    expect(before.context.test_attempt).toMatchObject({ status: 'passed', attempt_id: 'run', exit_code: 0 });
+    expect(before.context.evidence_scope?.scope_digest).toBe(identity.scopeDigest);
+    fs.writeFileSync(path.join(tmpDir, 'src/index.ts'), 'export const a = 3;\n');
+    execFileSync('git', ['-C', tmpDir, 'commit', '-qm', 'base update', '--', 'src/index.ts']);
+    execFileSync('git', ['-C', tmpDir, 'branch', '-f', 'evidence-base']);
+    expect(before.recheck()).toBe(false);
+    const after = assessVerificationContext(tmpDir, 'scoped');
+    expect(after.context.test_attempt).toEqual(before.context.test_attempt);
+    expect(after.context.evidence_scope).toEqual(before.context.evidence_scope);
+    expect(after.context.context_id).not.toBe(before.context.context_id);
+    expect(after.context.snapshot.digest).not.toBe(before.context.snapshot.digest);
   });
 
   it('produces different context_id when delta-spec changes', () => {

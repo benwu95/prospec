@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import {
   hasPlanSignoffAfterVerifier,
   isPlanSignoffEntry,
+  isProvenBackfill,
   capturePlanVersion,
   planChangedSinceVerifier,
   isReviewRoundCountsEntry,
@@ -14,6 +15,7 @@ import {
   normalizeIssueRef,
   readChangeMetadata,
 } from '../lib/change-metadata.js';
+import { describeEvidenceScope } from '../lib/evidence-scope.js';
 import {
   readConfig,
   readWorkflowFallback,
@@ -127,6 +129,11 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
         }
         const facts = await collectFacts(changeDir, name, metadata, cwd, config, pauseFor);
         const route = routeChange(facts);
+        if (config?.test_evidence?.scope === 'change') {
+          route.evidenceScope = describeEvidenceScope('change', metadata, {
+            provenBackfill: isProvenBackfill(changeDir, metadata.scale),
+          });
+        }
         if (route.code === 'AWAITING_HUMAN_PLAN_SIGNOFF') {
           route.reasons.push(...signoffReasons(facts, configuredPause, alwaysEscalate));
         }

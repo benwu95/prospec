@@ -79,6 +79,23 @@ function passed(status: string): string {
 `;
 }
 
+it('labels unsupported records without echoing their fields or inferring freshness from status', async () => {
+  const file = `${CWD}/.prospec/changes/mixed/metadata.yaml`;
+  vol.fromJSON({
+    [`${CWD}/.prospec.yaml`]: 'project: { name: test }\ntest_evidence: { scope: change, base: refs/heads/main }\n',
+    [file]: metadataYaml({ name: 'mixed', status: 'implemented', extra: [
+      'review_provenance: { digest: stale, date: old, scope: future, fingerprint_version: unknown }',
+      'test_provenance: { digest: old, date: old, scope: repository-inputs-without-knowledge-v1, fingerprint_version: test-inputs-v1, command: test, exit_code: 0, test_policy: { version: 1, excluded_path: docs/ai-knowledge } }',
+    ].join('\n') }),
+  });
+  const before = vol.readFileSync(file, 'utf8');
+  const report = await execute({ cwd: CWD });
+  expect(report.changes[0]?.evidenceScope).toEqual({
+    configured: 'change', review: 'unsupported', test: 'repository-inputs-without-knowledge-v1',
+  });
+  expect(vol.readFileSync(file, 'utf8')).toBe(before);
+});
+
 describe('status.service — clean states', () => {
   it('reports clean when .prospec/changes/ does not exist', async () => {
     vol.fromJSON({ [`${CWD}/.prospec.yaml`]: 'project:\n  name: test\n' });

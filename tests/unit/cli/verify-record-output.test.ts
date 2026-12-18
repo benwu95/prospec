@@ -39,6 +39,22 @@ function baseResult(overrides: Partial<VerifyRecordResult> = {}): VerifyRecordRe
 }
 
 describe('verify-record-output', () => {
+  it('reports scoped reuse from the original execution on one sanitized line and honors quiet', () => {
+    const digest = 'a'.repeat(64);
+    const result = baseResult({
+      evidenceScope: { configured: 'change', review: 'unsupported', test: 'change-inputs-v1' },
+      testReuse: {
+        attempt_id: 'original', date: '2026-12-01', command: `no${BEL}de\nsuite.cjs`, exit_code: 0,
+        test_policy: { version: 2, scope_digest: digest }, reason: 'unchanged\tinputs',
+      },
+    });
+    const out = captureStdout(() => formatVerifyRecordOutput(result));
+    expect(out).toContain('configured=change · review=unsupported · test=change-inputs-v1');
+    expect(out).toContain(`attempt original · 2026-12-01 · node suite.cjs · exit 0 · change-inputs-v1 ${digest} — unchanged inputs`);
+    expect(out).not.toContain('excluded');
+    expect(captureStdout(() => formatVerifyRecordOutput(result, 'quiet'))).toBe('');
+  });
+
   it('prints both ledgers, the grade, and the status effect', () => {
     const out = captureStdout(() => formatVerifyRecordOutput(baseResult(), 'normal'));
     expect(out).toContain('Machine ledger:  task-completion=PASS');

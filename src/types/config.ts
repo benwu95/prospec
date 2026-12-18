@@ -364,6 +364,44 @@ function knowledgeRuleIssue(config: unknown): string | null {
   return typeof basePath === 'string' && baseDir !== undefined ? knowledgeBasePathIssue(basePath, baseDir) : null;
 }
 
+export const DRIFT_REPORT_FILENAME = 'prospec-report.json';
+
+/** Workflow bookkeeping is the only scope exclusion; tracked generated code is input. */
+export function inEvidenceScope(file: string): boolean {
+  return file !== '.prospec' && !file.startsWith('.prospec/') && file !== DRIFT_REPORT_FILENAME;
+}
+
+function isBranchRef(ref: string): boolean {
+  return /^refs\/(heads|remotes)\//.test(ref)
+    && [...ref].every(char => char > ' ' && char !== '\x7f' && !'~^:?*[\\'.includes(char))
+    && !ref.includes('..') && !ref.includes('@{') && !ref.endsWith('.')
+    && ref.split('/').every(part => part && !part.startsWith('.') && !part.endsWith('.lock'));
+}
+
+const TestEvidenceConfigSchema = z.object({
+  exclude_knowledge: z.boolean().optional(),
+  /** The project's own command for the tests a change affects (REQ-TYPES-120).
+   *  Review merge accepts its green run; implemented and verify still require
+   *  the full `tech_stack.test_command`. */
+  scoped_command: z.string().trim().min(1, 'test_evidence.scoped_command must be a non-empty command').optional(),
+  /** Opt-in reuse of the same change's certified full run (REQ-TYPES-121): a passing
+   *  gate attaches a full-run reuse payload, so verify may cite it instead of re-running. */
+  reuse_full_run: z.boolean().optional(),
+  scope: z.enum(['repository', 'change']).optional(),
+  base: z.string().refine(isBranchRef, 'expected a full refs/heads/ or refs/remotes/ branch ref').optional(),
+  dependencies: z.array(z.string().refine(file => file.trim() !== '' && isNormalizedProjectPath(file)
+    && !/[*?[\]]/.test(file) && inEvidenceScope(file), 'expected a literal project-relative input file')).optional(),
+}).superRefine((policy, ctx) => {
+  if (policy.scope === 'change') {
+    if (!policy.base) ctx.addIssue({ code: 'custom', path: ['base'], message: 'required for change scope' });
+    if (policy.exclude_knowledge) ctx.addIssue({ code: 'custom', path: ['exclude_knowledge'], message: 'incompatible with change scope' });
+  } else {
+    for (const key of ['base', 'dependencies'] as const) {
+      if (policy[key] !== undefined) ctx.addIssue({ code: 'custom', path: [key], message: 'requires change scope' });
+    }
+  }
+});
+
 export const ProspecConfigSchema = z
   .object({
     // The prospec version the project uses — stamped by `prospec init` and
@@ -379,16 +417,7 @@ export const ProspecConfigSchema = z
     }).optional(),
     exclude: z.array(z.string()).optional(),
     agents: z.array(z.enum(VALID_AGENTS)).optional(),
-    test_evidence: z.object({
-      exclude_knowledge: z.boolean().optional(),
-      /** The project's own command for the tests a change affects (REQ-TYPES-120).
-       *  Review merge accepts its green run; implemented and verify still require
-       *  the full `tech_stack.test_command`. */
-      scoped_command: z.string().trim().min(1, 'test_evidence.scoped_command must be a non-empty command').optional(),
-      /** Opt-in reuse of the same change's certified full run (REQ-TYPES-121): a passing
-       *  gate attaches a full-run reuse payload, so verify may cite it instead of re-running. */
-      reuse_full_run: z.boolean().optional(),
-    }).optional(),
+    test_evidence: TestEvidenceConfigSchema.optional(),
     knowledge: KnowledgeSchema,
     workflow: WorkflowSchema,
     artifact_language: z.string().optional(),

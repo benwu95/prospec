@@ -12,6 +12,7 @@ import { assessVerificationContext } from '../lib/verification-context.js';
 import { atomicWrite } from '../lib/fs-utils.js';
 import { resolveChange } from './change-resolver.js';
 import { PrerequisiteError } from '../types/errors.js';
+import type { EvidenceScope } from '../types/evidence-scope.js';
 
 export interface VerifyContextOptions {
   change?: string;
@@ -20,6 +21,7 @@ export interface VerifyContextOptions {
 }
 
 export interface VerifyContextResult {
+  evidenceScope?: EvidenceScope;
   changeName: string;
   contextPath: string;
   contextId: string;
@@ -61,5 +63,6 @@ export async function execute(options: VerifyContextOptions): Promise<VerifyCont
     changeName,
     contextPath: relPath,
     contextId: assessment.context.context_id,
+    ...(assessment.context.evidence_scope && { evidenceScope: assessment.context.evidence_scope }),
   };
 }

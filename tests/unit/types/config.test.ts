@@ -264,6 +264,26 @@ describe('test evidence policy configuration', () => {
     }
   });
 
+  const parse = (test_evidence: unknown) => ProspecConfigSchema.safeParse({ ...config, test_evidence });
+  const change = { scope: 'change', base: 'refs/heads/trunk' };
+
+  it('retains explicit modes and literal dependencies', () => {
+    for (const policy of [{ scope: 'repository', exclude_knowledge: true }, change,
+      { ...change, base: 'refs/remotes/origin/main', dependencies: ['test data/db.sql'] }]) {
+      expect(parse(policy).data?.test_evidence).toEqual(policy);
+    }
+  });
+
+  it.each([{ scope: 'unknown' }, { scope: 'change' }, { base: change.base },
+    { scope: 'repository', dependencies: [] }, { ...change, exclude_knowledge: true },
+    ...['main', 'refs/tags/v1', 'refs/heads/', 'refs/heads/a..b', 'refs/heads/.x', 'refs/heads/x.lock',
+      'refs/heads/x~2', 'refs/heads/bad\x01ref', 'refs/remotes/a//b', 'refs/heads/x@{1}'].map(base => ({ ...change, base })),
+    ...[' ', '/f', 'A:f', 'a\\b', 'a\0b', 'a//b', 'a/.', '../c', '*.js', '?', '[a]', '.prospec/foo', 'prospec-report.json']
+      .map(file => ({ ...change, dependencies: [file] })),
+  ])('rejects an ambiguous or unsafe policy %j', policy => {
+    expect(parse(policy).success).toBe(false);
+  });
+
   it.each(['true', 1, null, [], {}])('rejects nonboolean exclusion %j', (exclude_knowledge) => {
     expect(ProspecConfigSchema.safeParse({ ...config, test_evidence: { exclude_knowledge } }).success).toBe(false);
   });

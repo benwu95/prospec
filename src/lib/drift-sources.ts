@@ -10,7 +10,8 @@ import { inventoryFileSource } from './project-files-adapters.js';
 import { probeGitWorkTree } from './git-prerequisite.js';
 import { parseYaml } from './yaml-utils.js';
 import { parseDocument, isMap, isScalar } from 'yaml';
-import { DEFAULT_BASE_DIR, DEFAULT_KNOWLEDGE_TOKEN_BUDGET, KNOWLEDGE_SIZE_RULES, isShippedBudgetField, overBudgetUnits, type ShippedBudgetField } from '../types/config.js';
+import { readEvidenceIdentity, recognizedEvidenceScope } from '../types/evidence-scope.js';
+import { inEvidenceScope, DEFAULT_BASE_DIR, DEFAULT_KNOWLEDGE_TOKEN_BUDGET, KNOWLEDGE_SIZE_RULES, isShippedBudgetField, overBudgetUnits, type ShippedBudgetField } from '../types/config.js';
 import { withoutFencedBlocks } from './markdown-fences.js';
 import { GIT_READ_TIMEOUT_MS, PATHSPEC_ENV, gitRead, gitReadOptional, gitReadRecords, fixedGitEnv, hiddenIndexShape, parseIndexRecord, readIndexEntries } from './git-read.js';
 import { moduleSourceDigest, type SourceDigestEntry } from './source-digest.js';
@@ -61,15 +62,15 @@ import {
   type ModulePathSpec,
 } from './knowledge-reader.js';
 import { estimateTokens } from './token-accounting.js';
-import { DRIFT_REPORT_FILENAME, type ConstitutionRuleEntry, type KnowledgeSizeRatchetCause } from '../types/drift-report.js';
-import type { ModuleMap } from '../types/module-map.js';
+import { type ConstitutionRuleEntry, type KnowledgeSizeRatchetCause } from '../types/drift-report.js';
+import { ModuleMapSchema, type ModuleMap } from '../types/module-map.js';
 import type { FeatureMap } from '../types/feature-map.js';
-import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, type TestEvidenceIdentity, type TestPolicy, type RecordedTestTier } from '../types/change.js';
+import { CHANGE_REVIEW_FINGERPRINT_VERSION, CHANGE_TEST_FINGERPRINT_VERSION, CHANGE_EVIDENCE_SCOPE, FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, type TestEvidenceIdentity, type KnowledgeTestPolicy, type RecordedTestTier } from '../types/change.js';
 import type { TestEvidenceFacts } from '../types/station.js';
 import { readChangeMetadata } from './change-metadata.js';
 import { PrerequisiteError } from '../types/errors.js';
-import type { InputSnapshot, TestInputState, EvidenceStates, SourceInventory } from '../types/drift-report.js';
-import { resolveTestEvidencePolicy } from './config.js';
+import type { InputSnapshot, TestInputState, EvidenceStates, ChangeEvidenceStates, SourceInventory } from '../types/drift-report.js';
+import { resolveBasePaths, resolveTestEvidencePolicy } from './config.js';
 import { nonDirectoryAncestor, type AncestorKind } from './fs-utils.js';
 import { AGENT_CONFIGS, SKILL_DEFINITIONS } from '../types/skill.js';
 import type { KnowledgeSizeBudget, KnowledgeSizeKind, ProspecConfig } from '../types/config.js';
@@ -102,14 +103,6 @@ export type InitDocRenderer = Pick<
  *  can never disagree about what an id looks like. Own instance: `/g` carries
  *  `lastIndex`, which a shared one would leak between callers. */
 const REQ_ID_PATTERN = new RegExp(REQ_ID_SOURCE, 'g');
-
-/** Reports `prospec check` itself writes into the repo root. Excluded from the
- *  change digest so a command cannot invalidate the very baselines it feeds —
- *  derived from the filename constants, never re-typed, so a future report joins
- *  this list by construction. */
-const DIGEST_EXCLUDED_REPORTS = [
-  DRIFT_REPORT_FILENAME,
-] as const;
 
 // Archived exclusion is single-sourced in knowledge-reader.ts so the MCP
 // spec listing and this check can never drift apart (REQ-MCP-003).
@@ -299,6 +292,8 @@ export interface TaskSource {
 }
 
 export interface ReviewProvenanceChange {
+  scoped?: TestInputState;
+  scope_changed?: boolean;
   name: string;
   /** repo-relative metadata.yaml path (finding anchor). */
   source_path: string;
@@ -316,7 +311,7 @@ export interface ReviewProvenanceChange {
 export interface ReviewProvenanceSource {
   available: boolean;
   reason?: string;
-  /** current code fingerprint to compare each recorded digest against. */
+  /** Shared fingerprint when the change has no scoped capture. */
   current_digest: string | null;
   /** Git cleanliness over snapshot scope, diagnostic only; never evidence identity. */
   working_tree_clean: boolean | null;
@@ -346,8 +341,7 @@ export interface DeltaSpecProvenanceChange {
   backfill_draft_present: boolean;
 }
 
-/** Unlike its two provenance siblings there is no ONE current digest here: the
- *  fingerprint is per change, because each hashes its own `delta-spec.md`. */
+/** Each change hashes its own `delta-spec.md` regardless of evidence scope. */
 export interface DeltaSpecProvenanceSource {
   available: boolean;
   reason?: string;
@@ -379,6 +373,7 @@ export interface MetadataCompletenessSource {
 }
 
 export interface TestProvenanceChange {
+  scoped?: TestInputState;
   name: string;
   /** repo-relative metadata.yaml path (finding anchor). */
   source_path: string;
@@ -428,7 +423,7 @@ export interface TestProvenanceSource {
    *  unavailability: recorded runs are still enumerated so a recorded non-zero
    *  exit is never suppressed by an unresolvable command (issue #103). */
   command_unavailable_reason: string | null;
-  /** current code fingerprint to compare each recorded digest against. */
+  /** Shared fingerprint when the change has no scoped capture. */
   current_digest: string | null;
   /** Whether the working tree is clean in the digest scope — the same whole-tree
    *  signal review-provenance carries, `null` when unknown. A stale finding reads
@@ -2028,7 +2023,8 @@ function gitCaptureBytes(
 type RecordedEntry = { mode: string; oid: string };
 
 /**
- * The stage-0 entries git records into a copy of the repository's index — located through
+ * Stage-0 entries in a temporary index. A roots query starts empty and checks
+ * every supplied root before filtering. Otherwise copy the index located through
  * `rev-parse --git-path index` under the inherited environment, the one the inventory read —
  * after running `git <subcommand> <args>` against it, project-relative. Each copy gets a fresh
  * temporary directory, removed however git ends, and keeps the index's mtime: git re-reads an
@@ -2038,7 +2034,7 @@ type RecordedEntry = { mode: string; oid: string };
  * through `hook.<name>` keys still run. Throws with git's own message on refusal.
  */
 function recordIntoIndexCopy(
-  cwd: string, index: string, subcommand: string, args: string[],
+  cwd: string, index: string | { roots: string[]; pattern: string }, subcommand: string, args: string[],
   options: { config?: string[]; input?: string; ownObjects?: boolean } = {},
 ): Map<string, RecordedEntry> {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'prospec-digest-'));
@@ -2047,10 +2043,12 @@ function recordIntoIndexCopy(
     const env: NodeJS.ProcessEnv = { ...process.env, GIT_INDEX_FILE: copy, GIT_NO_LAZY_FETCH: '1' };
     for (const name of PATHSPEC_ENV) delete env[name];
     try {
-      // Stat before copying: an index rewritten in between leaves an older mtime, so more entries stay racy.
-      const { atime, mtime } = statSync(index);
-      copyFileSync(index, copy);
-      utimesSync(copy, atime, mtime);
+      if (typeof index === 'string') {
+        // Stat before copying: an index rewritten in between leaves an older mtime, so more entries stay racy.
+        const { atime, mtime } = statSync(index);
+        copyFileSync(index, copy);
+        utimesSync(copy, atime, mtime);
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
@@ -2075,6 +2073,15 @@ function recordIntoIndexCopy(
     for (const entry of readIndexEntries(cwd, { decoding: 'strict', env })) {
       const record = parseIndexRecord(entry);
       if (record.stage === '0') recorded.set(record.file, { mode: record.mode, oid: record.oid });
+    }
+    if (typeof index !== 'string') {
+      if (recorded.size !== index.roots.length || index.roots.some(root => !recorded.has(root))) {
+        throw new Error('Cannot prove nested gitlink membership');
+      }
+      const matches = new Set(readIndexEntries(cwd, {
+        decoding: 'strict', env, pathspecs: [index.pattern],
+      }).map(entry => parseIndexRecord(entry).file));
+      for (const root of recorded.keys()) if (!matches.has(root)) recorded.delete(root);
     }
     return recorded;
   } finally {
@@ -2170,12 +2177,6 @@ export function computeDeltaSpecDigest(changeDir: string): string | null {
   }
 }
 
-/** Workflow bookkeeping is the only scope exclusion; tracked generated code is input. */
-function inEvidenceScope(file: string): boolean {
-  return file !== '.prospec' && !file.startsWith('.prospec/') &&
-    !DIGEST_EXCLUDED_REPORTS.some((report) => report === file);
-}
-
 function gitPaths(cwd: string, args: string[], env?: NodeJS.ProcessEnv, timeout?: number): string[] {
   const bytes = execFileSync('git', args, { cwd, stdio: 'pipe', maxBuffer: GIT_CAPTURE_MAX_BUFFER, ...(env === undefined ? {} : { env }), ...(timeout === undefined ? {} : { timeout }) });
   const decoded = bytes.toString('utf8');
@@ -2195,12 +2196,13 @@ function parseInputRecord(
 ): { file: string; gitlink: boolean; mode: string | null; oid: string | null } {
   if (entry.startsWith('? ')) return { file: entry.slice(2), gitlink: false, mode: null, oid: null };
   const record = parseIndexRecord(entry);
+  if (record.assumeUnchanged) throw new Error(`Unprovable assume-unchanged input: ${label(record.file)}`);
   if (hiddenIndexShape(record) !== null) throw new Error(`Unprovable sparse or unmerged input: ${label(record.file)}`);
   return { file: record.file, gitlink: record.mode === '160000', mode: record.mode, oid: record.oid };
 }
 
 /** Effective superproject inputs, which of them are gitlinks (submodules), and each one's index identity. */
-function inputFiles(cwd: string, membership: SnapshotMembership = 'index'): {
+function inputFiles(cwd: string, membership: SnapshotMembership = 'index', showAssumeUnchanged = false): {
   files: string[];
   gitlinks: Set<string>;
   index: Map<string, { mode: string | null; oid: string | null }>;
@@ -2209,7 +2211,7 @@ function inputFiles(cwd: string, membership: SnapshotMembership = 'index'): {
   const index = new Map<string, { mode: string | null; oid: string | null }>();
   const gitlinks = new Set<string>();
   const bookkeeping = new Set<string>();
-  for (const entry of readIndexEntries(cwd, { decoding: 'strict', includeUntracked: membership === 'preservation' })) {
+  for (const entry of readIndexEntries(cwd, { decoding: 'strict', includeUntracked: membership === 'preservation', showAssumeUnchanged })) {
     const file = entry.startsWith('? ') ? entry.slice(2) : /\t([\s\S]+)$/.exec(entry)?.[1];
     // Bookkeeping is out of scope before its index shape is judged.
     if (file !== undefined && !inEvidenceScope(file)) { bookkeeping.add(file); continue; }
@@ -2251,20 +2253,34 @@ interface SnapshotEntry { key: string; absolute: string; gitlink?: 'checkout' | 
  *  neither an uninitialized checkout, nor smudge or line-ending bytes, nor a nested
  *  checkout. The submodule is read through `git-read` (fixed environment, no optional
  *  locks, bounded), and its nested gitlinks are expanded the same way. */
-function expandGitlink(repository: string, file: string, key: string, membership: SnapshotMembership): SnapshotEntry[] {
+function expandGitlink(repository: string, file: string, key: string, membership: SnapshotMembership, rechecks?: Array<() => void>): SnapshotEntry[] {
   const absolute = path.join(repository, file);
   const state = gitlinkCheckoutState(repository, file);
+  rechecks?.push(() => {
+    if (gitlinkCheckoutState(repository, file) !== state) throw new Error(`Gitlink checkout changed during capture: ${key}`);
+  });
   // Not a checkout here: an ordinary input of the repository that lists it.
   if (state === 'absent' || state === 'other') return [{ key, absolute, deletedIn: repository }];
   if (state === 'stray') throw new Error(`Unprovable gitlink checkout: ${key}`);
   if (state === 'uninitialized') return [{ key, absolute, gitlink: 'uninitialized' }];
   const entries: SnapshotEntry[] = [{ key, absolute, gitlink: 'checkout' }];
   const seen = new Set<string>();
-  for (const record of readIndexEntries(absolute, { decoding: 'strict', includeUntracked: membership === 'preservation', env: fixedGitEnv(), noOptionalLocks: true })) {
+  const list = () => readIndexEntries(absolute, {
+    decoding: 'strict', includeUntracked: membership === 'preservation', showAssumeUnchanged: !!rechecks,
+    env: fixedGitEnv(), noOptionalLocks: true,
+  });
+  const records = list();
+  rechecks?.push(() => {
+    const current = list();
+    if (records.length !== current.length || records.some((entry, i) => entry !== current[i])) {
+      throw new Error(`Submodule index changed during capture: ${key}`);
+    }
+  });
+  for (const record of records) {
     const { file: child, gitlink } = parseInputRecord(record, (f) => `${key}/${f}`);
     if (seen.has(child)) continue;
     seen.add(child);
-    if (gitlink) entries.push(...expandGitlink(absolute, child, `${key}/${child}`, membership));
+    if (gitlink) entries.push(...expandGitlink(absolute, child, `${key}/${child}`, membership, rechecks));
     else entries.push({ key: `${key}/${child}`, absolute: path.join(absolute, child), deletedIn: absolute });
   }
   return entries;
@@ -2619,6 +2635,189 @@ export interface TestInputContext {
   command: string | null;
 }
 
+function byteSorted(values: Iterable<string>): string[] {
+  return [...new Set(values)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+}
+
+function validateEvidenceConfig(cwd: string, context: TestInputContext): void {
+  if (!readFileSync(path.join(cwd, '.prospec.yaml')).equals(context.configBytes)) {
+    throw new Error('Configuration changed during test input capture');
+  }
+}
+
+function observeChangeDiff(cwd: string, context: TestInputContext) {
+  const base = context.config.test_evidence?.base;
+  if (!base || !/^refs\/(heads|remotes)\//.test(base)) throw new Error('A full branch ref is required for change evidence');
+  validateEvidenceConfig(cwd, context);
+  const query = (...args: string[]) => execFileSync('git', ['--no-optional-locks', ...args], {
+    cwd, stdio: 'pipe', timeout: GIT_READ_TIMEOUT_MS, maxBuffer: GIT_CAPTURE_MAX_BUFFER,
+  }).toString('utf8').trimEnd();
+  query('check-ref-format', base);
+  const [shallow, head] = query('rev-parse', '--is-shallow-repository', '--verify', 'HEAD^{commit}').split('\n');
+  if (shallow !== 'false' || !head) throw new Error('Change evidence requires a non-shallow repository with HEAD');
+  const [name, tip, type, target] = query('for-each-ref', '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(symref)', '--count=1', '--', base).split('\0');
+  if (name !== base || !tip || type !== 'commit' || target !== '') throw new Error(`Expected a direct commit ref: ${base}`);
+  const ancestor = query('merge-base', '--all', head, tip);
+  if (!/^[0-9a-f]+$/.test(ancestor)) throw new Error(`Expected a unique merge base with ${base}`);
+  const diff = gitPaths(cwd, ['--no-optional-locks', 'diff', '--relative', '--name-only', '-z', '--no-renames',
+    '--no-ext-diff', '--no-textconv', '--ignore-submodules=untracked', ancestor, '--', '.'], undefined, GIT_READ_TIMEOUT_MS);
+  return { base, head, tip, ancestor, paths: byteSorted(diff.filter(inEvidenceScope)) };
+}
+
+type Projection = NonNullable<EvidenceStates['forChange']>;
+interface LinkRoute { route: string[]; target: string; directory: boolean }
+
+function unavailableChange(reason: string, clean: boolean | null): ChangeEvidenceStates {
+  const state = (fingerprintVersion: string): TestInputState => ({
+    digest: null, clean, reason, identity: { fingerprintVersion, scope: CHANGE_EVIDENCE_SCOPE },
+  });
+  return { review: state(CHANGE_REVIEW_FINGERPRINT_VERSION), test: state(CHANGE_TEST_FINGERPRINT_VERSION) };
+}
+
+// Recursive ls-files hides active checkout roots. Match nested roots in isolated
+// indexes by depth, since Git cannot index both a parent and its descendants.
+function nestedRootMatches(cwd: string, gitlinks: readonly string[], pattern: string, head: string): string[] {
+  const levels = new Map<number, string[]>();
+  const links = new Set(gitlinks);
+  for (const root of gitlinks) {
+    let depth = 0;
+    for (let i = root.indexOf('/'); i !== -1; i = root.indexOf('/', i + 1)) {
+      if (links.has(root.slice(0, i))) depth++;
+    }
+    if (!depth) continue;
+    if (!levels.has(depth)) levels.set(depth, []);
+    levels.get(depth)!.push(root);
+  }
+  if (!levels.size) return [];
+  const prefix = gitCaptureBytes(cwd, ['--no-optional-locks', 'rev-parse', '--show-prefix'], {
+    timeout: GIT_READ_TIMEOUT_MS,
+  }).toString('utf8').trimEnd();
+  const matches: string[] = [];
+  for (const roots of levels.values()) {
+    const input = roots.map(root => `160000 ${head}\t${prefix}${root}\0`).join('');
+    const index = recordIntoIndexCopy(cwd, { roots, pattern }, 'update-index', ['-z', '--index-info'], { input });
+    matches.push(...index.keys());
+  }
+  return matches;
+}
+
+function changeModules(cwd: string, before: string | null, after: string | null, recheckIndex: () => void, gitlinks: readonly string[], head: string) {
+  const maps = new Map<string, ModuleMap>();
+  const globs = new Map<string, string[] | null>();
+  const pathsFor = (raw: string | null, name: string) => {
+    if (raw === null) throw new Error(`Cannot read module-map.yaml for ${name}`);
+    if (!maps.has(raw)) maps.set(raw, ModuleMapSchema.parse(parseYaml(raw)));
+    const entries = maps.get(raw)!.modules.filter((entry) => entry.name === name);
+    if (entries.length !== 1) throw new Error(`Expected one module named ${name} in module-map.yaml`);
+    const paths = byteSorted(entries[0]!.paths);
+    if (!paths.length || paths.some((p) => !p.trim())) throw new Error(`Empty module paths for ${name}`);
+    return paths;
+  };
+  return (related: unknown, files: ReadonlyMap<string, string>, selected: Set<string>) => {
+    if (!Array.isArray(related) || related.some((name) => typeof name !== 'string' || !name.trim())) {
+      throw new Error('Change evidence requires an explicit related_modules list');
+    }
+    return byteSorted(related).map((name) => {
+      const paths = pathsFor(before, name);
+      if (before !== after && JSON.stringify(pathsFor(after, name)) !== JSON.stringify(paths)) {
+        throw new Error(`Module paths changed during capture: ${name}`);
+      }
+      for (const raw of paths) {
+        const spec = classifyModulePathSpec(raw, cwd);
+        if (spec.kind === 'refused') throw new Error(`Unsupported module path in ${name}: ${raw} (${spec.reason})`);
+        if (spec.kind === 'literal') {
+          for (const file of files.keys()) if (pathspecCovers(spec.rel, file)) selected.add(file);
+        } else {
+          const pattern = gitPathspec(spec)!;
+          if (!globs.has(pattern)) {
+            // A failed recursive lookup or index recheck must not be retried within this capture.
+            globs.set(pattern, null);
+            const matches = listPathspecs(cwd, [pattern]);
+            if (matches && gitlinks.length) {
+              // Recursive listings omit active roots and silently skip inactive checkouts.
+              const recursive = (pathspecs?: string[]) => readIndexEntries(cwd, {
+                decoding: 'strict', recurseSubmodules: true, pathspecs,
+              }).map((record) => parseIndexRecord(record).file);
+              matches.push(...recursive([pattern]), ...nestedRootMatches(cwd, gitlinks, pattern, head));
+              const covered = new Set([...recursive(), ...gitlinks]);
+              for (const file of files.keys()) {
+                if (!covered.has(file)) throw new Error(`Cannot prove recursive glob coverage for ${file}`);
+              }
+            }
+            // A late glob must describe the same index as the captured bytes.
+            recheckIndex();
+            globs.set(pattern, matches);
+          }
+          const members = globs.get(pattern);
+          if (!members) throw new Error(`Could not list module path in ${name}: ${raw}`);
+          for (const file of members) if (files.has(file)) selected.add(file);
+        }
+      }
+      return { name, paths };
+    });
+  };
+}
+
+function updateFrame(target: ReturnType<typeof createHash>, data: string | Buffer): void {
+  const bytes = typeof data === 'string' ? Buffer.from(data) : data;
+  const length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length));
+  target.update(length).update(bytes);
+}
+
+function projectChangeInputs(
+  context: TestInputContext, diff: ReturnType<typeof observeChangeDiff>,
+  modules: ReturnType<typeof changeModules>, files: ReadonlyMap<string, string>,
+  links: ReadonlyMap<string, LinkRoute>, gitlinks: readonly string[], clean: boolean,
+): Projection {
+  const dependencies = byteSorted(context.config.test_evidence?.dependencies ?? []);
+  for (const file of dependencies) {
+    if (!files.has(file) || gitlinks.includes(file)) throw new Error(`Missing dependency file: ${file}`);
+  }
+  return (name, related) => {
+    try {
+      const selected = new Set([...dependencies, ...diff.paths.filter((file) => files.has(file))]);
+      const declarations = modules(related, files, selected);
+      // Set iteration visits newly reached links once, even for directory cycles.
+      for (const file of selected) {
+        const link = links.get(file);
+        if (link) {
+          for (const via of link.route) selected.add(via);
+          if (!link.directory) selected.add(link.target);
+        }
+        const directory = link?.directory ? link.target : gitlinks.includes(file) ? file : undefined;
+        if (directory !== undefined) {
+          for (const child of files.keys()) if (pathspecCovers(directory, child)) selected.add(child);
+        }
+      }
+      const enclosing = gitlinks.filter((root) => [...selected].some((file) => pathspecCovers(root, file)));
+      const members = byteSorted([...selected, ...enclosing]);
+      const scopeDigest = createHash('sha256').update(JSON.stringify({
+        scope: CHANGE_EVIDENCE_SCOPE, name, base: diff.base, diff: diff.paths, declarations, dependencies,
+        members, gitlinks: enclosing, links: members.filter((file) => links.has(file)).map((file) => [file, links.get(file)]),
+      })).digest('hex');
+      const fingerprint = (fingerprintVersion: string): TestInputState => {
+        const hash = createHash('sha256');
+        updateFrame(hash, fingerprintVersion); updateFrame(hash, CHANGE_EVIDENCE_SCOPE); updateFrame(hash, scopeDigest);
+        updateFrame(hash, context.configBytes);
+        const identity: TestEvidenceIdentity = { fingerprintVersion, scope: CHANGE_EVIDENCE_SCOPE, scopeDigest };
+        if (fingerprintVersion === CHANGE_TEST_FINGERPRINT_VERSION) {
+          identity.testPolicy = { version: 2, scope_digest: scopeDigest };
+          updateFrame(hash, JSON.stringify(context.command));
+        }
+        for (const file of members) {
+          const digest = files.get(file);
+          if (!digest) throw new Error(`Missing linked input: ${file}`);
+          updateFrame(hash, digest);
+        }
+        return { digest: hash.digest('hex'), clean, identity };
+      };
+      return { review: fingerprint(CHANGE_REVIEW_FINGERPRINT_VERSION), test: fingerprint(CHANGE_TEST_FINGERPRINT_VERSION) };
+    } catch (error) {
+      return unavailableChange(error instanceof Error ? error.message : String(error), clean);
+    }
+  };
+}
+
 function validateExcludedTopology(root: string): void {
   let stat;
   try { stat = lstatSync(root); }
@@ -2635,10 +2834,15 @@ function validateExcludedTopology(root: string): void {
 /** Hash the working-tree content of the selected members. */
 export function computeEvidenceStates(cwd: string, context?: TestInputContext, membership: SnapshotMembership = 'index'): EvidenceStates {
   const enabled = context?.config.test_evidence?.exclude_knowledge === true;
+  const change = context?.config.test_evidence?.scope === 'change' ? context : undefined;
+  const fileDigests = new Map<string, string>();
+  const links = new Map<string, LinkRoute>();
+  let diff: ReturnType<typeof observeChangeDiff> | undefined;
+  let mapBefore: string | null = null;
   let identity: TestEvidenceIdentity = enabled
     ? { fingerprintVersion: TEST_FINGERPRINT_VERSION, scope: TEST_EVIDENCE_SCOPE }
     : { fingerprintVersion: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE };
-  let policy: TestPolicy | undefined;
+  let policy: KnowledgeTestPolicy | undefined;
   let testReason: string | undefined;
   let inventory: SourceInventory | undefined;
   const testHash = enabled ? createHash('sha256') : undefined;
@@ -2657,9 +2861,7 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
   };
   const validatePolicy = (): void => {
     if (!context || !enabled) return;
-    if (!readFileSync(path.join(cwd, '.prospec.yaml')).equals(context.configBytes)) {
-      throw new Error('Configuration changed during test input capture');
-    }
+    validateEvidenceConfig(cwd, context);
     const current = resolveTestEvidencePolicy(context.config, cwd);
     if (policy !== undefined && JSON.stringify(current) !== JSON.stringify(policy)) {
       throw new Error('Knowledge exclusion changed during test input capture');
@@ -2675,7 +2877,11 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
   try {
     cwd = realpathSync(cwd);
     validateTest(validatePolicy);
-    const { files, gitlinks, index, bookkeeping } = inputFiles(cwd, membership);
+    if (change) validateTest(() => {
+      mapBefore = readModuleMapRaw(resolveBasePaths(change.config, cwd).knowledgePath);
+      diff = observeChangeDiff(cwd, change);
+    });
+    const { files, gitlinks, index, bookkeeping } = inputFiles(cwd, membership, !!change);
     const state = workTreePaths(cwd, membership);
     const validateMembership = (candidate: ReturnType<typeof workTreePaths>): void => {
       const added = addedDuringCapture(candidate, index);
@@ -2689,10 +2895,11 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
     validateMembership(state);
     inventory = { entries: index, changed: new Set(state.changed), changedBookkeeping: state.bookkeeping, bookkeeping };
     const entries: SnapshotEntry[] = [];
+    const rechecks = change ? new Array<() => void>() : undefined;
     for (const file of files) {
       const absolute = path.resolve(cwd, file);
       if (gitlinks.has(file)) {
-        const expanded = expandGitlink(cwd, file, file, membership);
+        const expanded = expandGitlink(cwd, file, file, membership, rechecks);
         // A gitlink path holding something other than a checkout stays a superproject input.
         if (expanded.length === 1 && expanded[0]!.gitlink === undefined) entries.push({ key: file, absolute });
         else entries.push(...expanded);
@@ -2702,20 +2909,17 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
     const represented = new Set(entries.filter((entry) => entry.gitlink === undefined).map((entry) => entry.absolute));
     const hash = createHash('sha256');
     let retain = false;
-    const update = (target: ReturnType<typeof createHash>, data: string | Buffer) => {
-      const bytes = typeof data === 'string' ? Buffer.from(data) : data;
-      const length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length));
-      target.update(length).update(bytes);
-    };
+    let fileHash: ReturnType<typeof createHash> | undefined;
     const frame = (data: string | Buffer): void => {
-      update(hash, data);
-      if (retain && testHash) update(testHash, data);
+      updateFrame(hash, data);
+      if (retain && testHash) updateFrame(testHash, data);
+      if (fileHash) updateFrame(fileHash, data);
     };
     frame(FINGERPRINT_VERSION); frame(EVIDENCE_SCOPE);
     if (testHash && policy && context) {
-      update(testHash, TEST_FINGERPRINT_VERSION); update(testHash, TEST_EVIDENCE_SCOPE);
-      update(testHash, JSON.stringify(policy)); update(testHash, context.configBytes);
-      update(testHash, JSON.stringify(context.command));
+      updateFrame(testHash, TEST_FINGERPRINT_VERSION); updateFrame(testHash, TEST_EVIDENCE_SCOPE);
+      updateFrame(testHash, JSON.stringify(policy)); updateFrame(testHash, context.configBytes);
+      updateFrame(testHash, JSON.stringify(context.command));
     }
     // Confirm deletion against a second observation, not an index-dependent tombstone.
     // One pair of observations per repository (and, in a submodule, per omission kind), taken
@@ -2746,7 +2950,12 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
     };
     for (const { key: file, absolute, gitlink, deletedIn: repository } of entries) {
       retain = enabled && !excluded(file);
-      if (gitlink !== undefined) { frame(file); frame('gitlink'); frame(gitlink); continue; }
+      if (change) fileHash = createHash('sha256');
+      if (gitlink !== undefined) {
+        frame(file); frame('gitlink'); frame(gitlink);
+        if (fileHash) fileDigests.set(file, fileHash.digest('hex'));
+        continue;
+      }
       const replaced = nonDirectoryAncestor(cwd, file, ancestors);
       if (replaced !== null) {
         if (repository !== undefined || !state.deleted.has(file)) {
@@ -2786,6 +2995,7 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
           throw new Error(`Symlink resolves through ${relative(unhashed)}, which is not a represented input: ${file}`);
         }
         const directory = lstatSync(target).isDirectory();
+        if (change) links.set(file, { route: route.map(relative), target: relative(target), directory });
         if (!represented.has(target) && !(directory && isContainedPath(target, cwd))) {
           throw new Error(`Symlink target is outside represented inputs: ${file}`);
         }
@@ -2812,10 +3022,31 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
       if (stat.ino !== after.ino || stat.mode !== after.mode || stat.size !== after.size || stat.mtimeMs !== after.mtimeMs || stat.ctimeMs !== after.ctimeMs) {
         throw new Error(`Input changed during capture: ${file}`);
       }
+      if (fileHash) fileDigests.set(file, fileHash.digest('hex'));
     }
-    const gitlinkKeys = entries.filter((entry) => entry.gitlink !== undefined).map((entry) => entry.key);
-    for (const file of gitlinks) if (!gitlinkKeys.includes(file)) gitlinkKeys.push(file);
+    const expandedLinks = entries.filter((entry) => entry.gitlink !== undefined).map((entry) => entry.key);
+    const gitlinkKeys = [...new Set([...expandedLinks, ...gitlinks])];
     const repository = { digest: hash.digest('hex'), clean: state.changed.length === 0, ...(gitlinkKeys.length > 0 ? { gitlinks: gitlinkKeys } : {}) };
+    if (change) {
+      let project: Projection | undefined;
+      validateTest(() => {
+        if (!diff) return;
+        if (JSON.stringify(diff) !== JSON.stringify(observeChangeDiff(cwd, change))) {
+          throw new Error('HEAD, base ref or diff changed during change input capture');
+        }
+        const recheckIndex = () => {
+          const current = inputFiles(cwd, membership, true);
+          if (JSON.stringify([...current.index]) !== JSON.stringify([...index])) throw new Error('Index changed during change input capture');
+          for (const recheck of rechecks ?? []) recheck();
+        };
+        recheckIndex();
+        const mapAfter = readModuleMapRaw(resolveBasePaths(change.config, cwd).knowledgePath);
+        const modules = changeModules(cwd, mapBefore, mapAfter, recheckIndex, expandedLinks, diff.head);
+        project = projectChangeInputs(change, diff, modules, fileDigests, links, expandedLinks, repository.clean);
+      });
+      const missing = unavailableChange(testReason ?? 'Change evidence requires a target', repository.clean);
+      return { repository, test: missing.test, forChange: project ?? (() => missing), inventory };
+    }
     if (policy && gitlinkKeys.some((file) => excluded(file) || policy!.excluded_path.startsWith(`${inputPath(file)}/`))) {
       testReason ??= 'Knowledge exclusion intersects a Git submodule';
     }
@@ -2829,6 +3060,10 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
     return { repository, test, ...(inventory === undefined ? {} : { inventory }) };
   } catch (error) {
     const repository = { digest: null, clean: null, reason: describeError(error) };
+    if (change) {
+      const missing = unavailableChange(repository.reason, null);
+      return { repository, test: missing.test, forChange: () => missing, ...(inventory === undefined ? {} : { inventory }) };
+    }
     return { repository, test: { ...repository, identity }, ...(inventory === undefined ? {} : { inventory }) };
   }
 }
@@ -2860,9 +3095,8 @@ export function changedPathsFromWorkTree(cwd: string): string[] | null {
  * Collect review-provenance facts for every change in `.prospec/changes/`
  * (REQ-LIB-024). Mirrors collectTaskStates' change enumeration. Each change
  * carries its status/scale and the digest recorded by `--record-review`, plus
- * the one current code digest to compare against. Unavailable (not a git repo,
- * no `.prospec/changes/`, or the digest cannot be computed) → the check skips,
- * never a fabricated pass.
+ * its scoped capture when configured. A missing Git repository or changes
+ * directory skips the check.
  */
 export function collectReviewProvenance(
   cwd: string,
@@ -2874,6 +3108,7 @@ export function collectReviewProvenance(
   /** The one work-tree probe. Defaults to probing so any caller is correct;
    *  check.service computes it once and shares it across the git-backed collectors. */
   inWorkTree: boolean = isGitWorkTree(cwd),
+  forChange?: EvidenceStates['forChange'],
 ): ReviewProvenanceSource {
   if (!inWorkTree) {
     return {
@@ -2900,12 +3135,15 @@ export function collectReviewProvenance(
     // unparseable metadata — skip this change, never fabricate a finding
     if (entry.meta === null) continue;
     const prov = entry.meta.review_provenance as Record<string, unknown> | undefined;
+    const scoped = forChange?.(entry.name, entry.meta.related_modules).review;
+    const recorded = prov && readEvidenceIdentity(prov);
     changes.push({
       name: entry.name,
       source_path: entry.source_path,
       status: readString(entry.meta.status),
       scale: readString(entry.meta.scale),
-      version_supported: prov?.fingerprint_version === FINGERPRINT_VERSION && prov?.scope === EVIDENCE_SCOPE,
+      ...(scoped && { scoped, scope_changed: recorded?.scopeDigest !== scoped.identity.scopeDigest }),
+      version_supported: !!recorded && recognizedEvidenceScope(recorded, 'review') === (scoped ? CHANGE_EVIDENCE_SCOPE : EVIDENCE_SCOPE),
       recorded_digest: prov && typeof prov.digest === 'string' ? prov.digest : null,
       backfill_draft_present: existsSync(
         path.join(changesDir, entry.name, 'backfill-draft.md'),
@@ -2917,9 +3155,7 @@ export function collectReviewProvenance(
 
 /**
  * Collect delta-spec-provenance facts for every change in `.prospec/changes/`
- * (REQ-LIB-045). Sibling of collectReviewProvenance, with one structural
- * difference: there is no single current digest to pass in, because each change
- * fingerprints its OWN `delta-spec.md`.
+ * (REQ-LIB-045). Each change fingerprints its own `delta-spec.md`.
  *
  * Deliberately NOT gated on being a git repository — the fingerprint hashes bytes,
  * so it is just as meaningful outside one, and requiring git here would skip the
@@ -3091,7 +3327,7 @@ export function collectDeltaSpecLandingFidelity(
 /**
  * Collect test-provenance facts for every change in `.prospec/changes/`
  * (REQ-LIB-033). Reads the effective test-input identity and the baseline
- * `--record-tests` wrote; review retains the full repository scope. Unavailable (not a git
+ * `--record-tests` wrote, per target in change mode. Unavailable (not a git
  * repo or no `.prospec/changes/`) → the check
  * skips, never a fabricated pass. An unresolvable test command is NOT source
  * unavailability — it lands in `command_unavailable_reason` while the changes are
@@ -3116,6 +3352,7 @@ export function collectTestProvenance(
    *  value across the git-backed collectors. */
   inWorkTree: boolean = isGitWorkTree(cwd),
   testState?: TestInputState,
+  forChange?: EvidenceStates['forChange'],
 ): TestProvenanceSource {
   const unavailable = (reason: string): TestProvenanceSource => ({
     available: false,
@@ -3158,6 +3395,7 @@ export function collectTestProvenance(
       source_path: entry.source_path,
       status: readString(entry.meta.status),
       scale: readString(entry.meta.scale),
+      ...(forChange && { scoped: forChange(entry.name, entry.meta.related_modules).test }),
       version_supported: record.versionSupported,
       recorded_identity: record.recordedIdentity,
       recorded_date: record.recordedDate,
@@ -3220,24 +3458,23 @@ export function readTestEvidenceRecord(meta: Record<string, unknown>): TestEvide
   const attempt = asRecord(meta.test_attempt) ?? undefined;
   const recordedTier = readRecordedTier(prov);
   const attemptTier = readRecordedTier(attempt);
-  const identity = (value: Record<string, unknown> | undefined): TestEvidenceIdentity | undefined => value ? {
-    fingerprintVersion: readString(value.fingerprint_version), scope: readString(value.scope),
-    ...(value.test_policy !== undefined ? { testPolicy: value.test_policy } : {}),
-  } : undefined;
+  const hasIdentity = attempt && (attempt.fingerprint_version !== undefined || attempt.scope !== undefined ||
+    attempt.test_policy !== undefined || attempt.scope_digest !== undefined);
   return {
-    recordedIdentity: identity(prov),
+    recordedIdentity: prov && readEvidenceIdentity(prov),
     recordedDate: prov && typeof prov.date === 'string' ? prov.date : undefined,
     recordedDigest: prov && typeof prov.digest === 'string' ? prov.digest : null,
     recordedExitCode: prov && typeof prov.exit_code === 'number' ? prov.exit_code : null,
     recordedCommand: prov ? readString(prov.command) : '',
     recordedAttemptId: prov && typeof prov.attempt_id === 'string' ? prov.attempt_id : undefined,
     versionSupported: (prov?.fingerprint_version === FINGERPRINT_VERSION && prov?.scope === EVIDENCE_SCOPE)
-      || (prov?.fingerprint_version === TEST_FINGERPRINT_VERSION && prov?.scope === TEST_EVIDENCE_SCOPE),
+      || (prov?.fingerprint_version === TEST_FINGERPRINT_VERSION && prov?.scope === TEST_EVIDENCE_SCOPE)
+      || (prov?.fingerprint_version === CHANGE_TEST_FINGERPRINT_VERSION && prov?.scope === CHANGE_EVIDENCE_SCOPE),
     ...(recordedTier !== undefined ? { recordedTier } : {}),
     latestAttempt: attempt
       ? {
           ...(attemptTier !== undefined ? { tier: attemptTier } : {}),
-          ...(attempt.fingerprint_version !== undefined || attempt.scope !== undefined || attempt.test_policy !== undefined ? { identity: identity(attempt) } : {}),
+          ...(hasIdentity ? { identity: readEvidenceIdentity(attempt) } : {}),
           date: typeof attempt.date === 'string' ? attempt.date : undefined,
           id: readString(attempt.id),
           outcome: readString(attempt.outcome),
@@ -3253,6 +3490,7 @@ export function readTestEvidenceRecord(meta: Record<string, unknown>): TestEvide
 }
 
 export interface ChangeTestEvidenceObservation {
+  scopedReview?: TestInputState;
   facts: TestEvidenceFacts;
   /** The metadata.yaml bytes the facts were read from — the fence a gate compares
    *  before it writes, so a verdict never lands on a record that moved. */
@@ -3273,7 +3511,7 @@ export function collectChangeTestEvidence(
   cwd: string,
   changeName: string,
   testCommand: string | null,
-  snapshot: ChangeState | TestInputState,
+  inputs: ChangeState | TestInputState | EvidenceStates,
   probe: ExecutableProbe = defaultExecutableProbe(process.env, process.platform, cwd),
 ): ChangeTestEvidenceObservation {
   const changeDir = path.join(cwd, '.prospec', 'changes', changeName);
@@ -3293,6 +3531,9 @@ export function collectChangeTestEvidence(
     );
   }
   const { metadata } = readChangeMetadata(metadataPath, changeName);
+  const scoped = 'test' in inputs ? inputs.forChange?.(changeName, metadata.related_modules) : undefined;
+  const snapshot: InputSnapshot & { identity?: TestEvidenceIdentity } =
+    'test' in inputs ? scoped?.test ?? inputs.test : inputs;
   let commandUnavailableReason: string | null = null;
   if (testCommand === null) {
     commandUnavailableReason =
@@ -3303,13 +3544,14 @@ export function collectChangeTestEvidence(
   }
   return {
     metadataBytes,
+    ...(scoped && { scopedReview: scoped.review }),
     facts: {
       changeName,
       scale: metadata.scale ?? 'standard',
       backfillDraftPresent: existsSync(path.join(changeDir, 'backfill-draft.md')),
       commandUnavailableReason,
       currentDigest: snapshot.digest,
-      ...('identity' in snapshot ? { currentIdentity: snapshot.identity } : {}),
+      ...(snapshot.identity ? { currentIdentity: snapshot.identity } : {}),
       currentCommand: testCommand === null ? null : tokenizeCommand(testCommand).join(' '),
       ...(snapshot.reason ? { snapshotReason: snapshot.reason } : {}),
       ...('fullRunReuse' in snapshot && snapshot.fullRunReuse ? { fullRunReuse: true as const } : {}),

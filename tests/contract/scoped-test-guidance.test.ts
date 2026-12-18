@@ -92,10 +92,14 @@ describe('full-run reuse guidance rendering (REQ-TEMPLATES-284)', () => {
   });
 
   it('when enabled, Step 0 sends the opt-in to the certified-reuse assessment path and keeps a real run otherwise', () => {
-    const body = section(verify(true), '### Step 0: Record the test run');
-    const lines = body.split('\n');
-    const defaultLine = lines.find((line) => line.startsWith('1. **Default**'));
-    expect(defaultLine).toBe('1. **Default** — Unless `test_evidence.exclude_knowledge: true` or `test_evidence.reuse_full_run: true`, execute below.');
-    expect(lines.find((line) => line.startsWith('2. **Opt-in assessment**'))).toMatch(/omit execution only when the target is enumerated in `subjects` and has certified `test_evidence\[<name>\]`. Otherwise execute below/);
+    const combined = renderTemplate('skills/prospec-verify.hbs', { ...context(true), full_run_reuse: true });
+    for (const content of [verify(true), combined]) {
+      const body = section(content, '### Step 0: Record the test run');
+      const lines = body.split('\n');
+      const defaultLine = lines.find((line) => line.startsWith('1. **Default**'));
+      expect(defaultLine).toBe('1. **Default** — Unless `test_evidence.exclude_knowledge: true`, `test_evidence.reuse_full_run: true` or `test_evidence.scope: change`, execute below.');
+      expect(lines.find((line) => line.startsWith('2. **Opt-in assessment**'))).toMatch(/omit execution only when the target is enumerated in `subjects` and has certified `test_evidence\[<name>\]` for the compatible full-suite run\. Otherwise execute below/);
+    }
+    expect(section(combined, '### Step 0: Record the test run')).toMatch(/A scoped record .* never satisfies 5\/5 — record a full run/);
   });
 });

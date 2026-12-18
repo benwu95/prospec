@@ -17,7 +17,7 @@ import { reduceEscalationHistory } from '../lib/escalation.js';
 import { matchesAcceptedReview, reviewInputDigest } from '../lib/review-merge.js';
 import { pendingEscalation, requireReviewableStatus } from '../lib/workflow-admission.js';
 import { renderTemplate } from '../lib/template.js';
-import { computeChangeDigest, computeTestState, computeDeltaSpecDigest, isGitWorkTree } from '../lib/drift-sources.js';
+import { computeChangeDigest, computeEvidenceStates, computeTestState, computeDeltaSpecDigest, isGitWorkTree } from '../lib/drift-sources.js';
 import { assessCurrentDrift } from '../lib/drift-assessment.js';
 import { indexInputsHint } from '../lib/drift-checker.js';
 import { withTestQueue, type TestQueueWaitInfo } from '../lib/test-queue.js';
@@ -245,6 +245,11 @@ async function initCiWorkflow(cwd: string, packageManager?: string): Promise<Ini
   };
 }
 
+function captureDetail(before: string | null, current: { digest: string | null; reason?: string }): string {
+  if (current.digest === null) return current.reason ? ` (${current.reason})` : '';
+  return indexInputsHint(before !== null && current.digest !== before);
+}
+
 /**
  * Record the active change's review baseline (REQ-SERVICES-062). Run by
  * `prospec-review` at loop convergence so the digest is code-computed, not
@@ -265,14 +270,23 @@ async function recordReviewProvenance(
     // resolveChange only guarantees the dir exists — honest skip, no fake baseline.
     return { kind: 'record-review', change, recorded: false, reason: 'metadata.yaml not found' };
   }
-  const digest = computeChangeDigest(cwd);
-  if (digest === null) {
-    return { kind: 'record-review', change, recorded: false, reason: digestFailureReason(cwd) };
-  }
   const { doc, metadata, recheck } = captureChangeMetadata(metadataPath, change);
-  requireReviewableStatus(metadata.status);
   const changeDir = path.dirname(metadataPath);
   const settings = captureWorkflowConfig(cwd);
+  const { config } = settings;
+  const observe = () => {
+    if (config.test_evidence?.scope !== 'change') return { digest: computeChangeDigest(cwd) };
+    const states = computeEvidenceStates(cwd, {
+      config, configBytes: readFileSync(path.join(cwd, '.prospec.yaml')), command: resolveTestCommand(config, cwd),
+    });
+    const { review } = states.forChange!(change, metadata.related_modules);
+    return { digest: review.digest, scoped: review.identity, reason: review.reason, full: states.repository.digest };
+  };
+  const { digest, scoped, reason, full } = observe();
+  if (digest === null) {
+    return { kind: 'record-review', change, recorded: false, reason: reason ?? digestFailureReason(cwd) };
+  }
+  requireReviewableStatus(metadata.status);
   const files = captureFileInputs({
     review: path.join(changeDir, 'review.md'), delta: path.join(changeDir, 'delta-spec.md'),
   });
@@ -284,7 +298,11 @@ async function recordReviewProvenance(
   const date = new Date().toISOString().slice(0, 10);
   doc.set(
     'review_provenance',
-    doc.createNode({ digest, date, fingerprint_version: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE, ...(gradedBy !== undefined ? { graded_by: gradedBy } : {}) }),
+    doc.createNode({
+      digest, date, fingerprint_version: scoped?.fingerprintVersion ?? FINGERPRINT_VERSION,
+      scope: scoped?.scope ?? EVIDENCE_SCOPE, ...(scoped && { scope_digest: scoped.scopeDigest }),
+      ...(gradedBy !== undefined ? { graded_by: gradedBy } : {}),
+    }),
   );
   // The delta-spec baseline is stamped in the SAME write (REQ-SERVICES-082). Two
   // separate writes could record two different moments, and the whole point of
@@ -295,12 +313,12 @@ async function recordReviewProvenance(
   if (deltaSpecDigest !== null) {
     doc.set('delta_spec_provenance', doc.createNode({ digest: deltaSpecDigest, date }));
   }
-  const inputDigest = reviewInputDigest(digest, deltaSpecDigest, files.values.delta != null);
-  const recheckedDigest = computeChangeDigest(cwd);
-  const stable = (current: string | null) => current === digest && computeDeltaSpecDigest(changeDir) === deltaSpecDigest &&
-    files.recheck() && settings.recheck() && recheck();
-  if (inputDigest === undefined || !stable(recheckedDigest)) {
-    const hint = indexInputsHint(recheckedDigest !== null && recheckedDigest !== digest);
+  const inputDigest = reviewInputDigest(digest, deltaSpecDigest, files.values.delta != null, scoped);
+  const current = observe();
+  const stable = (now: ReturnType<typeof observe>) => now.digest === digest && now.full === full &&
+    computeDeltaSpecDigest(changeDir) === deltaSpecDigest && files.recheck() && settings.recheck() && recheck();
+  if (inputDigest === undefined || !stable(current)) {
+    const hint = captureDetail(digest, current);
     return { kind: 'record-review', change, recorded: false, reason: `review inputs changed or are unprovable${hint} — complete a valid review before recording` };
   }
   if (!matchesAcceptedReview(log, files.values.review ?? '', inputDigest)) {
@@ -311,7 +329,10 @@ async function recordReviewProvenance(
   }
   await writeChangeMetadataDoc(metadataPath, doc, change, {
     beforeCommit: () => {
-      if (!stable(computeChangeDigest(cwd))) throw new PrerequisiteError('Review inputs changed before recording', 'Repeat the review on stable inputs');
+      const latest = observe();
+      if (!stable(latest)) throw new PrerequisiteError(
+        `Review inputs changed before recording${scoped ? captureDetail(digest, latest) : ''}`, 'Repeat the review on stable inputs',
+      );
     },
   });
   return {
@@ -421,11 +442,32 @@ async function recordUnderTurn(
     const config = await readConfig(cwd);
     // A scoped record runs only the scoped command — never the full fallback the
     // assessment uses, or a key removed while queued would record a full run as scoped.
-    const command = tier === 'scoped' ? resolveScopedTestCommand(config) : resolveTestCommand(config, cwd);
+    const resolveCommand = () => tier === 'scoped' ? resolveScopedTestCommand(config) : resolveTestCommand(config, cwd);
+    const command = resolveCommand();
     const timeoutMs = command === null ? null : resolveTestTimeoutMs(config);
     if (!configBytes.equals(readFileSync(configPath))) throw new Error('Configuration changed during command resolution');
-    return { command, timeoutMs, configBytes, state: computeTestState(cwd, { config, configBytes, command }) };
+    const context = { config, configBytes, command };
+    if (config.test_evidence?.scope !== 'change') {
+      return { command, timeoutMs, configBytes, state: computeTestState(cwd, context) };
+    }
+    const { metadata, recheck } = captureChangeMetadata(metadataPath, change);
+    const observe = () => {
+      const states = computeEvidenceStates(cwd, context);
+      const { test } = states.forChange!(change, metadata.related_modules);
+      return { test, full: states.repository.digest };
+    };
+    const { test, full } = observe();
+    const beforeCommit = () => {
+      const now = observe();
+      const sameCommand = resolveCommand() === command;
+      if (full !== null && now.full === full && test.digest !== null && now.test.digest === test.digest
+          && sameCommand && recheck()) return;
+      const detail = captureDetail(sameCommand ? test.digest : null, now.test);
+      throw new PrerequisiteError(`Inputs changed before recording test success${detail}`, 'Run the full suite again on stable inputs');
+    };
+    return { command, timeoutMs, configBytes, state: test, full, recheck, beforeCommit };
   };
+  let observation: Awaited<ReturnType<typeof capture>>;
   let before: TestInputState = { digest: null, clean: null, identity: { fingerprintVersion: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE } };
 
   const finish = async (attempt: TestAttempt, result: RecordTestsResult, provenance?: Record<string, unknown>): Promise<RecordTestsResult> => {
@@ -434,20 +476,33 @@ async function recordUnderTurn(
       if (metadata.test_attempt?.id !== id) return { ...result, recorded: false, reason: 'test attempt superseded — completion cannot overwrite a newer attempt' };
       doc.set('test_attempt', doc.createNode(attempt));
       if (provenance) doc.set('test_provenance', doc.createNode(provenance));
-      await writeChangeMetadataDoc(metadataPath, doc, change);
+      const beforeCommit = attempt.outcome === 'passed' ? observation.beforeCommit : undefined;
+      await writeChangeMetadataDoc(metadataPath, doc, change, { beforeCommit });
       return result;
     } catch (error) {
       if (error instanceof MetadataWriteError) throw error;
       return { ...result, recorded: false, reason: `metadata.yaml changed during the run and no longer validates or cannot be written — re-run (${error instanceof Error ? error.message : String(error)})` };
     }
   };
+  const trace = () => {
+    const policy = TestPolicySchema.safeParse(before.identity.testPolicy);
+    return {
+      fingerprint_version: before.identity.fingerprintVersion, scope: before.identity.scope,
+      ...(before.identity.scopeDigest && { scope_digest: before.identity.scopeDigest }),
+      ...(policy.success ? { test_policy: policy.data } : {}),
+    };
+  };
   const skipped = async (outcome: TestAttempt['outcome'], reason: string, command?: string) =>
-    finish({ id, date, outcome, reason, ...tierField, ...(before.digest !== null ? { before_digest: before.digest } : {}), ...(command ? { command } : {}) }, { kind: 'record-tests', change, recorded: false, reason, ...tierField, ...(command ? { command } : {}) });
+    finish({
+      id, date, outcome, reason, ...tierField, ...(command && { command }),
+      ...(before.digest !== null && { before_digest: before.digest, ...(before.identity.scopeDigest && trace()) }),
+    }, { kind: 'record-tests', change, recorded: false, reason, ...tierField, ...(command && { command }) });
   let command: string | null;
   let timeoutMs: number | null;
-  let beforeConfig: Buffer;
-  try { const observed = await capture(); command = observed.command; timeoutMs = observed.timeoutMs; before = observed.state; beforeConfig = observed.configBytes; }
-  catch (error) {
+  try {
+    observation = await capture();
+    ({ command, timeoutMs, state: before } = observation);
+  } catch (error) {
     return skipped('unprovable', error instanceof TestTimeoutInvalid
       ? `${error.message} — ${error.suggestion}`
       : `test configuration is unreadable: ${String(error)}`);
@@ -459,28 +514,31 @@ async function recordUnderTurn(
   const run = await runSuite(command, timeoutMs);
   let after: TestInputState;
   let commandStable = false;
+  let inputsStable = false;
   try {
     const observed = await capture();
     after = observed.state;
-    commandStable = observed.command === command && observed.configBytes.equals(beforeConfig);
+    commandStable = observed.command === command && observed.configBytes.equals(observation.configBytes);
+    inputsStable = observed.full === observation.full && (observation.recheck?.() ?? true);
   } catch (error) {
     after = { ...before, digest: null, reason: `test configuration is unreadable: ${String(error)}` };
   }
-  const stable = commandStable && after.digest !== null && before.digest === after.digest
+  const stable = commandStable && inputsStable && after.digest !== null && before.digest === after.digest
     && JSON.stringify(before.identity) === JSON.stringify(after.identity);
-  const policy = TestPolicySchema.safeParse(before.identity.testPolicy);
-  const trace = { fingerprint_version: before.identity.fingerprintVersion, scope: before.identity.scope,
-    ...(policy.success ? { test_policy: policy.data } : {}) };
   const outcome: TestAttempt['outcome'] = run.timed_out ? 'timeout' : run.exit_code === null
     ? (run.error ? 'unavailable' : 'unprovable') : run.exit_code !== 0 ? 'failed' : stable ? 'passed' : 'unprovable';
+  const detail = before.identity.scopeDigest
+    ? captureDetail(commandStable ? before.digest : null, after)
+    : indexInputsHint(commandStable && after.digest !== null && after.digest !== before.digest);
   const reason = run.timed_out ? `test run timed out after ${run.timeout_ms} ms (tech_stack.test_timeout_ms sets the cap)`
     : run.interrupted_by ? `test run interrupted by ${run.interrupted_by}`
     : run.queue_abort ? QUEUE_ABORT_REASON[run.queue_abort]
     : run.signal ? `test run killed by ${run.signal}` : run.error ?? (stable ? undefined
-      : `inputs changed during test run or capture is unprovable${indexInputsHint(commandStable && after.digest !== null && after.digest !== before.digest)} — re-run against stable inputs`);
+      : `inputs changed during test run or capture is unprovable${detail} — re-run against stable inputs`);
   // An aborted run carries no command of its own: the one that was resolved is the record.
   const ran = run.command === '' ? command : run.command;
-  const attempt: TestAttempt = { id, date, outcome, ...tierField, ...trace, command: ran, before_digest: before.digest,
+  const proof = trace();
+  const attempt: TestAttempt = { id, date, outcome, ...proof, ...tierField, command: ran, before_digest: before.digest,
     ...(after.digest !== null ? { after_digest: after.digest } : {}),
     ...(run.exit_code !== null ? { exit_code: run.exit_code } : {}),
     ...(run.signal ? { signal: run.signal } : {}), ...(reason ? { reason } : {}),
@@ -488,7 +546,7 @@ async function recordUnderTurn(
   // Nonzero is durable even when after-capture fails; only certified success clears it.
   const recorded = outcome === 'passed' || outcome === 'failed';
   const provenance = recorded ? { command: ran, exit_code: run.exit_code, digest: before.digest, date,
-    ...trace, ...tierField, attempt_id: id } : undefined;
+    ...proof, ...tierField, attempt_id: id } : undefined;
   return finish(attempt, { kind: 'record-tests', change, recorded, command: ran, ...tierField,
     exitCode: run.exit_code, treeChangedDuringRun: !stable, ...(reason ? { reason } : {}),
     ...(run.interrupted_by ? { interruptedBy: run.interrupted_by } : {}) }, provenance);

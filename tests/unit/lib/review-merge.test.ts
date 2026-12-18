@@ -39,6 +39,13 @@ it('distinguishes an absent delta from an unprovable review input', () => {
   expect(reviewInputDigest('repo', null, true)).toBeUndefined();
   expect(reviewInputDigest('repo', 'delta', false)).toBeUndefined();
   expect(reviewInputDigest(null, null, false)).toBeUndefined();
+  const proof = { fingerprintVersion: 'change-review-v1', scope: 'change-inputs-v1', scopeDigest: 'a'.repeat(64) };
+  const scoped = reviewInputDigest('repo', null, false, proof);
+  expect(scoped).toBeDefined();
+  expect(scoped).not.toBe(absent);
+  expect(reviewInputDigest('repo', 'delta', true, proof)).not.toBe(scoped);
+  expect(reviewInputDigest('repo', null, false, { ...proof, scopeDigest: undefined })).toBeUndefined();
+  expect(reviewInputDigest('repo', null, false, { ...proof, fingerprintVersion: 'change-test-v1' })).toBeUndefined();
 });
 
 describe('Repro JSON storage preserves legal commands (issue #444)', () => {

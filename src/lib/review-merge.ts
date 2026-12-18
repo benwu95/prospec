@@ -20,7 +20,8 @@ import {
 } from './markdown-table.js';
 import { trimTrailingNewlines } from './markdown-fences.js';
 import { EMPTY_TEST_FAILURE_STREAK, type TestFailureStreak } from '../types/cascade.js';
-import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type QualityLogEntry } from '../types/change.js';
+import { recognizedEvidenceScope } from '../types/evidence-scope.js';
+import { CHANGE_EVIDENCE_SCOPE, EVIDENCE_SCOPE, FINGERPRINT_VERSION, type TestEvidenceIdentity, type QualityLogEntry } from '../types/change.js';
 import { canonicalDigest } from './escalation.js';
 import { PrerequisiteError } from '../types/errors.js';
 
@@ -666,8 +667,14 @@ export function reviewArtifactDigest(content: string): string {
   return canonicalDigest(withReviewReceipt(content));
 }
 
-export function reviewInputDigest(repository: string | null, delta: string | null, deltaPresent: boolean): string | undefined {
+export function reviewInputDigest(
+  repository: string | null, delta: string | null, deltaPresent: boolean, scoped?: TestEvidenceIdentity,
+): string | undefined {
   if (repository === null || deltaPresent !== (delta !== null)) return undefined;
+  if (scoped) {
+    if (recognizedEvidenceScope(scoped, 'review') !== CHANGE_EVIDENCE_SCOPE) return undefined;
+    return canonicalDigest({ version: scoped.fingerprintVersion, scope: scoped.scope, scope_digest: scoped.scopeDigest, repository, delta });
+  }
   return canonicalDigest({ version: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE, repository, delta });
 }
 

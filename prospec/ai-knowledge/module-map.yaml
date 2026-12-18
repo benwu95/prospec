@@ -4,12 +4,11 @@
 modules:
   - name: types
     description: Zod schemas, error hierarchy, skill definitions and host invocation
-      profiles, Constitution rule types, the station I/O contracts the cli-first
-      skills speak (review findings, verify dimension registry, lesson upsert,
-      validate kinds), and the canonical index-table column and
-      knowledge-token-budget contracts, plus numeric token/cost interfaces.
-      Terminal history contracts separate source origin, canonical storage and
-      partial outcomes.
+      profiles, Constitution rule types, evidence and station contracts (review
+      findings, verify dimension registry, lesson upsert, validate kinds), and
+      the canonical index-table column and knowledge-token-budget contracts,
+      plus numeric token/cost interfaces. Terminal history contracts separate
+      source origin, canonical storage and partial outcomes.
     paths:
       - src/types
     keywords:
@@ -64,15 +63,15 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-18T06:10:49.872Z
-    source_digest: source-v1:617083bab24b386d0fa5fdc05cbadb42a36d542180d09f50050e7d3be07bc589
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:c919f1987c6408bc4c4126a253add519b4163c66fd08c99dc40133605500232f
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
-      rendering, scanning, token estimation and cost arithmetic, the zero-LLM
-      drift engine (collectors + evaluators), Constitution rule parsing, the
-      test-command runner, knowledge readers, multi-language manifest parsers,
-      and the I/O-free station engines (markdown-table, delegated-evidence,
-      verify grade, review-merge, lessons-ledger, artifact validators,
+      rendering, scanning, token estimation and cost arithmetic, the drift
+      engine, scoped evidence, Constitution rule parsing, the test-command
+      runner, knowledge readers, multi-language manifest parsers, and the
+      I/O-free station engines (markdown-table, delegated-evidence, verify
+      grade, review-merge, lessons-ledger, artifact validators,
       review-circuit-breaker, lens-yield). Terminal history resolves registered
       worktree roots and verifies bundle publication and preservation integrity.
     paths:
@@ -97,6 +96,7 @@ modules:
       - token-accounting
       - drift-checker
       - drift-sources
+      - test_evidence
       - size-ratchet
       - spec-headings
       - spec-slices
@@ -143,16 +143,16 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-18T10:25:48.527Z
-    source_digest: source-v1:196e6f1d3e86a9208622c79b09bf6dcf83f32a32dc742b62832f50c878f039a6
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:a539a2029ce8fad1a68e23694ecd18f37e63aa4c352a400eb9015dd16bbab359
   - name: services
     description: One `execute()` service per command, shared agent guidance — init /
       quickstart / upgrade, knowledge init + update, change story / plan / tasks
       / log / status / scale / progress, review merge, verify record, learn,
       validate, archive + spec-sync + finalize (final counters and product map),
-      agent-sync, drift check (record-review / record-tests / auto-draft modes),
-      auto-draft, and the read-only MCP server. History import preserves legacy
-      bundles in shared terminal storage while workflow and spec writes remain
+      agent-sync, drift checks and scoped evidence recording, auto-draft, and
+      the read-only MCP server. History import preserves legacy bundles in
+      shared terminal storage while workflow and spec writes remain
       source-local.
     paths:
       - src/services
@@ -208,14 +208,13 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-18T06:38:41.885Z
-    source_digest: source-v1:f052e0c351f5451f59f04eb777b167c671c9e0a442873e5ef780592ef5d5dfa2
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:153d5c819ca0ca8bba54b1c5bdfba1dccde4bd849c04da5ad1be09aeae5ec2b0
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
-      formatters that parse → call one service → format output; the cli-first
-      station commands each add one command/formatter pair, never logic. History
-      paths/import expose canonical storage and archive finalize accepts exact
-      bundle identities.
+      formatters for service results and evidence scopes. Keep logic in
+      services. History paths/import expose canonical storage and archive
+      finalize accepts exact bundle identities.
     paths:
       - src/cli
     keywords:
@@ -254,17 +253,16 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-18T10:25:48.527Z
-    source_digest: source-v1:7048ccacb61c242856ed654225715094eef1b3e26d4ef052206a47a0ea9d0bbb
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:f801649d27cd6977b0636550ef3edb1c04c05e9462de37675bbec2a44c308a9b
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
       entry guidance, 12 shared partials, 27 references, 1 agent-config, 5
       change, 16 init/knowledge (78 `.hbs` templates) — the source of every
-      generated skill, README, and index; every skill delegates its
-      deterministic steps to the CLI behind the shared `_cli-probe` partial.
-      Terminal-history guidance uses CLI-reported roots and identities with
-      explicit legacy import. Archive finalization refreshes counters and the
-      product map after semantic graduation.
+      generated skill, README and index. Evidence guidance shares the CLI
+      `_cli-probe` partial. Terminal-history guidance uses CLI-reported roots
+      and identities with explicit legacy import. Archive finalization refreshes
+      counters and the product map after semantic graduation.
     paths:
       - src/templates
     keywords:
@@ -312,15 +310,15 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-18T07:07:07.648Z
-    source_digest: source-v1:726eff17358de667b377d2bf404867b37f441bea32544fa83af1f480c975465f
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:7d8f33f0cdf4c4d9609b13d2a444c54367dfe0b2a56d1985386ebdeea663e4c1
   - name: tests
-    description: 4-layer test suite — 380 files, 10,703 tests (unit 7445 + contract
-      2453 + integration 357 + e2e 448). Covers format and public-document
+    description: 4-layer test suite — 385 files, 10,793 tests (unit 7514 + contract
+      2463 + integration 366 + e2e 450). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
-      engine, retained workflow/startup guards, and the MCP protocol over
-      in-memory transport. Real-worktree history fixtures cover publication
-      faults, origin isolation and retained bundle inventories.
+      engine, scoped evidence, workflow guards and MCP over in-memory transport.
+      Real-worktree history fixtures cover publication faults, origin isolation
+      and retained bundle inventories.
     paths:
       - tests
     keywords:
@@ -362,5 +360,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-18T10:25:48.527Z
-    source_digest: source-v1:4da7524837b47e26553c496711fe76d094a7be9f5248198cd9f4a8b14309f67e
+    last_verified: 2026-12-18T15:28:19.355Z
+    source_digest: source-v1:5ce0c822d0593c50e1b8a684636f5b8c7587564e52993402264b6b466288b66d

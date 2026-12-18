@@ -51,6 +51,29 @@ function emptyResult(overrides: Partial<ArchiveResult> = {}): ArchiveResult {
 }
 
 describe('archive-output', () => {
+  it('keeps per-target scope on the same stream as the outcome even when quiet', () => {
+    const result = emptyResult({
+      dryRun: true,
+      archived: [{ name: 'preview', sourcePath: '/p', archivePath: '/a', summaryGenerated: true }],
+      refused: [{ name: 'refused', status: 'verified', reason: 'stale' }],
+      skipped: ['skipped', 'constructor'],
+      evidenceScopes: {
+        preview: { configured: 'change', review: 'change-inputs-v1', test: 'change-inputs-v1' },
+        refused: { configured: 'change', review: 'unsupported', test: 'missing' },
+        skipped: { configured: 'change', review: 'missing', test: 'missing' },
+      },
+    });
+    formatArchiveOutput(result, 'quiet');
+    expect(stdout()).toBe('');
+    expect(stderr()).toMatch(/refused .*configured=change · review=unsupported · test=missing/);
+    expect(stderr()).toMatch(/skipped .*configured=change · review=missing · test=missing/);
+    expect(stderr()).not.toContain('change-inputs-v1');
+    expect(stderr()).toContain('skipped constructor — archive failed');
+    formatArchiveOutput(result, 'normal');
+    expect(stdout()).toMatch(/preview.*configured=change · review=change-inputs-v1 · test=change-inputs-v1/);
+    expect(stdout()).not.toContain('missing');
+  });
+
   it('names and sanitizes the unclosed-fence source with an actionable remedy', () => {
     formatArchiveOutput(emptyResult({ refusedRequirements: [{ kind: 'unclosed-fence', feature: 'demo', reqId: 'REQ-DEMO-002', sourcePath: '/specs/\u001b[31mdemo.md' }] }), 'normal');
     expect(stderr()).toContain('unclosed code fence');

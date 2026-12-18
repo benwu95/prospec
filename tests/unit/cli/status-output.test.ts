@@ -34,6 +34,17 @@ const ROUTED: StatusReport = {
 };
 
 describe('status-output', () => {
+  it('keeps scoped provenance labels informational and quiet', () => {
+    const scoped: StatusReport = { ...ROUTED, changes: [{ ...ROUTED.changes[0]!, evidenceScope: {
+      configured: 'change', review: 'unsupported', test: 'missing', review_exemption: 'proven-backfill',
+    } }] };
+    formatStatusOutput(scoped, 'quiet');
+    expect(logSpy).not.toHaveBeenCalled();
+    formatStatusOutput(scoped, 'normal');
+    expect(output()).toContain('configured=change · review=unsupported · test=missing · review exemption=proven-backfill');
+    expect(output()).not.toMatch(/PASS|fresh|Reused/);
+  });
+
   it('prints nothing in quiet mode', () => {
     formatStatusOutput(ROUTED, 'quiet');
     expect(logSpy).not.toHaveBeenCalled();

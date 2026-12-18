@@ -42,7 +42,7 @@ import { assessCurrentDrift, assessCurrentTestEvidence } from '../lib/drift-asse
 import { INDEX_INPUTS_HINT } from '../lib/drift-checker.js';
 import { adjudicateChangeCheck, mapCheckStatusToVerdict } from '../lib/change-gate.js';
 import { auditConstitution, assessConstitutionApplicability, type ConstitutionMachineLedgerEntry } from '../lib/constitution-audit.js';
-import type { DriftCheckId } from '../types/drift-report.js';
+import { changeEntry, type DriftCheckId } from '../types/drift-report.js';
 import {
   computeGrade,
   resultForGrade,
@@ -55,6 +55,8 @@ import { todayIso } from '../lib/date-utils.js';
 import { resolveChange } from './change-resolver.js';
 import { admitSettlement, consumeSettlement, readTickets, delegationAttemptInputs, type DelegationSettlement } from '../lib/delegation.js';
 import { assessVerificationContext } from '../lib/verification-context.js';
+import { describeEvidenceScope } from '../lib/evidence-scope.js';
+import { evidenceScopeLabel, type EvidenceScope } from '../types/evidence-scope.js';
 import {
   assessRequirementCompliance,
   type RequirementAssessmentResult,
@@ -102,6 +104,7 @@ export interface VerifyRecordResult {
   /** Repo-relative `verify.md` path, when this run recorded verification evidence. */
   evidencePath?: string;
   testReuse?: TestEvidenceReuse;
+  evidenceScope?: EvidenceScope;
   /** Summary of requirement coverage (e.g. '18/18'), if applicable. */
   coverageSummary?: string;
   /** How this run's verify delegations settled (REQ-SERVICES-121). */
@@ -401,6 +404,8 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   const { doc, metadata } = readChangeMetadata(metadataPath, changeName);
   requireReviewableStatus(metadata.status);
   const provenBackfill = isProvenBackfill(path.dirname(metadataPath), metadata.scale);
+  const evidenceScope = describeEvidenceScope(parsedConfig?.test_evidence?.scope, metadata, { provenBackfill });
+  const scopeNote = evidenceScope ? ` — ${evidenceScopeLabel(evidenceScope)}` : '';
   const notApplicableMachine = provenBackfill ? ['task-completion'] : [];
   const backfillHonestyWarning = metadata.scale === 'backfill' && !provenBackfill
     ? '`scale: backfill` claimed but no backfill-draft.md — graded as standard' : undefined;
@@ -441,7 +446,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     liveContextAssessment = assessVerificationContext(cwd, changeName);
     if (liveContextAssessment.context.context_id !== deltaInput.context_id) {
       throw new PrerequisiteError(
-        `Verification context is stale or changed since grading: graded context_id "${deltaInput.context_id}" does not match current repository/spec context_id "${liveContextAssessment.context.context_id}"`,
+        `Verification context is stale or changed since grading: graded context_id "${deltaInput.context_id}" does not match current repository/spec context_id "${liveContextAssessment.context.context_id}"${scopeNote}`,
         `Inputs (spec, proposal, baseline, tests, or code) changed; re-run verify context and re-grade${
           typeof savedContextJson?.snapshot?.digest === 'string' && savedContextJson.snapshot.digest !== liveContextAssessment.context.snapshot.digest
             ? ` (the repository snapshot moved: ${INDEX_INPUTS_HINT})` : ''}`,
@@ -562,6 +567,9 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   // test-provenance passes a proven backfill whose run is absent or stale; that
   // exemption is not test evidence, so the tests dimension stays ungraded.
   const backfillTests = provenBackfill ? await assessCurrentTestEvidence(cwd, changeName) : undefined;
+  if (evidenceScope && backfillTests?.decision.verdict === 'exempt') {
+    evidenceScope.test_exemption = backfillTests.decision.exemption;
+  }
   const backfillTestsExempt = backfillTests?.decision.verdict === 'exempt'
     && backfillTests.decision.exemption === 'proven-backfill' ? backfillTests.decision.reason : undefined;
 
@@ -630,11 +638,11 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     const reviewGate = adjudicateChangeCheck(report, 'review-provenance', changeName);
     if (reviewGate.status !== 'pass') {
       throw new PrerequisiteError(
-        reviewGate.status === 'unprovable'
+        (reviewGate.status === 'unprovable'
           ? `review-provenance is unprovable for this change — ${reviewGate.reason}`
           : reviewGate.status === 'skipped'
             ? `review-provenance is skipped (${reviewGate.reason}) — this change has no provable review baseline`
-            : `review-provenance FAILs — this change has no current review baseline${reviewGate.findings.length > 0 ? `: ${reviewGate.findings.map((f) => f.detail).join(' / ')}` : ''}`,
+            : `review-provenance FAILs — this change has no current review baseline${reviewGate.findings.length > 0 ? `: ${reviewGate.findings.map((f) => f.detail).join(' / ')}` : ''}`) + scopeNote,
         'Run `prospec-review`, then `prospec check --record-review`, before recording the verify verdict',
       );
     }
@@ -664,7 +672,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   });
 
   const testReuse = machineDimensions.some((d) => d.name === 'tests' && d.result === 'PASS')
-    ? report.test_evidence?.[changeName] : undefined;
+    ? changeEntry(report.test_evidence, changeName) : undefined;
 
   // Gate D1 — a judgment dimension may not be graded more leniently than its
   // machine counterpart's finding. A report FAIL/WARN floors the judgment; a
@@ -780,6 +788,9 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
 
 
   const blocks: EvidenceBlock[] = [];
+  if (evidenceScope) {
+    blocks.push({ key: 'evidence-scope', heading: 'Evidence scope', body: evidenceScopeLabel(evidenceScope) });
+  }
   if (testReuse) {
     const json = JSON.stringify(testReuse, null, 2).replace(/</g, '\\u003c');
     blocks.push({ key: 'tests', heading: 'tests — PASS', body: `Original successful test run reused:\n\n\`\`\`json\n${json}\n\`\`\`` });
@@ -1002,6 +1013,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     gradeGraduates: gradeAdvancesStatus(grade),
     evidencePath,
     ...(testReuse ? { testReuse } : {}),
+    ...(evidenceScope && { evidenceScope }),
     coverageSummary: coverageSummaryStr,
     ...(selfVerifiedCap !== undefined ? { selfVerifiedCap } : {}),
     delegation: await consumeSettlement(path.join(cwd, '.prospec', 'changes', changeName), settlement),

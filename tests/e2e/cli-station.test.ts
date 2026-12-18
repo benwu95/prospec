@@ -714,6 +714,63 @@ quality_log:
       expect(await fs.promises.readFile(reviewMd, 'utf-8')).toBe(afterR2);
     });
 
+    describe('change scope reporting', () => {
+      const verify = ['verify', 'record', '--dimension', 'delta-spec-compliance=PASS',
+        '--dimension', 'constitution=PASS', '--dimension', 'design=not-applicable', '--graded-by', 'fresh-subagent'];
+      const archive = ['archive', 'my-change', '--dry-run'];
+
+      function enableScope() {
+        const file = path.join(tmpDir, '.prospec.yaml');
+        const config = parseDocument(fs.readFileSync(file, 'utf8'));
+        config.set('test_evidence', { scope: 'change', base: 'refs/heads/evidence-base' });
+        fs.writeFileSync(file, config.toString());
+        gitIn(tmpDir, 'branch', 'evidence-base');
+      }
+
+      it('identifies stored repository evidence on status and both provenance refusals', async () => {
+        await initChange();
+        await enterQuickTasks(tmpDir, 'my-change');
+        await recordCliEvidence(tmpDir, 'my-change');
+        const initial = await runCli(verify);
+        expect(initial.exitCode, initial.stderr).toBe(0);
+        expect(initial.stdout).not.toContain('configured=');
+        enableScope();
+        const labels = 'configured=change · review=repository-inputs-v2 · test=repository-inputs-v2';
+        const status = await runCli(['status']);
+        expect(status.stdout).toContain(labels);
+        expect(status.stdout).not.toContain('Reused test evidence');
+        for (const args of [verify, [...archive, '--quiet']]) {
+          const refused = await runCli(args);
+          expect(refused.exitCode).toBe(1);
+          expect(refused.stderr).toContain(labels);
+          expect(refused.stderr).toContain('review-provenance');
+          expect(refused.stdout).toBe('');
+        }
+      });
+
+      it('reports scoped records in context, verify, archive preview and the actual move', async () => {
+        const dir = await initChange();
+        await enterQuickTasks(tmpDir, 'my-change');
+        gitIn(tmpDir, 'commit', '--allow-empty', '-qm', 'base');
+        enableScope();
+        expect(JSON.parse((await runCli(['status', '--json'])).stdout).changes[0].evidenceScope)
+          .toEqual({ configured: 'change', review: 'missing', test: 'missing' });
+        await recordCliEvidence(tmpDir, 'my-change');
+        const labels = 'configured=change · review=change-inputs-v1 · test=change-inputs-v1';
+        for (const args of [['status'], ['verify', 'context'], verify, archive, ['archive', 'my-change']]) {
+          const result = await runCli(args);
+          expect(result.exitCode, result.stderr).toBe(0);
+          expect(result.stdout).toContain(labels);
+          if (args === verify) {
+            expect(result.stdout).toContain('Reused test evidence');
+            expect(fs.readFileSync(path.join(dir, 'verify.md'), 'utf8')).toContain(labels);
+          }
+          if (args === archive) expect(fs.existsSync(dir)).toBe(true);
+        }
+        expect(fs.existsSync(dir)).toBe(false);
+      });
+    });
+
     it('verify record refuses absent current review even without a saved report', async () => {
       await initChange();
       // review-provenance audits implemented changes; an input edit after the recorded

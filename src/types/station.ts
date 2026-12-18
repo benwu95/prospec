@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { EvidenceScopeSchema, type TestEvidenceExemption } from './evidence-scope.js';
+import type { TestInputState } from './drift-report.js';
 import {
   CANDIDATE_IDS,
   CHANGE_SCALES,
@@ -220,8 +222,7 @@ export const REVIEW_MERGE_TEST_EVIDENCE_POLICY: TestEvidencePolicy = { acceptedT
 
 export const TEST_EVIDENCE_VERDICTS = ['pass', 'exempt', 'refuse'] as const;
 export type TestEvidenceVerdict = (typeof TEST_EVIDENCE_VERDICTS)[number];
-export const TEST_EVIDENCE_EXEMPTIONS = ['no-command', 'proven-backfill'] as const;
-export type TestEvidenceExemption = (typeof TEST_EVIDENCE_EXEMPTIONS)[number];
+export { TEST_EVIDENCE_EXEMPTIONS, type TestEvidenceExemption } from './evidence-scope.js';
 
 /** The latest `test_attempt` as the gate reads it. */
 export interface TestEvidenceAttempt {
@@ -311,6 +312,7 @@ export interface TestGateOutcome {
  *  recheck that re-reads the observed inputs (metadata bytes, draft, config,
  *  snapshot) so a gate never writes on a verdict its inputs have outrun. */
 export interface CurrentTestEvidenceAssessment {
+  scopedReview?: TestInputState;
   facts: TestEvidenceFacts;
   decision: TestEvidenceDecision;
   recheck(): boolean;
@@ -535,6 +537,7 @@ export const VerificationContextSnapshotSchema = z.strictObject({
 });
 
 export const VerificationContextSchema = z.strictObject({
+  evidence_scope: EvidenceScopeSchema.optional(),
   version: z.literal(1),
   change_name: z.string().min(1),
   scale: z.enum(CHANGE_SCALES),

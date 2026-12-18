@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { inspect } from 'node:util';
 import { z } from 'zod';
-import { TestPolicySchema, type TestPolicy, type TestTier } from '../types/change.js';
+import { KnowledgeTestPolicySchema, type KnowledgeTestPolicy, type TestTier } from '../types/change.js';
 import {
   ProspecConfigSchema,
   DEFAULT_ARTIFACT_LANGUAGE,
@@ -118,7 +118,7 @@ function configPathTopologyIssue(baseDir: string, projectDir: string): string | 
   return null;
 }
 
-export function resolveTestEvidencePolicy(config: ProspecConfig, cwd: string): TestPolicy | undefined {
+export function resolveTestEvidencePolicy(config: ProspecConfig, cwd: string): KnowledgeTestPolicy | undefined {
   if (config.test_evidence?.exclude_knowledge !== true) return undefined;
   const root = fs.realpathSync.native(cwd);
   const target = resolveBasePaths(config, root).knowledgePath;
@@ -126,7 +126,7 @@ export function resolveTestEvidencePolicy(config: ProspecConfig, cwd: string): T
   if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Error('Knowledge exclusion must be a strict descendant of the project root');
   }
-  const policy = TestPolicySchema.parse({ version: 1, excluded_path: relative.split(path.sep).join('/') });
+  const policy = KnowledgeTestPolicySchema.parse({ version: 1, excluded_path: relative.split(path.sep).join('/') });
   if (policy.excluded_path === CONFIG_FILENAME) {
     throw new Error('Knowledge exclusion must not cover .prospec.yaml');
   }
@@ -140,7 +140,7 @@ export function resolveTestEvidencePolicy(config: ProspecConfig, cwd: string): T
   const last = chain.existing.at(-1);
   const deepest = last === undefined ? root : fs.realpathSync.native(last);
   const resolved = path.join(deepest, ...segments.slice(chain.existing.length));
-  return TestPolicySchema.parse({ ...policy, excluded_path: path.relative(root, resolved).split(path.sep).join('/') });
+  return KnowledgeTestPolicySchema.parse({ ...policy, excluded_path: path.relative(root, resolved).split(path.sep).join('/') });
 }
 
 /**

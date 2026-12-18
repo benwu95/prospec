@@ -24,17 +24,23 @@ This display artifact preserves legacy readability. Snapshot trace adds version/
 
 ## `test_evidence` — optional certified reuse diagnostics
 
-`test_evidence[changeName]` carries the certified original run:
+`test_evidence[changeName]` carries the certified original full-suite run. For Knowledge exclusion, expect a resolved path.
 
 ```json
 {"attempt_id": "run-1", "date": "2026-07-28", "command": "node --test", "exit_code": 0, "test_policy": {"version": 1, "excluded_path": "prospec/ai-knowledge"}, "reason": "Compatible effective inputs; Knowledge excluded by policy"}
 ```
 
-With `test_evidence.reuse_full_run: true`, a certified full run of the same change under unchanged inputs and command carries `"test_policy": {"version": 1, "reuse": "full-run"}` instead; Knowledge stays in its digest and a scoped run never qualifies.
+Under default repository scope with `test_evidence.reuse_full_run: true`, a certified full run of the same change under unchanged inputs and command carries `"test_policy": {"version": 1, "reuse": "full-run"}` instead. Knowledge stays in its digest and a scoped run never qualifies.
+
+For change scope, expect a digest identifying this target's selection.
+
+```json
+{"attempt_id": "run-2", "date": "2026-07-29", "command": "node --test", "exit_code": 0, "test_policy": {"version": 2, "scope_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "reason": "Compatible change inputs"}
+```
 
 Require the target in `test-provenance`'s `subjects` too. Missing/skipped/exempt/unenumerated evidence never certifies reuse. The reason certifies input compatibility, not Knowledge-only differences; metadata stays unchanged.
 
-`change_digest`/`snapshot` still include Knowledge; check IDs and `structural.knowledge_health` are unchanged.
+`change_digest`/`snapshot` cover the full repository including Knowledge; check IDs and `structural.knowledge_health` are unchanged.
 
 ## `structural.checks[]` — one entry per check, keyed by `id`
 

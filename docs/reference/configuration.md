@@ -87,19 +87,31 @@ Skill and reference budgets ship with Prospec: **12,500 tokens per skill** and *
 
 | Field | Type | Default / required | Description |
 | --- | --- | --- | --- |
-| `test_evidence.exclude_knowledge` | boolean | `false` | Allows certified test evidence reuse across Knowledge-only changes. Enable only when the project's tests do not read Knowledge. |
-| `test_evidence.scoped_command` | string | absent | A command that runs only the tests a change affects. `prospec check --record-tests --scoped` runs it and records `tier: scoped`, which `prospec review merge` accepts; `implemented`, `test-provenance` and verify still require a full `tech_stack.test_command` run. Must be non-empty when set. |
-| `test_evidence.reuse_full_run` | boolean | `false` | Lets verify cite this change's certified full run instead of re-running the suite, when the inputs (Knowledge included) and the resolved command are unchanged since that run. A scoped run never qualifies. |
+| `test_evidence.scope` | string | `repository` | Selects the inputs for both review and test evidence. Choose `repository` or `change`. |
+| `test_evidence.exclude_knowledge` | boolean | `false` | Enable only under `repository` when tests never read Knowledge. Applies to tests alone. |
+| `test_evidence.base` | string | Required and valid only for `change` | Full direct ref under `refs/heads/` or `refs/remotes/` pointing to a commit. |
+| `test_evidence.dependencies` | string[] | `[]` for `change` only | List shared files in the git index by exact project-relative POSIX path. Globs, directories and Prospec bookkeeping files are ineligible. |
+| `test_evidence.scoped_command` | string | absent | A command that runs only the tests a change affects. `prospec check --record-tests --scoped` runs it and records `tier: scoped`, which `prospec review merge` accepts. `implemented`, `test-provenance` and verify still require a full `tech_stack.test_command` run. Must be non-empty when set. |
+| `test_evidence.reuse_full_run` | boolean | `false` | Under the default repository scope, lets verify cite this change's certified full run instead of re-running the suite, when the inputs (Knowledge included) and the resolved command are unchanged since that run. A scoped run never qualifies. |
 
-A scoped run goes through the same test queue and records into the same single `test_attempt`/`test_provenance`, so a green scoped run replaces an earlier full failure until the next full run; a scoped command does not replace a full one — configure a resolvable `tech_stack.test_command` as well.
+In either scope, only an explicit `--scoped` runs the partial suite. It uses the same queue and the same `test_attempt` and `test_provenance` records. Even if a green scoped run replaces an earlier full failure, verify still requires a passing full run with a resolvable `tech_stack.test_command`.
 
-`reuse_full_run` keeps the default `snapshot-v2` identity and records nothing new: a passing gate additionally reports `test_policy: {version: 1, reuse: "full-run"}` when the latest full attempt is linked to the provenance, both share a date, and the recorded, attempted and currently resolved commands match. `.prospec.yaml` is itself a repository input, so turning the key on or off makes the existing record stale — the first verify after the switch still runs the suite. The record does not capture toolchain versions (Node, global tools); re-run with `--record-tests` after such a change, and keep pre-merge CI.
+Under the default repository scope, `reuse_full_run` keeps the `snapshot-v2` identity and records nothing new. A passing gate additionally reports `test_policy: {version: 1, reuse: "full-run"}` when the latest full attempt is linked to the provenance, both share a date, and the recorded, attempted and currently resolved commands match. `.prospec.yaml` is itself a repository input, so turning the key on or off makes the existing record stale — the first verify after the switch still runs the suite. The record does not capture toolchain versions (Node, global tools). Re-run with `--record-tests` after such a change, and keep pre-merge CI.
 
-For `exclude_knowledge`, absent or `false` preserves the full input scope. With `true`, the excluded directory is `{paths.base_dir}/ai-knowledge`; its existing directory ancestors must be readable ordinary directories, not symlinks. Unsafe or unprovable paths are refused.
+By default Prospec checks repository-wide inputs. To reuse test results across Knowledge-only changes, set `exclude_knowledge: true`. This excludes `{paths.base_dir}/ai-knowledge` from test inputs. Its existing directory ancestors must be readable ordinary directories. The CLI refuses unsafe or unprovable paths, including symlinks. Review still covers Knowledge.
 
-The opt-in identity is `test-inputs-v1` / `repository-inputs-without-knowledge-v1`, with `test_policy: {version: 1, excluded_path: <project-relative path>}` on both attempt and provenance. Changing the policy, config bytes, resolved command or any retained input invalidates the evidence; missing or unknown identities require a real run.
+To narrow both kinds of evidence by change, use the following alternative. Substitute your project's base and shared files.
 
-Knowledge remains in review and verification-context snapshots. Knowledge checks, document review and project-defined pre-merge CI still apply. Explicit `--record-tests` never reuses certified evidence, and a newer failed or unfinished attempt cannot revive an older PASS. The [CLI evidence reference](./cli-reference.md#review-and-test-evidence) explains certification, target enumeration and verify's reuse gate.
+```yaml
+test_evidence:
+  scope: change
+  base: refs/remotes/origin/main
+  dependencies: [package.json]
+```
+
+Use a full Git history with a unique merge base between `HEAD` and `base`. All changes in one worktree share the Git diff from that ancestor to the working tree. Prospec adds the target's explicitly declared `related_modules` paths and the dependency files above. Declare `[]` if there are no related modules. Unprovable scope or a missing dependency prevents certification.
+
+Ensure the resolved command runs the full suite. Undeclared inputs outside the selection can affect results without invalidating evidence. Revalidate after changes to scope, configuration bytes or selected inputs. Change scope uses its own reuse policy even when `reuse_full_run` is enabled. All policies permit reuse only for a certified full run of this target. Explicit `--record-tests` never reuses a result, and a newer failed or unfinished attempt cannot revive an older PASS. Keep the full verification context current, check Knowledge, review documents and run full pre-merge CI independently. See the [CLI evidence reference](./cli-reference.md#review-and-test-evidence).
 
 ## Workflow
 

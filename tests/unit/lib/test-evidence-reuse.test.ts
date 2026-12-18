@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateChangeTestEvidence, evaluateTestProvenance } from '../../../src/lib/drift-checker.js';
+import { DriftReportSchema } from '../../../src/types/drift-report.js';
 import { adjudicateChangeCheck } from '../../../src/lib/change-gate.js';
 import type { TestProvenanceSource } from '../../../src/lib/drift-sources.js';
 import { readTestEvidenceRecord } from '../../../src/lib/drift-sources.js';
@@ -18,6 +19,29 @@ const facts = (): TestEvidenceFacts => ({
 });
 
 describe('certified opt-in test evidence', () => {
+  it('binds every change evidence record to one supported policy and run', () => {
+    const scopeDigest = 'f'.repeat(64);
+    const descriptor = { version: 2, scope_digest: scopeDigest };
+    const proof = { fingerprintVersion: 'change-test-v1', scope: 'change-inputs-v1', scopeDigest, testPolicy: descriptor };
+    const input = facts();
+    input.currentIdentity = input.recordedIdentity = input.latestAttempt!.identity = proof;
+    expect(evaluateChangeTestEvidence(input)).toMatchObject({ verdict: 'pass', reuse: { test_policy: descriptor } });
+    for (const mutation of [identity, undefined, { ...proof, scopeDigest: undefined },
+      { ...proof, testPolicy: { ...descriptor, extra: true } }, { ...proof, scopeDigest: 'a'.repeat(64) },
+      { ...proof, fingerprintVersion: 'snapshot-v2' }, { ...proof, scope: 'repository-inputs-v2' }]) {
+      for (const altered of [{ ...input, currentIdentity: mutation }, { ...input, recordedIdentity: mutation },
+        { ...input, latestAttempt: { ...input.latestAttempt!, identity: mutation } }]) {
+        expect(evaluateChangeTestEvidence(altered).verdict).toBe('refuse');
+      }
+    }
+    input.currentDigest = null;
+    input.snapshotReason = 'invalid base';
+    input.currentIdentity = { ...proof, testPolicy: undefined };
+    expect(evaluateChangeTestEvidence(input)).toMatchObject({ verdict: 'refuse', reason: expect.stringContaining('invalid base') });
+    input.recordedExitCode = 2;
+    expect(evaluateChangeTestEvidence(input)).toMatchObject({ verdict: 'refuse', knownFailure: true });
+  });
+
   it('reports the original run without mutating its facts', () => {
     const input = facts(); const before = structuredClone(input);
     expect(evaluateChangeTestEvidence(input)).toEqual({ verdict: 'pass', attemptId: 'original', reuse: {
@@ -54,6 +78,10 @@ describe('certified opt-in test evidence', () => {
   });
   it('reads identity and original run fields through the shared metadata mapping', () => {
     const trace = { fingerprint_version: TEST_FINGERPRINT_VERSION, scope: TEST_EVIDENCE_SCOPE, test_policy: policy };
+    const missingPolicy = readTestEvidenceRecord({ test_provenance: { ...trace, test_policy: undefined } });
+    expect(missingPolicy.versionSupported).toBe(true);
+    expect(evaluateChangeTestEvidence({ ...facts(), recordedIdentity: missingPolicy.recordedIdentity }))
+      .toMatchObject({ verdict: 'refuse', reason: expect.stringMatching(/^incompatible test evidence policy/) });
     const record = readTestEvidenceRecord({
       test_provenance: { ...trace, digest: 'digest', exit_code: 0, command: 'node test.cjs', date: '2026-10-13', attempt_id: 'original' },
       test_attempt: { ...trace, id: 'original', outcome: 'passed', date: '2026-10-13' },
@@ -84,6 +112,24 @@ it.each([false, true])('preserves certified target adjudication with unavailable
   if (withSibling) {
     expect(adjudicateChangeCheck(report, 'test-provenance', 'sibling').status).toBe('skipped');
     expect(result.testEvidence?.sibling).toBeUndefined();
+    const scopeDigest = 'a'.repeat(64);
+    const proof = { fingerprintVersion: 'change-test-v1', scope: 'change-inputs-v1', scopeDigest,
+      testPolicy: { version: 2, scope_digest: scopeDigest } };
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      const target = { ...source.changes[0]!, name, source_path: `.prospec/changes/${name}/metadata.yaml`,
+        scoped: { identity: proof, digest: 'digest', clean: true }, recorded_identity: proof, attempt_identity: proof };
+      for (const expected of ['pass', 'fail', 'skipped'] as const) {
+        const changes = expected === 'skipped'
+          ? [{ ...target, attempt_outcome: 'unavailable' }, source.changes[0]!]
+          : [{ ...target, recorded_exit_code: expected === 'fail' ? 7 : 0 }, source.changes[1]!];
+        const evaluated = evaluateTestProvenance({ ...source, changes });
+        const saved = DriftReportSchema.parse(JSON.parse(JSON.stringify({ ...report,
+          structural: { checks: [evaluated.result], findings: evaluated.findings }, test_evidence: evaluated.testEvidence,
+        })));
+        expect.soft(adjudicateChangeCheck(saved, 'test-provenance', name).status, name).toBe(expected);
+        if (expected === 'pass') expect.soft(saved.test_evidence?.[name]).toMatchObject({ attempt_id: 'original' });
+      }
+    }
     source.changes.shift();
     expect(evaluateTestProvenance(source).result.status).toBe('skipped');
   }
