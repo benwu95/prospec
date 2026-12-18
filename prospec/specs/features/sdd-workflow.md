@@ -1,7 +1,7 @@
 ---
 feature: sdd-workflow
 status: active
-last_updated: 2026-12-13
+last_updated: 2026-12-18
 story_count: 62
 req_count: 424
 ---
@@ -113,6 +113,7 @@ req_count: 424
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-18 | accept-scoped-review-tests | MODIFIED REQ-LIB-080 | REQ-LIB-080 |
 | 2026-12-13 | check-tasks-guidance | ADDED REQ-TESTS-169 | REQ-TESTS-169 |
 | 2026-12-13 | check-plan-guidance | ADDED REQ-TESTS-168 | REQ-TESTS-168 |
 | 2026-12-13 | align-review-escalation | ADDED REQ-LIB-117; ADDED REQ-TEMPLATES-282; ADDED REQ-TESTS-167 | REQ-LIB-117, REQ-TEMPLATES-282, REQ-TESTS-167 |

@@ -1,9 +1,9 @@
 ---
 feature: drift-detection
 status: active
-last_updated: 2026-12-12
-story_count: 27
-req_count: 110
+last_updated: 2026-12-18
+story_count: 28
+req_count: 121
 ---
 
 # Deterministic Drift Check
@@ -34,6 +34,7 @@ req_count: 110
 - [US-26: Unique requirement identities](./drift-detection/us-26.md)
 - [US-27: knowledge-size ratchet fails growth of over-budget L1/L2 files](./drift-detection/us-27.md)
 - [US-28: Full test runs take turns in one repository test queue](./drift-detection/us-28.md)
+- [US-29: Review fix rounds accept a scoped test run and verify reuses a certified full run](./drift-detection/us-29.md)
 
 ---
 
@@ -69,6 +70,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|--------------|
+| 2026-12-18 | accept-scoped-review-tests | ADDED REQ-TYPES-120; ADDED REQ-LIB-118; ADDED REQ-SERVICES-133; ADDED REQ-CLI-067; ADDED REQ-TEMPLATES-283; ADDED REQ-TESTS-170; ADDED REQ-TYPES-121; ADDED REQ-LIB-119; ADDED REQ-CLI-068; ADDED REQ-TEMPLATES-284; ADDED REQ-TESTS-171 | REQ-TYPES-120, REQ-LIB-118, REQ-SERVICES-133, REQ-CLI-067, REQ-TEMPLATES-283, REQ-TESTS-170, REQ-TYPES-121, REQ-LIB-119, REQ-CLI-068, REQ-TEMPLATES-284, REQ-TESTS-171 |
 | 2026-12-12 | unify-workflow-admission | MODIFIED REQ-SERVICES-062; MODIFIED REQ-TEMPLATES-142 | REQ-SERVICES-062, REQ-TEMPLATES-142 |
 | 2026-12-04 | exclude-ratchet-environment-drafts | MODIFIED REQ-TYPES-083; MODIFIED REQ-TYPES-118; MODIFIED REQ-LIB-111; MODIFIED REQ-SERVICES-093; MODIFIED REQ-TESTS-148 | REQ-TYPES-083, REQ-TYPES-118, REQ-LIB-111, REQ-SERVICES-093, REQ-TESTS-148 |
 | 2026-12-03 | batch-ratchet-blobs | MODIFIED REQ-LIB-111; MODIFIED REQ-TESTS-148; MODIFIED REQ-TEMPLATES-274 | REQ-LIB-111, REQ-TESTS-148, REQ-TEMPLATES-274 |
