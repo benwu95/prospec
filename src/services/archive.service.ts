@@ -9,6 +9,8 @@ import { requirePremise } from '../lib/premise.js';
 import { excludesAbandonFromYield } from '../lib/abandon-history.js';
 import { reduceEscalationHistory, upsertEscalationHistory } from '../lib/escalation.js';
 import type { EscalationHistory } from '../types/change.js';
+import type { EvidenceScope } from '../types/evidence-scope.js';
+import { describeEvidenceScope } from '../lib/evidence-scope.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ensureDir, atomicWrite } from '../lib/fs-utils.js';
@@ -90,6 +92,7 @@ export interface ChangeEntry {
 }
 
 export interface ArchiveResult {
+  evidenceScopes?: Record<string, EvidenceScope>;
   archived: ArchivedChange[];
   skipped: string[];
   /** Why each skipped change was skipped, keyed by change name */
@@ -1449,8 +1452,8 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
 
   const archived: ArchivedChange[] = [];
   const skipped: string[] = [];
-  const skippedReasons: Record<string, string> = {};
-  const skippedDetails: Record<string, HistoryFailureDetails> = {};
+  const skippedReasons: Record<string, string> = Object.create(null);
+  const skippedDetails: Record<string, HistoryFailureDetails> = Object.create(null);
   const allAffectedModules = new Set<string>();
   const specFiles: string[] = [];
   const planned: PlannedMutation[] = [];
@@ -1485,6 +1488,17 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   }
 
   const allowIncomplete = options.allowIncomplete ?? false;
+  const evidenceScopes: Record<string, EvidenceScope> = Object.create(null);
+  if (configObj?.test_evidence?.scope === 'change') {
+    const targets = new Set([...candidates, ...refused].map(change => change.name));
+    for (const { name, metadata, dir } of allChanges) {
+      if (!targets.has(name)) continue;
+      const scope = describeEvidenceScope('change', metadata, {
+        provenBackfill: isProvenBackfill(dir, typeof metadata.scale === 'string' ? metadata.scale : undefined),
+      });
+      if (scope) evidenceScopes[name] = scope;
+    }
+  }
 
   for (const change of candidates) {
     try {
@@ -1761,6 +1775,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
 
   return {
     archived,
+    ...(Object.keys(evidenceScopes).length && { evidenceScopes }),
     skipped,
     skippedReasons,
     ...(Object.keys(skippedDetails).length ? { skippedDetails } : {}),

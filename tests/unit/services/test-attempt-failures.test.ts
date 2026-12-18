@@ -3,6 +3,8 @@ import { promises as fileSystem, mkdtempSync, mkdirSync, writeFileSync, rmSync }
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { mergeCleanReview } from '../../helpers/review.js';
+import { gitIn } from '../../helpers/git-fixture.js';
 import { execute } from '../../../src/services/check.service.js';
 import { DEFAULT_TEST_TIMEOUT_MS, runTestCommand } from '../../../src/lib/test-runner.js';
 import { readChangeMetadata, writeChangeMetadataDoc } from '../../../src/lib/change-metadata.js';
@@ -81,6 +83,47 @@ it('keeps running when final write fails, so older PASS never certifies it', asy
   expect(await run()).toMatchObject({ recorded: false });
   expect(meta().test_attempt?.outcome).toBe('running'); expect(await status()).toBe('fail');
 });
+it('rechecks the scoped capture under the metadata claim before publishing success', async () => {
+  await fileSystem.appendFile(path.join(root, '.prospec.yaml'), 'test_evidence:\n  scope: change\n  base: refs/heads/stable\n  dependencies: [tracked]\n');
+  await fileSystem.appendFile(path.join(root, '.prospec/changes/x/metadata.yaml'), 'related_modules: []\n');
+  const file = path.join(root, 'tracked');
+  writeFileSync(file, 'original');
+  gitIn(root, 'add', '.');
+  gitIn(root, 'commit', '-qm', 'base');
+  gitIn(root, 'branch', 'stable');
+  const { writeChangeMetadataDoc: publish } = await vi.importActual<typeof import('../../../src/lib/change-metadata.js')>('../../../src/lib/change-metadata.js');
+  vi.mocked(writeChangeMetadataDoc).mockImplementationOnce(publish).mockImplementationOnce(async (...args) => {
+    writeFileSync(file, 'mutated between after-capture and publication');
+    await publish(...args);
+  });
+  const moved = {
+    details: { metadata_published: false },
+    message: expect.stringContaining('git status --porcelain --untracked-files=all'),
+  };
+  await expect.soft(run()).rejects.toMatchObject(moved);
+  expect(meta().test_attempt?.outcome).toBe('running');
+  expect(meta().test_provenance).toBeUndefined();
+
+  await run();
+  await mergeCleanReview(root, 'x');
+  vi.mocked(writeChangeMetadataDoc).mockImplementationOnce(async (...args) => {
+    writeFileSync(file, 'mutated while recording review');
+    await publish(...args);
+  });
+  await expect.soft(execute({ cwd: root, change: 'x', recordReview: true })).rejects.toMatchObject(moved);
+  expect(meta().review_provenance).toBeUndefined();
+
+  vi.mocked(writeChangeMetadataDoc).mockImplementationOnce(publish).mockImplementationOnce(async (...args) => {
+    await fileSystem.unlink(file);
+    await publish(...args);
+  });
+  await expect(run()).rejects.toMatchObject({
+    details: { metadata_published: false },
+    message: expect.stringContaining('Missing dependency file: tracked'),
+  });
+  expect(meta().test_attempt?.outcome).toBe('running');
+});
+
 it('persists actual nonzero exit even when after-capture fails', async () => {
   vi.mocked(runTestCommand).mockImplementationOnce(async () => {
     vi.mocked(computeTestState).mockReturnValueOnce({ digest: null, clean: null, reason: 'unreadable', identity: { fingerprintVersion: 'snapshot-v2', scope: 'repository-inputs-v2' } });

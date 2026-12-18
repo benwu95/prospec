@@ -199,8 +199,9 @@ The knowledge-sync gaps and the reasons they map to live in a shared `lib` helpe
 - WHEN preflight completes, THEN revalidate the assessment and knowledge-sync observation receipt immediately before the first mutation; a mismatch, missing required check or unprovable fact refuses the target with byte-identical files under dry-run and execution alike
 - WHEN `--allow-incomplete` is used, THEN only the completeness condition is relaxed; known provenance failures, unprovable required evidence, knowledge-sync and preflight protections remain enforced, while legacy metadata is not globally forced through the new strict writer schema
 - WHEN two changes are in flight and only a sibling's evidence is missing or stale, THEN the target with current evidence is not refused, the sibling is, and `prospec check` still reports the sibling's findings
-- WHEN a refusal is printed, THEN each reason reads `<CODE>: <message> — <remediation>`
-- WHEN the candidate is a proven backfill (`scale: backfill` with `backfill-draft.md`), THEN archive passes `taskCompletionApplicable: false` so the absent `tasks.md` never refuses it; the per-target adjudication removes a sibling's missing evidence as a blocker but not the whole-tree digest — a sibling's code edit still stales the target's review/test evidence
+- WHEN rendering a WorkflowReason from evaluateArchiveEntryGate, THEN its reason reads `<CODE>: <message> — <remediation>`
+- WHEN the candidate is a proven backfill (`scale: backfill` with `backfill-draft.md`), THEN archive passes `taskCompletionApplicable: false` so the absent `tasks.md` never refuses it
+- WHEN judging provenance, THEN apply the configured identity per target. Sibling edits to effective inputs invalidate that evidence. Under change scope, unrelated changes outside the selection alone leave it current and archive reports the target scope.
 
 ---
 

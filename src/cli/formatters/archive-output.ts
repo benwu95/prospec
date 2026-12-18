@@ -1,8 +1,10 @@
 import { formatPremiseNotice } from './premise-output.js';
 import pc from 'picocolors';
+import { changeEntry } from '../../types/drift-report.js';
 import type { LogLevel } from '../../types/config.js';
 import type { ArchiveResult, ArchiveFinalizeResult, ProductSpecDecline } from '../../services/archive.service.js';
 import { sanitizeTerminal } from './sanitize.js';
+import { formatEvidenceScope } from './test-gate-output.js';
 
 function printProductSpecDecline(decline: ProductSpecDecline | null): void {
   if (decline === null) return;
@@ -25,9 +27,15 @@ function printProductSpecDecline(decline: ProductSpecDecline | null): void {
  * A declined product.md sync (REQ-CLI-033) is warning-class for the same reason.
  */
 export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): void {
+  const scopeNote = (name: string) => {
+    const scope = changeEntry(result.evidenceScopes, name);
+    return scope ? ` — ${formatEvidenceScope(scope)}` : '';
+  };
   if (logLevel !== 'quiet') {
     for (const item of result.archived) {
       for (const line of formatPremiseNotice(item.premise)) console.log(line);
+      const note = scopeNote(item.name);
+      if (note) console.log(`${sanitizeTerminal(item.name)}${note}`);
     }
     if (result.dryRun) {
       console.log(pc.bold('Dry-run — nothing was written. Planned mutations:'));
@@ -185,14 +193,14 @@ export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): 
   }
 
   for (const name of result.skipped) {
-    const reason = result.skippedReasons[name] ?? 'archive failed';
+    const reason = changeEntry(result.skippedReasons, name) ?? 'archive failed';
     process.stderr.write(
-      `${pc.yellow('!')} skipped ${sanitizeTerminal(name)} — ${sanitizeTerminal(reason)}\n`,
+      `${pc.yellow('!')} skipped ${sanitizeTerminal(name)} — ${sanitizeTerminal(reason)}${scopeNote(name)}\n`,
     );
   }
   for (const r of result.refused) {
     process.stderr.write(
-      `${pc.red('✗')} refused ${sanitizeTerminal(r.name)} — ${sanitizeTerminal(r.reason)}\n`,
+      `${pc.red('✗')} refused ${sanitizeTerminal(r.name)} — ${sanitizeTerminal(r.reason)}${scopeNote(r.name)}\n`,
     );
   }
   for (const name of result.notFound) {

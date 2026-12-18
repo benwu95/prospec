@@ -386,14 +386,20 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const inLoopRound = Math.max(1, finalRoundNumber - loopBase);
   const baseRound = loopBase + 1;
 
-  // The test fence already rechecks the full snapshot unless the test policy
-  // excludes Knowledge. That narrower digest can never certify a review.
+  // Only the repository policy shares a digest across review and tests.
   const identity = assessment.facts.currentIdentity;
   const fullScope = identity?.scope === EVIDENCE_SCOPE && identity.fingerprintVersion === FINGERPRINT_VERSION;
   const reviewDigest = () => reviewInputDigest(
-    fullScope ? assessment.facts.currentDigest : computeChangeDigest(cwd),
-    computeDeltaSpecDigest(changeDir), inputSnapshot.values.deltaSpec != null,
+    assessment.scopedReview ? assessment.scopedReview.digest
+      : fullScope ? assessment.facts.currentDigest : computeChangeDigest(cwd),
+    computeDeltaSpecDigest(changeDir), inputSnapshot.values.deltaSpec != null, assessment.scopedReview?.identity,
   );
+  if (assessment.scopedReview?.digest === null) {
+    throw new PrerequisiteError(
+      `Review scope is unprovable: ${assessment.scopedReview.reason ?? 'change inputs unavailable'}`,
+      'Restore the configured base and inputs before merging review',
+    );
+  }
   const causalInputs: ReviewAttemptInputs = {
     station: 'prospec-review', round: finalRoundNumber, baseRound,
     findings: canonicalDigest({ findings, lenses: options.lenses ?? null }),

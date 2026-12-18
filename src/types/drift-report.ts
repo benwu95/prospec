@@ -13,7 +13,7 @@ import { TestEvidenceReuseSchema, type TestEvidenceIdentity } from './change.js'
  * a breaking change.
  */
 
-export const DRIFT_REPORT_FILENAME = 'prospec-report.json';
+export { DRIFT_REPORT_FILENAME } from './config.js';
 export const DRIFT_REPORT_VERSION = 1;
 
 export const DRIFT_CHECK_IDS = [
@@ -292,6 +292,21 @@ export const DriftFindingSchema = z.object({
   ratchet_unresolvable: z.object({ cause: KnowledgeSizeRatchetCauseSchema }).optional(),
 });
 
+export function changeEntry<T>(entries: Record<string, T> | undefined, name: string): T | undefined {
+  return entries && Object.hasOwn(entries, name) ? entries[name] : undefined;
+}
+
+// z.record drops the key "__proto__". Validate report entries before
+// constructing own data properties so JSON round trips preserve every subject.
+function changeRecord<T>(key: z.ZodString, value: z.ZodType<T>) {
+  return z.preprocess(
+    input => input !== null && typeof input === 'object'
+      && (Object.getPrototypeOf(input) === null || Object.getPrototypeOf(input) === Object.prototype)
+      ? Object.entries(input) : null,
+    z.array(z.tuple([key, value])).transform(entries => Object.fromEntries<T>(entries)),
+  );
+}
+
 export const DriftCheckResultSchema = z
   .object({
     id: z.enum(DRIFT_CHECK_IDS),
@@ -312,7 +327,7 @@ export const DriftCheckResultSchema = z
      * whole is `fail`, not `skipped`. A per-change gate reads the target's entry
      * here as `skipped`, never as a pass earned by having no finding of its own.
      */
-    subject_skips: z.record(z.string().min(1), z.string().min(1)).optional(),
+    subject_skips: changeRecord(z.string().min(1), z.string().min(1)).optional(),
   })
   .refine((c) => c.status !== 'skipped' || c.reason !== undefined, {
     message: 'a skipped check must carry a reason',
@@ -418,7 +433,7 @@ export const DriftReportSchema = z.object({
     head: z.string().optional(),
     reason: z.string().optional(),
   }).optional(),
-  test_evidence: z.record(z.string(), TestEvidenceReuseSchema).optional(),
+  test_evidence: changeRecord(z.string(), TestEvidenceReuseSchema).optional(),
   structural: z.object({
     checks: z.array(DriftCheckResultSchema).min(1),
     findings: z.array(DriftFindingSchema),
@@ -481,7 +496,13 @@ export interface SourceInventory {
   bookkeeping: ReadonlySet<string>;
 }
 
+export interface ChangeEvidenceStates {
+  review: TestInputState;
+  test: TestInputState;
+}
+
 export interface EvidenceStates {
+  forChange?: (changeName: string, relatedModules: unknown) => ChangeEvidenceStates;
   repository: InputSnapshot;
   test: TestInputState;
   /** Present whenever the listing and status capture succeeded and agreed on membership. */

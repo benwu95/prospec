@@ -6,6 +6,7 @@ import type { HumanHaltCode, StatusReport } from '../../types/status.js';
 import { isHumanHaltCode, ROUTE_TARGET_SKILLS } from '../../types/status.js';
 import { DRIFT_REPORT_FILENAME } from '../../types/drift-report.js';
 import { sanitizeTerminal } from './sanitize.js';
+import { formatEvidenceScope } from './test-gate-output.js';
 
 /**
  * Format the StatusReport for terminal output.
@@ -84,6 +85,7 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
       `${pc.green('●')} ${sanitizeTerminal(change.name)}  ${pc.dim(`[${change.scale}]`)}`,
     );
     console.log(`  status:  ${pc.cyan(change.status)} (completed station: ${change.current})`);
+    if (change.evidenceScope) console.log(`  ${formatEvidenceScope(change.evidenceScope)}`);
     if (change.issue !== undefined) {
       console.log(`  issue:   ${sanitizeTerminal(change.issue)}`);
     }

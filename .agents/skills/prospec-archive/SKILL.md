@@ -32,7 +32,7 @@ Write each generated document in the language the Constitution's Language Policy
 Hand-executing a CLI-owned mutation is NEVER the fallback — that re-introduces the
 nondeterministic serialization this contract exists to remove.
 
-Evidence uses `snapshot-v2` / `repository-inputs-v2`: working-tree content of git index members. Unchanged members and effective content preserve evidence across staging and equivalent commits. Revalidate legacy records once.
+Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
 
 ## Startup Loading
 

@@ -1199,6 +1199,20 @@ describe('test policy evidence contracts', () => {
     scope: 'repository-inputs-without-knowledge-v1', test_policy,
   };
 
+  it('writes only a closed change policy while preserving old and unknown records', () => {
+    const scope_digest = 'a'.repeat(64);
+    const policy = { version: 2, scope_digest };
+    const trace = { scope_digest, scope: 'change-inputs-v1', fingerprint_version: 'change-test-v1', test_policy: policy };
+    const run = { ...attempt, ...trace };
+    const result = { ...trace, command: 'test', exit_code: 0, digest: 'abc', date: 'today' };
+    expect(NewTestAttemptSchema.parse(run)).toEqual(run);
+    expect(NewTestProvenanceSchema.parse(result)).toEqual(result);
+    for (const invalid of [{ ...policy, extra: true }, { version: 2, scope_digest: 'abc' }, { ...policy, version: 3 }]) {
+      expect(TestPolicySchema.safeParse(invalid).success).toBe(false);
+      expect(TestAttemptSchema.parse({ ...run, test_policy: invalid }).test_policy).toEqual(invalid);
+    }
+  });
+
   it('retains explicit identity on newly built attempts', () => {
     expect(NewTestAttemptSchema.parse(attempt)).toEqual(attempt);
   });

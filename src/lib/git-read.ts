@@ -156,6 +156,8 @@ export function gitReadRecords(cwd: string, sub: GitReadSubcommand, args: readon
 
 export interface IndexReadOptions {
   decoding: 'strict' | 'skip';
+  showAssumeUnchanged?: boolean;
+  recurseSubmodules?: boolean;
   pathspecs?: readonly string[];
   includeUntracked?: boolean;
   env?: NodeJS.ProcessEnv;
@@ -172,7 +174,8 @@ export function readIndexEntries(cwd: string, options: IndexReadOptions): string
   for (const name of PATHSPEC_ENV) delete env[name];
   const raw = execFileSync('git', [
     ...(options.noOptionalLocks ? ['--no-optional-locks'] : []),
-    'ls-files', '-z', '-t', '--stage', '--cached',
+    'ls-files', '-z', '-t', ...(options.showAssumeUnchanged ? ['-v'] : []), '--stage', '--cached',
+    ...(options.recurseSubmodules ? ['--recurse-submodules'] : []),
     ...(options.includeUntracked ? ['--others', '--exclude-standard'] : []),
     ...(options.pathspecs === undefined ? [] : ['--', ...options.pathspecs]),
   ], {

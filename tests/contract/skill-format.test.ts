@@ -30,7 +30,7 @@ import { parseConstitutionRules } from '../../src/lib/constitution-parser.js';
 import { sliceConstitution } from '../../src/lib/constitution-slice.js';
 import { formatVerifyHint } from '../../src/types/constitution.js';
 import { parsePlaybookEntries, selectPlaybookEntries, PLAYBOOK_ENTRY_TOKEN_LIMIT } from '../../src/lib/lessons-ledger.js';
-import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, isShippedBudgetField } from '../../src/types/config.js';
+import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, ProspecConfigSchema, isShippedBudgetField } from '../../src/types/config.js';
 import {
   DELEGATION_AWAIT,
   DELEGATION_DIR,
@@ -3992,7 +3992,7 @@ const TEST_QUALITY_CRITERIA = [
   'An assertion passes **vacuously** — the slice, glob, or collection it inspects can be empty and the expectation still holds (`expect(found).not.toContain(x)` over an empty `found`)',
   'An existing assertion is **weakened or deleted** without a basis (an exact check loosened to a negation or a range, an assertion or test case removed); the finding quotes the assertion before and after the change',
   'A test **disable or focus marker** is added without a basis (`.skip`, `.only`, `xit`, `xdescribe` or the equivalent in the project\'s runner)',
-  'A **test gate is relaxed** without a basis — `tech_stack.test_command` narrowed, `test_evidence.exclude_knowledge` enabled, a test-runner exclude added, a lint suppression added, or a coverage threshold lowered',
+  'A **test gate is relaxed** without a basis — `tech_stack.test_command` narrowed, `test_evidence.exclude_knowledge` enabled, `test_evidence.scope: change` enabled, a test-runner exclude added, a lint suppression added, or a coverage threshold lowered',
 ];
 
 // The three loosening rows, by the bold label each one carries.
@@ -4098,6 +4098,14 @@ describe('Loosened tests and test gates are a test-quality criterion (REQ-TEMPLA
     for (const label of LOOSENING_LABELS) {
       expect(rowOf(section, label).split('|')[2]?.trim(), label).toMatch(/^critical\b/);
     }
+  });
+
+  it('rejects dropping change scope from the critical gate row', () => {
+    const gate = rowOf(lensSection(), 'test gate is relaxed');
+    const mutant = gate.replace('`test_evidence.scope: change` enabled, ', '');
+    expect(mutant).not.toBe(gate);
+    expect(TEST_QUALITY_CRITERIA).toContain(gate.split('|')[1]?.trim());
+    expect(TEST_QUALITY_CRITERIA).not.toContain(mutant.split('|')[1]?.trim());
   });
 
   it('the weakened-assertion row requires quoting the assertion before and after', () => {
@@ -7371,7 +7379,11 @@ describe('Structured quality_log (issue #61)', () => {
 
     it('keeps deployed grade guidance in sync with the current rules on every host', () => {
       const fresh = verify();
-      const sections = ['### When a machine check skips', '## Report Format', '## Record & Status Update'];
+      const sections = [
+        '### When a machine check skips',
+        '### Step 0: Record the test run (before reading the report)',
+        '## Report Format', '## Record & Status Update',
+      ];
       for (const { skillPath } of Object.values(AGENT_CONFIGS)) {
         const file = path.join(skillPath, 'prospec-verify', 'SKILL.md');
         const deployed = fs.readFileSync(file, 'utf8');
@@ -10489,6 +10501,10 @@ describe('verified input evidence guidance', () => {
     };
     const example = parseYaml(renderTemplate('references/config-example.yaml.hbs', {}));
     const fieldPaths = (value: unknown, prefix = ''): string[] => {
+      // The change-only fields are commented in the repository example.
+      if (prefix === 'test_evidence') {
+        return Object.keys(ProspecConfigSchema.shape.test_evidence.unwrap().shape).map(key => `${prefix}.${key}`);
+      }
       if (prefix === 'skill_triggers' || prefix === 'skill_exclusions') return [`${prefix}.<skill-name>`];
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
         return Object.entries(value).flatMap(([key, child]) => fieldPaths(child, prefix ? `${prefix}.${key}` : key));

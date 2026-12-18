@@ -33,11 +33,16 @@ tech_stack:
   # test_queue_lease_ms: 300000
 {{/if}}
 
-# Enable only when Knowledge is not an input to the project's tests.
-# Absent/false preserves full-scope evidence; true permits certified test reuse.
-# Review, verification-context freshness, Knowledge checks and CI still apply.
+# Default scope is repository. Set exclude_knowledge only if tests never read Knowledge.
+# Alternatively, uncomment the change settings for both review and full-suite test evidence.
+# Keep exclude_knowledge false. Use a direct refs/heads/ or refs/remotes/ base and
+# list shared inputs as exact indexed files. Each target adds its declared modules
+# to the shared working-tree diff. Undeclared inputs can escape detection. Run full CI.
 # test_evidence:
 #   exclude_knowledge: false
+#   scope: change
+#   base: refs/remotes/origin/main
+#   dependencies: [package.json]
 
 paths:
   base_dir: {{base_dir}}

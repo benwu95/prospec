@@ -1,6 +1,6 @@
 # Shared Kernel
 
-> Config, I/O, templates, scanning, detection, drift engine, status routing, knowledge reads, station engines (82 files)
+> Config, I/O, templates, scanning, detection, drift engine, status routing, knowledge reads, station engines (83 files)
 <!-- prospec:module-readme-format 2026-09-01 -->
 <!-- prospec:auto-start -->
 ## Key Files
@@ -49,7 +49,7 @@
 1. **Add a utility** — pure, stateless; `template.ts`'s latches are the sole exception.
 2. **Add a Handlebars helper/partial** — register in `template.ts`; `pnpm bundle` to ship it. Prose-only template audits also regenerate `bundled-templates.ts`; stamp this module after reviewing the generated diff.
 3. **Add a drift check, or a generated artifact** — see [Drift Engine](./drift-engine.md).
-4. **Change config resolution** — edit `resolveBasePaths()`/`resolveTestCommand()` + callers; advisory key discovery belongs in `config-diagnostics.ts`, validation remains in `config.ts`. `resolveTestEvidencePolicy()` validates the fixed opt-in Knowledge exclusion; unsafe topology produces unprovable test capture, never a no-command exemption.
+4. **Config** — edit `resolveBasePaths`/`resolveTestCommand` and callers. Validate in `config.ts`, advise in `config-diagnostics.ts`. Keep Knowledge exclusion in `resolveTestEvidencePolicy`. For change scope use `computeEvidenceStates().forChange`.
 5. **Add a table-bearing doc** — reuse `markdown-table.ts`; own only the header predicate + columns. `needsTableEscape` is the one predicate that says whether a cell is rewritten — count escaped cells with it (`escapedCellsFor` in `review-merge` / `lessons-ledger`), never a second regex.
 6. **Add a routing decision** — insert a rule into `ROUTING_TABLE` at its precedence, then `pnpm routing-flow`; see the checklist in [Routing Flow](./routing-flow.md).
 

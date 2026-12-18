@@ -63,13 +63,13 @@ test_provenance:
   fingerprint_version: snapshot-v2
   scope: repository-inputs-v2
   attempt_id: example-run
-  command: pnpm test              # the command as run (argv, no shell syntax)
-  exit_code: 0                    # recorded even when non-zero — a failing suite IS the fact
-  digest: 3f9c…                   # code fingerprint the run exercised
+  command: pnpm test              # argv, no shell
+  exit_code: 0                    # also record failures
+  digest: 3f9c…                   # tested inputs
   date: 2026-07-28                # bare ISO 8601 date
 ```
 
-CLI-written, never hand-authored. `test-provenance` fails for absent records, stale effective inputs or nonzero exit. It is **not** part of `metadata-completeness`'s required-field floor.
+Required runs fail `test-provenance` when missing, stale or nonzero. It is **not** part of `metadata-completeness`'s required-field floor.
 
 ### `test_attempt` — latest invocation
 
@@ -82,7 +82,7 @@ test_attempt:
   exit_code: 0                    # absent when no exit was observed
 ```
 
-The CLI prewrites running. PASS requires provable equal before/after snapshots linked by attempt_id to the latest passed attempt. Nonzero test_provenance survives later unavailable/timeout/unprovable attempts. Review provenance also carries fingerprint_version/scope. Old/unknown versions remain readable but need real revalidation, never a stamp-only migration.
+The CLI prewrites running. PASS requires provable equal before/after snapshots linked by attempt_id to the latest passed attempt. Nonzero test_provenance survives later unavailable/timeout/unprovable attempts. Review also carries fingerprint_version/scope. Revalidate legacy, unknown or changed identities. Reuse preserves records.
 
 ### Opt-in test identity
 
@@ -96,7 +96,9 @@ test_policy:
   excluded_path: prospec/ai-knowledge
 ```
 
-`excluded_path` is the resolved project-relative Knowledge directory. Absent/false keeps the default identity. Reuse preserves records; missing/unknown/changed identity requires a real run. Review stays full-scope.
+This excludes the resolved project-relative Knowledge directory from tests alone.
+
+With `test_evidence.scope: change`, review (`change-review-v1`) and tests (`change-test-v1`) use `change-inputs-v1` and `scope_digest`. Proven test captures add `test_policy: {version: 2, scope_digest: <same digest>}`. Running markers carry no digest.
 
 ### Scoped test tier
 

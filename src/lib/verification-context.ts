@@ -16,6 +16,8 @@ import {
   collectChangeTestEvidence,
 } from './drift-sources.js';
 import { evaluateChangeTestEvidence } from './drift-checker.js';
+import { describeEvidenceScope } from './evidence-scope.js';
+import { evidenceScopeLabel } from '../types/evidence-scope.js';
 import { iterateDeltaEntries } from './landing-fidelity.js';
 import { checkProposalMismatch } from './acceptance-baseline.js';
 import type {
@@ -159,9 +161,22 @@ export function assessVerificationContext(
     scope: 'repository-inputs-v2',
   };
 
-  const testObs = collectChangeTestEvidence(cwd, changeName, testCommand, states.test);
+  const testObs = collectChangeTestEvidence(cwd, changeName, testCommand, states);
   const decision = evaluateChangeTestEvidence(testObs.facts);
   const attempt = testObs.facts.latestAttempt;
+  const evidenceScope = describeEvidenceScope(config.test_evidence?.scope, metadata, {
+    scopeDigest: testObs.facts.currentIdentity?.scopeDigest,
+    provenBackfill: scale === 'backfill' && testObs.facts.backfillDraftPresent,
+    testExemption: decision.verdict === 'exempt' ? decision.exemption : undefined,
+  });
+  if (evidenceScope && (testObs.facts.currentDigest === null || !evidenceScope.scope_digest)) {
+    const failure = decision.verdict === 'refuse' && decision.knownFailure ? `${decision.reason} — ` : '';
+    throw new PrerequisiteError(
+      `${failure}change scope is unprovable for "${changeName}": ${testObs.facts.snapshotReason ?? 'missing scope digest'} — ${evidenceScopeLabel(evidenceScope)}`,
+    );
+  }
+  const exitCode = (observed: number | null | undefined, legacyDefault?: number) =>
+    evidenceScope && observed == null ? {} : { exit_code: observed === undefined ? legacyDefault : observed };
 
   let test_attempt: VerificationContextTestAttempt;
   if (decision.verdict === 'refuse' && decision.knownFailure) {
@@ -169,7 +184,7 @@ export function assessVerificationContext(
     test_attempt = {
       status: 'failed',
       attempt_id: retainedFailure ? testObs.facts.recordedAttemptId : attempt?.id,
-      exit_code: retainedFailure ? testObs.facts.recordedExitCode : attempt?.exitCode,
+      ...exitCode(retainedFailure ? testObs.facts.recordedExitCode : attempt?.exitCode),
       command: retainedFailure ? testObs.facts.recordedCommand : attempt?.command,
       summary: [decision.reason, testObs.facts.commandUnavailableReason].filter(Boolean).join('; '),
     };
@@ -194,7 +209,7 @@ export function assessVerificationContext(
     test_attempt = {
       status: 'failed',
       attempt_id: attempt.id,
-      exit_code: attempt.exitCode,
+      ...exitCode(attempt.exitCode),
       command: attempt.command ?? testObs.facts.recordedCommand,
       summary: attempt.reason ?? 'test run failed with non-zero status',
     };
@@ -210,7 +225,7 @@ export function assessVerificationContext(
     test_attempt = {
       status: 'stale',
       attempt_id: attempt.id,
-      exit_code: attempt.exitCode ?? 0,
+      ...exitCode(attempt.exitCode, 0),
       command: attempt.command,
       summary: decision.reason,
     };
@@ -223,7 +238,7 @@ export function assessVerificationContext(
     test_attempt = {
       status: attempt.outcome,
       attempt_id: attempt.id,
-      exit_code: attempt.exitCode,
+      ...exitCode(attempt.exitCode),
       command: attempt.command,
     };
   }
@@ -237,6 +252,7 @@ export function assessVerificationContext(
     baseline,
     test_attempt,
     snapshot,
+    ...(evidenceScope && { evidence_scope: evidenceScope }),
   };
 
   const context_id = createHash('sha256')
@@ -263,7 +279,7 @@ export function assessVerificationContext(
         if (resolveTestCommand(config, cwd) !== testCommand) return false;
         const current = computeEvidenceStates(cwd, { config, configBytes, command: testCommand });
         if (current.repository.digest !== snapshot.digest) return false;
-        const currentTests = collectChangeTestEvidence(cwd, changeName, testCommand, current.test);
+        const currentTests = collectChangeTestEvidence(cwd, changeName, testCommand, current);
         return testObs.metadataBytes.equals(currentTests.metadataBytes)
           && JSON.stringify(currentTests.facts) === JSON.stringify(testObs.facts);
       } catch {

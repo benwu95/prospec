@@ -1,4 +1,5 @@
-import { isProvenanceAudited, FINGERPRINT_VERSION, EVIDENCE_SCOPE, TEST_FINGERPRINT_VERSION, TEST_EVIDENCE_SCOPE, TestPolicySchema, FULL_RUN_REUSE_POLICY, type TestEvidenceIdentity, type TestEvidenceReuse } from '../types/change.js';
+import { recognizedEvidenceScope } from '../types/evidence-scope.js';
+import { isProvenanceAudited, EVIDENCE_SCOPE, TEST_EVIDENCE_SCOPE, CHANGE_EVIDENCE_SCOPE, TestPolicySchema, FULL_RUN_REUSE_POLICY, type TestEvidenceIdentity, type TestEvidenceReuse } from '../types/change.js';
 import { DEFAULT_TEST_EVIDENCE_POLICY, type TestEvidenceDecision, type TestEvidenceFacts, type TestEvidencePolicy } from '../types/station.js';
 import { assessDrops } from './landing-fidelity.js';
 import { KNOWLEDGE_SIZE_RULES, overBudgetUnits, type KnowledgeSizeBudget, type KnowledgeSizeRule } from '../types/config.js';
@@ -496,18 +497,14 @@ export function evaluateSpecCounters(src: SpecCounterSource): CheckOutcome {
  * `backfill-draft.md` (`scale` alone is hand-editable, #103); an unavailable
  * source (not git / no changes dir / no digest) skips.
  *
- * Evidence identity is the repository input snapshot (`snapshot-v2`), not HEAD:
+ * Evidence binds the repository snapshot or the selected change inputs:
  * staging, committing or amending equivalent content leaves the baseline intact,
  * so the verify S/A feature commit itself stales nothing. A stale red here means
  * an input changed after the record (an absent, legacy or unprovable baseline is
  * red on its own terms, as its detail says); the remedy is the PB-016 order:
  * finish every content change, re-record both baselines, then commit and archive.
  *
- * Assumes a single change in flight at a time (the normal prospec workflow): the
- * one whole-tree `current_digest` is compared against every change, so with
- * concurrent changes, editing one flips the others stale — over-blocking
- * (fail-closed), never fail-open. Widening the audited statuses widens that
- * over-blocking; it cannot open the gate.
+ * Change scope uses the target capture in place of the shared digest.
  */
 export function evaluateReviewProvenance(src: ReviewProvenanceSource): CheckOutcome {
   if (!src.available) {
@@ -519,7 +516,12 @@ export function evaluateReviewProvenance(src: ReviewProvenanceSource): CheckOutc
     // Draft-gated like test-provenance (issue #103): `scale` is hand-editable, so
     // only a proven backfill (backfill-draft.md present) skips the review gate.
     if (c.scale === 'backfill' && c.backfill_draft_present) continue;
-    if (c.recorded_digest === null) {
+    const digest = c.scoped ? c.scoped.digest : src.current_digest;
+    if (c.scoped && digest === null) {
+      findings.push({ check: 'review-provenance', severity: 'fail', source_path: c.source_path,
+        detail: `unprovable review scope for change "${c.name}": ${c.scoped.reason ?? 'change inputs unavailable'}`,
+      });
+    } else if (c.recorded_digest === null) {
       findings.push({
         check: 'review-provenance',
         severity: 'fail',
@@ -527,11 +529,13 @@ export function evaluateReviewProvenance(src: ReviewProvenanceSource): CheckOutc
         detail:
           `no review recorded for change "${c.name}" — run prospec-review before prospec-verify`,
       });
-    } else if (!c.version_supported || src.current_digest === null || c.recorded_digest !== src.current_digest) {
+    } else if (!c.version_supported || c.scope_changed || digest === null || c.recorded_digest !== digest) {
       findings.push({ check: 'review-provenance', severity: 'fail', source_path: c.source_path,
-        detail: !c.version_supported
+        detail: c.scoped && !c.version_supported
+          ? `incompatible review evidence for change "${c.name}" — re-run prospec-review`
+          : !c.version_supported
           ? `legacy or unknown review evidence for change "${c.name}" — complete one valid re-review; re-run prospec-review`
-          : `stale review for change "${c.name}": code changed since the recorded review or current inputs are unprovable${indexInputsHint(src.current_digest !== null)} — re-run prospec-review`,
+          : `stale review for change "${c.name}": code changed since the recorded review or current inputs are unprovable${indexInputsHint(digest !== null && c.recorded_digest !== digest)} — re-run prospec-review`,
       });
     }
   }
@@ -1023,9 +1027,7 @@ export function evaluateCanonicalDocDrift(src: CanonicalDocDriftSource): CheckOu
  * draft, not on the hand-editable `scale`, so `scale: backfill` cannot be typed
  * into metadata to bypass the tested-code gate for new work.
  *
- * Shares collectReviewProvenance's single-in-flight-change assumption: the one
- * whole-tree digest is compared against every change, so concurrent changes
- * over-block (fail-closed), never fail-open.
+ * Change scope uses the target capture in place of the shared digest.
  */
 /**
  * The status-independent, single-change test-evidence policy both lifecycle
@@ -1137,6 +1139,9 @@ export function evaluateChangeTestEvidence(
       `uncertified test attempt (${attempt.outcome}) for change "${facts.changeName}"${attemptDetail ? ` — ${attemptDetail}` : ''} — re-run \`prospec check --record-tests\``,
     );
   }
+  if (facts.currentIdentity?.scope === CHANGE_EVIDENCE_SCOPE && facts.currentDigest === null) {
+    return insufficient(`unprovable test scope for change "${facts.changeName}": ${facts.snapshotReason ?? 'change inputs unavailable'}`);
+  }
   if (facts.recordedDigest === null) {
     return insufficient(
       `no test run recorded for change "${facts.changeName}" — run \`prospec check --record-tests\` before prospec-verify`,
@@ -1149,18 +1154,19 @@ export function evaluateChangeTestEvidence(
   }
   const current = facts.currentIdentity;
   const record = facts.recordedIdentity;
-  const projected = current?.fingerprintVersion === TEST_FINGERPRINT_VERSION;
+  const projected = current?.scope === TEST_EVIDENCE_SCOPE || current?.scope === CHANGE_EVIDENCE_SCOPE;
   const policy = TestPolicySchema.safeParse(current?.testPolicy);
   const matchesProjection = (value: TestEvidenceIdentity | undefined): boolean => {
-    const parsed = TestPolicySchema.safeParse(value?.testPolicy);
-    return value?.fingerprintVersion === TEST_FINGERPRINT_VERSION && value.scope === TEST_EVIDENCE_SCOPE
-      && policy.success && parsed.success && parsed.data.version === policy.data.version
-      && parsed.data.excluded_path === policy.data.excluded_path;
+    if (!current || !value || !policy.success || recognizedEvidenceScope(value, 'test') !== current.scope) return false;
+    const parsed = TestPolicySchema.safeParse(value.testPolicy);
+    return parsed.success && (policy.data.version === 1
+      ? parsed.data.version === 1 && parsed.data.excluded_path === policy.data.excluded_path
+      : parsed.data.version === 2 && value.scopeDigest === record?.scopeDigest);
   };
-  const legacyIdentity = (value: TestEvidenceIdentity | undefined): boolean => value === undefined
-    || (value.fingerprintVersion === FINGERPRINT_VERSION && value.scope === EVIDENCE_SCOPE && value.testPolicy === undefined);
+  const legacyIdentity = (value: TestEvidenceIdentity | undefined): boolean =>
+    value === undefined || recognizedEvidenceScope(value, 'test') === EVIDENCE_SCOPE;
   if (projected
-    ? !matchesProjection(current) || !matchesProjection(record) || !matchesProjection(attempt?.identity)
+    ? !current || recognizedEvidenceScope(current, 'test') !== current.scope || !matchesProjection(record) || !matchesProjection(attempt?.identity)
       || !facts.recordedDate || facts.recordedDate !== attempt?.date
       || !facts.currentCommand || facts.recordedCommand !== facts.currentCommand || attempt?.command !== facts.currentCommand
     : !legacyIdentity(current) || !legacyIdentity(record) || !legacyIdentity(attempt?.identity)) {
@@ -1178,9 +1184,10 @@ export function evaluateChangeTestEvidence(
       `uncertified test attempt (${attempt?.outcome || 'missing'}) for change "${facts.changeName}" — re-run \`prospec check --record-tests\``,
     );
   }
-  if (facts.currentDigest === null || facts.recordedDigest !== facts.currentDigest) {
+  const scopeChanged = current?.scope === CHANGE_EVIDENCE_SCOPE && current.scopeDigest !== record?.scopeDigest;
+  if (scopeChanged || facts.currentDigest === null || facts.recordedDigest !== facts.currentDigest) {
     return insufficient(
-      `stale test run for change "${facts.changeName}": code changed since the recorded run or current inputs are unprovable${facts.currentDigest === null ? (facts.snapshotReason ? ` (${facts.snapshotReason})` : '') : indexInputsHint(true)} — re-run \`prospec check --record-tests\``,
+      `stale test run for change "${facts.changeName}": code changed since the recorded run or current inputs are unprovable${facts.currentDigest === null ? (facts.snapshotReason ? ` (${facts.snapshotReason})` : '') : indexInputsHint(facts.currentDigest !== facts.recordedDigest)} — re-run \`prospec check --record-tests\``,
     );
   }
   // Reuse payloads (REQ-LIB-119) only ever ride a pass, and only for a full run:
@@ -1191,7 +1198,9 @@ export function evaluateChangeTestEvidence(
     : projected
       ? (policy.success ? {
           attempt_id: attempt.id, date: facts.recordedDate!, command: facts.recordedCommand, exit_code: 0,
-          test_policy: policy.data, reason: 'compatible effective test inputs; Knowledge excluded by policy; original successful run reused',
+          test_policy: policy.data, reason: policy.data.version === 2
+            ? 'compatible change inputs and scope; original successful full test run reused'
+            : 'compatible effective test inputs; Knowledge excluded by policy; original successful run reused',
         } : undefined)
       : facts.fullRunReuse && facts.recordedDate && facts.recordedDate === attempt.date
           && facts.currentCommand && facts.recordedCommand === facts.currentCommand && attempt.command === facts.currentCommand
@@ -1220,10 +1229,10 @@ function testEvidenceFactsOf(
     scale: c.scale,
     backfillDraftPresent: c.backfill_draft_present,
     commandUnavailableReason: src.command_unavailable_reason ?? null,
-    currentDigest: src.current_digest,
-    currentIdentity: src.current_identity,
+    currentDigest: c.scoped ? c.scoped.digest : src.current_digest,
+    currentIdentity: c.scoped?.identity ?? src.current_identity,
     currentCommand: src.current_command,
-    snapshotReason: src.snapshot_reason,
+    snapshotReason: c.scoped ? c.scoped.reason : src.snapshot_reason,
     ...(src.full_run_reuse ? { fullRunReuse: true as const } : {}),
     recordedDigest: c.recorded_digest,
     recordedIdentity: c.recorded_identity,
@@ -1256,14 +1265,14 @@ export function evaluateTestProvenance(src: TestProvenanceSource): CheckOutcome 
     return skipped('test-provenance', src.reason ?? 'source unavailable');
   }
   const findings: DriftFinding[] = [];
-  const testEvidence: Record<string, TestEvidenceReuse> = {};
+  const testEvidence: Record<string, TestEvidenceReuse> = Object.create(null);
   const unavailableReasons = src.command_unavailable_reason != null ? [src.command_unavailable_reason] : [];
   // Per-change skips: a change whose run could not be graded because the command
   // was unavailable (machine-wide, or its own latest attempt). When every audited
   // change is in this state the whole check skips (below); when a sibling produces
   // findings the check FAILs for the sibling, and THESE entries keep the ungraded
   // change from reading as a pass in a per-change adjudication.
-  const subjectSkips: Record<string, string> = {};
+  const subjectSkips: Record<string, string> = Object.create(null);
   for (const c of src.changes) {
     if (!isProvenanceAudited(c.status)) continue;
     const decision = evaluateChangeTestEvidence(testEvidenceFactsOf(c, src));

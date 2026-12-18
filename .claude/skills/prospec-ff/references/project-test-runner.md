@@ -2,14 +2,18 @@
 
 A test record certifies before/after inputs only when both are provable and equal and exit is 0.
 The CLI prewrites running; timeout/crash/unavailable/unprovable never restore an old PASS.
-Ignore generated suite outputs; tracked outputs remain inputs. Capture does not isolate transient
+Ignore generated suite outputs; tracked outputs in scope remain inputs. Capture does not isolate transient
 change-and-restore, external services or ignored dependencies.
 
 ## Test Evidence Policy
 
-`test_evidence.exclude_knowledge: true` declares Knowledge is not a test input; absent/false keeps full scope. The CLI excludes `{paths.base_dir}/ai-knowledge`; unsafe paths fail closed. Both records carry `test-inputs-v1` / `repository-inputs-without-knowledge-v1` and `test_policy`. Policy, config bytes, command and retained inputs must match; unknown/missing identity requires a real run.
+The default repository scope covers all evidence inputs. Only when tests never read Knowledge may you set `test_evidence.exclude_knowledge: true`. The CLI excludes `{paths.base_dir}/ai-knowledge` from tests alone. Unsafe paths fail closed. Both records carry `test-inputs-v1` / `repository-inputs-without-knowledge-v1` and `test_policy`.
 
-Certified reuse preserves original run facts; newer nonpassing attempts cannot revive old PASS. Explicit `check --record-tests` never reuses certified evidence. Review/context, Knowledge checks and pre-merge CI retain their scope.
+Alternatively, `test_evidence.scope: change` requires a direct full branch or remote-tracking `base` ref and explicit `related_modules` (possibly empty). Review and tests cover the working-tree diff from the unique merge base with HEAD, shared across changes, plus those module paths and exact indexed `dependencies` files. Declare shared inputs and ensure the resolved command runs the full suite. Undeclared inputs may affect results undetected.
+
+With full-run reuse, Knowledge exclusion or change scope, reuse only certified full-suite results for the target and retain the full verification context, Knowledge checks and pre-merge CI.
+
+Reuse preserves the original run. Policy, scope, config bytes, command and retained inputs must match. Unknown or missing identity requires a real run. Newer nonpassing attempts cannot revive old PASS. Explicit `check --record-tests` never reuses certified evidence.
 
 ## Queued Full-Suite Runs
 

@@ -1,5 +1,5 @@
 import type { DriftCheckId, DriftFinding, DriftReport } from '../types/drift-report.js';
-import { DRIFT_CHECK_SCOPES } from '../types/drift-report.js';
+import { changeEntry, DRIFT_CHECK_SCOPES } from '../types/drift-report.js';
 
 /** A per-change verdict: the four check statuses plus `unprovable` — the target
  *  could not be adjudicated at all, which a gate must refuse, never read as pass. */
@@ -61,9 +61,8 @@ export function changeDirPrefix(changeName: string): string {
  *      outside EVERY change directory is attributed to the target — fail-closed,
  *      so an evaluator that mis-anchors cannot silently exempt anyone.
  *
- * A sibling change's findings never touch the target's verdict; that is the whole
- * point. What this does NOT undo is the whole-tree digest the provenance checks
- * compare against — a sibling's code edit still stales the target's evidence.
+ * A sibling's findings do not affect the target. A sibling's edits can still
+ * invalidate evidence when they affect the target's selected inputs.
  */
 export function adjudicateChangeCheck(
   report: DriftReport,
@@ -95,7 +94,7 @@ export function adjudicateChangeCheck(
       `change "${changeName}" was not enumerated by check "${checkId}" — its inputs could not be read, or the check's collector has nothing of it to grade`,
     );
   }
-  const subjectSkip = check.subject_skips?.[changeName];
+  const subjectSkip = changeEntry(check.subject_skips, changeName);
   if (subjectSkip !== undefined) {
     return { status: 'skipped', reason: subjectSkip, findings: [] };
   }

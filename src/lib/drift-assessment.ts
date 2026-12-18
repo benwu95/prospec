@@ -191,7 +191,7 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
       mcpReadmeCounts: moduleMap
         ? collectMcpReadmeCounts(cwd, paths.knowledgePath, moduleMap)
         : moduleMapMissing({ claims: [] }),
-      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree),
+      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree, states.forChange),
       // No shared digest to pass: this one fingerprints each change's own
       // delta-spec, so the collector computes them per change.
       deltaSpecProvenance: collectDeltaSpecProvenance(cwd),
@@ -224,6 +224,7 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
         workingTreeClean,
         inWorkTree,
         states.test,
+        states.forChange,
       ),
       // The Constitution path comes from the canonical resolver, never re-derived here.
       constitutionRules: collectConstitutionRules(paths.constitutionPath, cwd),
@@ -313,8 +314,16 @@ export async function assessCurrentTestEvidence(
     : 'full';
   const command = resolveTierTestCommand(config, cwd, tier);
   const draftPath = path.join(cwd, '.prospec', 'changes', changeName, 'backfill-draft.md');
-  const testState = computeTestState(cwd, { config, configBytes, command });
-  const observed = collectChangeTestEvidence(cwd, changeName, command, testState);
+  const capture = () => {
+    const context = { config, configBytes, command };
+    const inputs = config.test_evidence?.scope === 'change'
+      ? computeEvidenceStates(cwd, context) : computeTestState(cwd, context);
+    return {
+      ...collectChangeTestEvidence(cwd, changeName, command, inputs),
+      fullDigest: 'repository' in inputs ? inputs.repository.digest : undefined,
+    };
+  };
+  const observed = capture();
   const facts = observed.facts;
   // The record moved between choosing the command and collecting the facts:
   // the verdict would judge one tier's record against another tier's command.
@@ -333,14 +342,15 @@ export async function assessCurrentTestEvidence(
   return {
     facts,
     decision,
+    ...(observed.scopedReview && { scopedReview: observed.scopedReview }),
     recheck: () => {
       try {
         if (!configBytes.equals(readFileSync(configPath))) return false;
         if (resolveTierTestCommand(config, cwd, tier) !== command) return false;
         if (existsSync(draftPath) !== facts.backfillDraftPresent) return false;
-        const snapshot = computeTestState(cwd, { config, configBytes, command });
-        const now = collectChangeTestEvidence(cwd, changeName, command, snapshot);
-        return observed.metadataBytes.equals(now.metadataBytes) && tierOf(now.facts) === tier && JSON.stringify(now.facts) === factsJson;
+        const now = capture();
+        return observed.fullDigest === now.fullDigest && observed.metadataBytes.equals(now.metadataBytes)
+          && tierOf(now.facts) === tier && JSON.stringify(now.facts) === factsJson && observed.scopedReview?.digest === now.scopedReview?.digest;
       } catch {
         return false;
       }

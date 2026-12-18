@@ -50,13 +50,19 @@ describe('config example completeness contract', () => {
     const obj = parse(content) as Record<string, Record<string, unknown> | undefined>;
     const top = ProspecConfigSchema.shape;
     const knowledgeShape = top.knowledge.unwrap().shape;
+    // Change-only settings must remain commented in a valid repository example.
+    const enabled = parse(content.replace(/^test_evidence:\n(?: {2}.*\n)+/m,
+      block => block.replace(/^ {2}# /gm, '  ')));
+    expect(ProspecConfigSchema.parse(enabled).test_evidence).toEqual({
+      ...obj.test_evidence, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'],
+    });
     // Each entry derives its expected key set from the nested schema's own shape,
     // so adding a field to any nested object without documenting it fails here.
     const nested: Array<[string, Record<string, unknown>, Record<string, unknown> | undefined]> = [
       ['project', top.project.shape, obj.project],
       ['tech_stack', top.tech_stack.unwrap().shape, obj.tech_stack],
       ['paths', top.paths.unwrap().shape, obj.paths],
-      ['test_evidence', top.test_evidence.unwrap().shape, obj.test_evidence],
+      ['test_evidence', top.test_evidence.unwrap().shape, enabled.test_evidence],
       ['knowledge', knowledgeShape, obj.knowledge],
       [
         'knowledge.token_budget',

@@ -1,6 +1,7 @@
 import type { ChangeScale, ChangeStatus, EscalationHistory, GateResult, VerifyGrade } from './change.js';
 import type { EscalationDecision } from './cascade.js';
 import type { PremiseAssessment } from './premise.js';
+import type { EvidenceScope } from './evidence-scope.js';
 import type { ReferenceLoadKind } from './station-references.js';
 import { PAUSE_AT_ENV_VAR, PAUSE_AT_NONE } from './config.js';
 
@@ -251,6 +252,7 @@ export interface StationReferenceMapRow {
 
 /** One routed in-flight change — the router's whole verdict. */
 export interface ChangeRoute {
+  evidenceScope?: EvidenceScope;
   /** Current structural premise assessment, including legacy/exemption disclosure. */
   premise?: PremiseAssessment;
   escalation?: EscalationDecision;

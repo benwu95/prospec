@@ -2164,6 +2164,25 @@ it('preserves fenced history evidence across an accepted verify replay', async (
 
 
 describe('certified test reuse diagnostics', () => {
+  it('records missing scope and backfill exemption without inferring a successful test', async () => {
+    seed({ scale: 'backfill', draft: true });
+    vol.writeFileSync('/repo/.prospec.yaml', 'project: { name: t }\ntest_evidence: { scope: change, base: refs/heads/main }\n');
+    vi.mocked(assessCurrentTestEvidence).mockResolvedValueOnce({
+      facts: {} as never,
+      decision: { verdict: 'exempt', exemption: 'proven-backfill', reason: 'no test run recorded' },
+      recheck: () => true,
+    });
+    const result = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] });
+    expect(result.testReuse).toBeUndefined();
+    expect(result.evidenceScope).toMatchObject({
+      configured: 'change', review: 'missing', test: 'missing', test_exemption: 'proven-backfill',
+    });
+    expect(result.dimensions.find((d) => d.name === 'tests')?.result).toBe('not-adjudicated');
+    const artifact = String(vol.readFileSync('/repo/.prospec/changes/add-widget/verify.md', 'utf8'));
+    expect(artifact).toContain('test exemption=proven-backfill');
+    expect(artifact).not.toContain('Original successful test run reused');
+  });
+
   const reuse = { attempt_id: 'original', date: '2026-09-01', command: 'node --test', exit_code: 0, test_policy: { version: 1, excluded_path: 'prospec/ai-knowledge' }, reason: 'compatible effective inputs' };
 
   it('returns the target original run and records machine evidence safely', async () => {

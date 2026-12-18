@@ -61,4 +61,4 @@ Proven backfill requires both `metadata.scale: backfill` and `.prospec/changes/[
 - **Commit Confirmation (S/A only)**: Confirm Knowledge and stamps already belong to the validated inputs before the human commit boundary.
 - **Grade S/A Meaning**: Report the recorded fidelity judgments and limitations; the CLI determines the overall grade.
 
-With Knowledge exclusion enabled, the shared test gate may reuse compatible evidence; review/context freshness, Knowledge checks and pre-merge CI still apply.
+With full-run reuse, Knowledge exclusion or change scope, reuse only certified full-suite results for the target and retain the full verification context, Knowledge checks and pre-merge CI.

@@ -42,19 +42,22 @@ tech_stack:
   # Defaults to 300000; accepts an integer from 30000 to 2147483647.
   test_queue_lease_ms: 300000
 
-# Enable only when Knowledge is not an input to the project's tests.
-# Absent/false preserves full-scope evidence; true permits certified test reuse.
-# Review, verification-context freshness, Knowledge checks and CI still apply.
+# Default scope is repository. Set exclude_knowledge only if tests never read Knowledge.
+# Remove scoped_command to disable the optional review fix-round command. Only
+# --record-tests --scoped runs it. Implement and verify still require the full suite.
+# reuse_full_run lets verify reuse a certified full run with unchanged repository
+# inputs (Knowledge included) and command. Change scope has its own reuse policy.
+# Alternatively, uncomment the change settings for both review and test evidence.
+# Keep exclude_knowledge false. Use a direct refs/heads/ or refs/remotes/ base and
+# list shared inputs as exact indexed files. Each target adds its declared modules
+# to the shared working-tree diff. Undeclared inputs can escape detection. Run full CI.
 test_evidence:
   exclude_knowledge: false
-  # Optional — remove to disable: a shell-free command running only the tests a
-  # change affects. Review fix rounds may record it with `prospec check
-  # --record-tests --scoped`; review merge accepts that run, while implemented
-  # and verify still require the full suite.
   scoped_command: node --test test/unit
-  # true lets verify cite this change's certified full run instead of re-running
-  # it, when inputs (Knowledge included) and the command are unchanged since.
   reuse_full_run: false
+  # scope: change
+  # base: refs/remotes/origin/main
+  # dependencies: [package.json]
 
 paths:
   # Root of the prospec artifact tree (Constitution, index.md, specs, knowledge).

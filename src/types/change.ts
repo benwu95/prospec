@@ -466,10 +466,20 @@ export const EVIDENCE_SCOPE = 'repository-inputs-v2';
 export const TEST_FINGERPRINT_VERSION = 'test-inputs-v1';
 export const TEST_EVIDENCE_SCOPE = 'repository-inputs-without-knowledge-v1';
 
-export const TestPolicySchema = z.strictObject({
+export const CHANGE_REVIEW_FINGERPRINT_VERSION = 'change-review-v1';
+export const CHANGE_TEST_FINGERPRINT_VERSION = 'change-test-v1';
+export const CHANGE_EVIDENCE_SCOPE = 'change-inputs-v1';
+
+export const KnowledgeTestPolicySchema = z.strictObject({
   version: z.literal(1),
   excluded_path: z.string().min(1).refine(isNormalizedProjectPath, 'must be a normalized project-relative directory'),
 });
+export type KnowledgeTestPolicy = z.infer<typeof KnowledgeTestPolicySchema>;
+export const ScopeDigestSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const TestPolicySchema = z.discriminatedUnion('version', [
+  KnowledgeTestPolicySchema,
+  z.strictObject({ version: z.literal(2), scope_digest: ScopeDigestSchema }),
+]);
 export type TestPolicy = z.infer<typeof TestPolicySchema>;
 
 /** The reuse policy of `test_evidence.reuse_full_run` (REQ-TYPES-121): the same change's
@@ -494,12 +504,14 @@ export type TestEvidenceReuse = z.infer<typeof TestEvidenceReuseSchema>;
 export interface TestEvidenceIdentity {
   fingerprintVersion: string;
   scope: string;
+  scopeDigest?: string;
   testPolicy?: unknown;
 }
 
 const EvidenceTraceShape = {
   fingerprint_version: z.string().optional(),
   scope: z.string().optional(),
+  scope_digest: z.string().optional(),
   head: z.string().optional(),
 };
 

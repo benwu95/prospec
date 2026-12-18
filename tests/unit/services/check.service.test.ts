@@ -1009,6 +1009,21 @@ describe('test-provenance gate + --record-tests (REQ-SERVICES-068)', () => {
     expect(meta.test_attempt.outcome).toBe('unprovable');
   });
 
+  it('withholds change success if metadata moves during the suite, even outside the module list', async () => {
+    initGitChange('full', 'related_modules: []\n');
+    git('branch', 'stable');
+    write('attempt.cjs', "require('fs').appendFileSync('.prospec/changes/c1/metadata.yaml','\\n# concurrent edit\\n')");
+    setTestCommandArgv(NODE + ' attempt.cjs');
+    const config = readFileSync(path.join(tmpDir, '.prospec.yaml'), 'utf8');
+    write('.prospec.yaml', config + '\ntest_evidence:\n  scope: change\n  base: refs/heads/stable\n');
+    git('add', '.');
+    expect(await execute({ cwd: tmpDir, recordTests: true })).toMatchObject({ recorded: false, exitCode: 0 });
+    const raw = readFileSync(path.join(tmpDir, '.prospec/changes/c1/metadata.yaml'), 'utf8');
+    expect(raw).toContain('# concurrent edit');
+    expect(raw).toContain('outcome: unprovable');
+    expect(raw).not.toContain('test_provenance:');
+  });
+
   it('persists running before spawning and refuses an obsolete attempt completion', async () => {
     initGitChange();
     write('attempt.cjs', "const fs=require('fs');const p='.prospec/changes/c1/metadata.yaml';const raw=fs.readFileSync(p,'utf8');require('assert').match(raw,/outcome: running/);fs.writeFileSync(p,raw.replace(/id: [^\\n]+/,'id: newer-attempt'));");
