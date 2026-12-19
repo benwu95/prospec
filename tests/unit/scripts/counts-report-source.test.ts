@@ -11,6 +11,7 @@ import {
   LOCAL_REPORT,
   readReport,
   stampFor,
+  testFileMismatch,
   workTreeDigest,
   type DigestResult,
 } from '../../../scripts/counts/report-source.js';
@@ -74,6 +75,16 @@ describe('readReport / countsFrom — the reader `--from` and the stamped path s
     const read = readReport(dir, 'r.json');
     if (!('report' in read)) throw new Error(read.reason);
     expect(countsFrom(read.report, 'r.json').counts).toMatchObject({ 'tests.total': 2, 'tests.unit': 2, 'tests.files': 1 });
+  });
+});
+
+describe('testFileMismatch', () => {
+  it('compares normalized file sets and leaves multiplicity to the source', () => {
+    const file = path.join(REPO_ROOT, 'tests/unit/a.test.ts');
+    const expected = ['tests/unit/a.test.ts'];
+    expect(testFileMismatch([file, file], expected, REPO_ROOT, 'collection')).toBeNull();
+    expect(testFileMismatch([], expected, REPO_ROOT, 'collection')).toContain('missing tests/unit/a.test.ts');
+    expect(testFileMismatch([file], [], REPO_ROOT, 'collection')).toContain('unexpected tests/unit/a.test.ts');
   });
 });
 

@@ -49,7 +49,7 @@ describe('localTestCountsFor — default wiring', () => {
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const outcome = await localTestCountsFor(root);
+      const outcome = await localTestCountsFor(root, 'check');
       expect(outcome).toMatchObject({ kind: 'counts', result: { counts: { 'tests.total': 3 } } });
       expect(execute).toHaveBeenCalledTimes(1);
       expect(execute.mock.calls[0]![0]).toMatchObject({ cwd: root, argv: ['pnpm', 'test'] });
@@ -67,7 +67,7 @@ describe('localTestCountsFor — default wiring', () => {
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const outcome = await localTestCountsFor(repo());
+      const outcome = await localTestCountsFor(repo(), 'check');
       expect(outcome).toMatchObject({ kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE });
     } finally {
       warn.mockRestore();

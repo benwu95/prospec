@@ -6,17 +6,12 @@ import { buildTruth, checkFailed, syncCounts, type TestCountResult } from './cou
 import type { CountReport } from './counts/types.js';
 
 /**
- * `pnpm counts` — regenerate every factual count in prospec's docs from a
- * single source of truth (a vitest JSON report for test counts, the filesystem
- * for the `.hbs` inventory) and rewrite each whitelisted spot in place.
- * `pnpm counts:check` — dry-run: report drift, write nothing, exit 1 on drift.
- * Without `--from`, test counts come from the report `pnpm test` left while its
- * work-tree stamp still matches, else from one `pnpm test` run under the
- * repository test queue (`counts/local-source.ts`).
+ * Local counts reuse a stamped report first (REQ-TESTS-150). Only checks
+ * need a queued run on a miss. Rewrites collect the inventory before the
+ * developer records test evidence on the final tree.
  *
  * Repo-internal (scripts/ is not shipped). Kills PB-004 manual re-derivation.
  */
-
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
@@ -64,10 +59,9 @@ async function main(): Promise<void> {
   const from = reportArg();
   // `--from` is a read-only affordance for a caller that JUST produced the
   // report (CI runs it right after `test:coverage`). It is read as given, never
-  // judged against the work tree, so the write mode — which would stamp those
-  // numbers into five docs — refuses it outright rather than trusting the name.
+  // judged against the work tree, so write mode refuses it.
   if (from !== null && !check) {
-    console.error('--from is only valid with --check; `pnpm counts` reads the stamped local report or runs the suite under the test queue');
+    console.error('--from is only valid with --check; `pnpm counts` cannot verify a caller-supplied report');
     process.exitCode = 1;
     return;
   }
@@ -75,8 +69,7 @@ async function main(): Promise<void> {
   if (from !== null) {
     tests = readTestCounts(from);
   } else {
-    const outcome = await localTestCountsFor(REPO_ROOT);
-    // A stop outcome (busy queue or interrupted run) counts nothing: exit with its code before any doc is touched.
+    const outcome = await localTestCountsFor(REPO_ROOT, check ? 'check' : 'write');
     if (outcome.kind === 'stop') {
       for (const line of outcome.lines) console.error(line);
       process.exitCode = outcome.exitCode;

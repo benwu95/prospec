@@ -3,14 +3,11 @@ import { exclusiveFailureLine, exclusiveRunCause } from '../../src/cli/formatter
 import { sanitizeTerminal } from '../../src/cli/formatters/sanitize.js';
 import { exitCodeForSignal, testQueueBusyLines, testQueueWaitLine } from '../../src/cli/formatters/test-queue-output.js';
 import { TEST_QUEUE_BUSY_EXIT_CODE } from '../../src/types/test-queue.js';
+import { collectTestCounts } from './collect.js';
 import { LOCAL_REPORT, countsFrom, expectedTestFiles, judgeStampedReport, readReport, workTreeDigest } from './report-source.js';
 import type { TestCountResult } from './sync.js';
 
 /**
- * Test counts without `--from` (REQ-TESTS-150): reuse the report `pnpm test`
- * left while its stamp still matches the work tree, else run `pnpm test` once
- * under the repository test queue turn and read what that run wrote.
- *
  * `scripts/` sits outside the `cli → services → lib → types` direction, so it
  * calls the exclusive service in-process (typed busy / ran instead of an exit
  * code) and reads its outcome through the CLI's shared queue and exclusive
@@ -28,17 +25,13 @@ export type TestCountOutcome =
 
 export interface LocalSourceDeps {
   read: () => TestCountResult;
+  collect?: () => Promise<Record<string, number>>;
   runQueued: () => Promise<QueuedRun>;
   log: (line: string) => void;
 }
 
 const failure = (err: unknown): string => sanitizeTerminal(err instanceof Error ? err.message : String(err));
 
-/**
- * Every failure on this path — reading the report, globbing the test files, starting the
- * queued run — ends as a named skip rather than a crash, so the inventory counts are still
- * checked and the skip still fails `--check`.
- */
 export async function localTestCounts(deps: LocalSourceDeps): Promise<TestCountOutcome> {
   const read = (): TestCountResult => {
     try {
@@ -49,7 +42,17 @@ export async function localTestCounts(deps: LocalSourceDeps): Promise<TestCountO
   };
   const first = read();
   if (first.counts !== null) return { kind: 'counts', result: first };
-  deps.log(`not reusing the local test report: ${first.reason} — running \`pnpm test\` once under the repository test queue`);
+  const refusal = `not reusing the local test report: ${first.reason}`;
+  if (deps.collect) {
+    deps.log(`${refusal} — collecting tests without running them`);
+    try {
+      return { kind: 'counts', result: { counts: await deps.collect() } };
+    } catch (err) {
+      // A skipped test source would still let syncCounts rewrite template counts.
+      return { kind: 'stop', exitCode: 1, lines: [`test collection failed: ${failure(err)}`] };
+    }
+  }
+  deps.log(`${refusal} — running \`pnpm test\` once under the repository test queue`);
   let run: QueuedRun;
   try {
     run = await deps.runQueued();
@@ -65,9 +68,14 @@ export async function localTestCounts(deps: LocalSourceDeps): Promise<TestCountO
 }
 
 /** `localTestCounts` wired to this repository's report, queue and stderr; `overrides` replace any of them. */
-export function localTestCountsFor(repoRoot: string, overrides: Partial<LocalSourceDeps> = {}): Promise<TestCountOutcome> {
+export function localTestCountsFor(
+  repoRoot: string,
+  mode: 'write' | 'check',
+  overrides: Partial<LocalSourceDeps> = {},
+): Promise<TestCountOutcome> {
   return localTestCounts({
     read: () => judgeLocalReport(repoRoot),
+    collect: mode === 'write' ? () => collectTestCounts(repoRoot) : undefined,
     runQueued: () => runSuiteQueued(repoRoot),
     log: (line) => console.warn(line),
     ...overrides,
@@ -87,7 +95,7 @@ export function describeRun(result: ExclusiveResult): QueuedRun {
   if (result.kind === 'busy') return { kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE, lines: testQueueBusyLines(result.busy) };
   const warning = result.warning === undefined ? {} : { warning: sanitizeTerminal(result.warning) };
   if (result.exitCode !== null) return { kind: 'ran', ...warning };
-  // An interrupted run ends `pnpm counts` too, with the signal's exit code, as `prospec exclusive` does.
+  // An interrupted run ends `pnpm counts:check` too, with the signal's exit code, as `prospec exclusive` does.
   if (result.interruptedBy !== undefined) {
     return { kind: 'stop', exitCode: exitCodeForSignal(result.interruptedBy), lines: [exclusiveFailureLine(result)], ...warning };
   }

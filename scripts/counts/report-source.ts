@@ -117,7 +117,16 @@ export function judgeStampedReport(
   if ('unusable' in stamp) return `${file} is unusable: ${stamp.unusable}`;
   if (!('digest' in current)) return `the current work-tree digest is unavailable: ${current.reason}`;
   if (stamp.workTreeDigest !== current.digest) return `files changed since ${file} was written`;
-  const ran = new Set((report.testResults ?? []).map((r) => toPosix(path.relative(root, r.name))));
+  return testFileMismatch((report.testResults ?? []).map((r) => r.name), expected, root, file);
+}
+
+export function testFileMismatch(
+  files: readonly string[],
+  expected: readonly string[],
+  root: string,
+  file: string,
+): string | null {
+  const ran = new Set(files.map((name) => toPosix(path.relative(root, name))));
   const want = new Set(expected);
   const missing = [...want].filter((rel) => !ran.has(rel));
   const extra = [...ran].filter((rel) => !want.has(rel));
