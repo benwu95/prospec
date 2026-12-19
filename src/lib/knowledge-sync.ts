@@ -11,6 +11,7 @@ import { iterateDeltaEntries, type DeltaEntry } from './landing-fidelity.js';
 import { isProvenBackfill } from './change-metadata.js';
 import { parseYaml } from './yaml-utils.js';
 import { PrerequisiteError } from '../types/errors.js';
+import type { DriftFinding, KnowledgeHealthModule } from '../types/drift-report.js';
 import type { ProspecConfig } from '../types/config.js';
 import type { FeatureMap } from '../types/feature-map.js';
 import { ModuleMapSchema, type ModuleMap } from '../types/module-map.js';
@@ -257,6 +258,59 @@ export function hasKnowledgeSyncGap(gaps: KnowledgeSyncGaps): boolean {
   return gaps.scopeUnspecified === true || gaps.moduleMapUnreadable || gaps.stale.length + gaps.unregistered.length + gaps.malformedIds.length > 0;
 }
 
+function affectedModules(knowledgePath: string, related: readonly string[], delta: string, backfill: boolean) {
+  const affected = new Set(related.map(m => m.toLowerCase()));
+  const deltaSourced = new Set<string>();
+  const malformedIds: string[] = [];
+  const ctx = delta ? loadDeltaModuleContext(knowledgePath, related, backfill) : undefined;
+  for (const entry of ctx ? classifyDeltaSpec(delta, ctx) : []) {
+    if (entry.kind === 'malformed') malformedIds.push(entry.id);
+    for (const name of entry.modules) {
+      affected.add(name);
+      deltaSourced.add(name);
+    }
+  }
+  return { affected, deltaSourced, malformedIds, moduleMapUnreadable: ctx?.moduleMapUnreadable ?? false };
+}
+
+interface KnowledgeWarningInputs {
+  knowledgePath: string;
+  related: readonly string[] | undefined;
+  delta: string;
+  backfill: boolean;
+  modules: KnowledgeHealthModule[] | undefined;
+  findings: DriftFinding[];
+}
+
+export function scopeKnowledgeWarnings(input: KnowledgeWarningInputs): {
+  status: 'pass' | 'warn';
+  advisories: string[];
+} {
+  const retain = { status: 'warn' as const, advisories: [] };
+  const { knowledgePath, related, delta, backfill, modules, findings } = input;
+  if (!related || !modules || !findings.length) return retain;
+  let scope: ReturnType<typeof affectedModules>;
+  try {
+    scope = affectedModules(knowledgePath, related, delta, backfill);
+  } catch {
+    return retain;
+  }
+  if (scope.moduleMapUnreadable || scope.malformedIds.length) return retain;
+  const known = new Set(modules.map(m => m.name.toLowerCase()));
+  if (known.size !== modules.length || [...scope.affected].some(m => !known.has(m))) return retain;
+
+  // Findings are sorted independently of the health rows. Match each stale module exactly once.
+  const stale = new Set(modules.filter(m => m.stale).map(m => m.name));
+  const advisories: string[] = [];
+  for (const finding of findings) {
+    const name = path.posix.basename(path.posix.dirname(finding.source_path));
+    if (!stale.delete(name) || finding.severity !== 'warn') return retain;
+    if (!scope.affected.has(name.toLowerCase())) advisories.push(finding.detail);
+  }
+  if (stale.size) return retain;
+  return { status: advisories.length === findings.length ? 'pass' : 'warn', advisories };
+}
+
 /**
  * The affected modules of a change whose Knowledge is not synced.
  *
@@ -274,11 +328,12 @@ export async function findUnsyncedModules(
   const { knowledgePath, specsPath } = config
     ? resolveBasePaths(config, cwd)
     : { knowledgePath: path.resolve(cwd, 'prospec/ai-knowledge'), specsPath: path.resolve(cwd, 'prospec/specs') };
-  const related = (metadata.related_modules ?? []).map((m) => m.toLowerCase());
-  const gaps: KnowledgeSyncGaps = { stale: [], unregistered: [], malformedIds: [], moduleMapUnreadable: false };
+  const delta = await readFileIfExists(path.join(changeDir, 'delta-spec.md'));
+  const { affected, deltaSourced, malformedIds, moduleMapUnreadable } = affectedModules(
+    knowledgePath, metadata.related_modules ?? [], delta ?? '', !!delta && isProvenBackfill(changeDir, metadata.scale),
+  );
+  const gaps: KnowledgeSyncGaps = { stale: [], unregistered: [], malformedIds, moduleMapUnreadable };
   if (metadata.related_modules === undefined) gaps.scopeUnspecified = true;
-  const affected = new Set(related);
-  const deltaSourced = new Set<string>();
 
   const mapOutsideRoot = (): boolean => resolvesOutsideRoot(path.join(knowledgePath, 'module-map.yaml'), knowledgePath);
   const markModuleMapUnreadable = (outsideRoot: boolean): void => {
@@ -286,18 +341,7 @@ export async function findUnsyncedModules(
     if (outsideRoot) gaps.moduleMapOutsideRoot = true;
   };
 
-  const deltaSpecText = await readFileIfExists(path.join(changeDir, 'delta-spec.md'));
-  if (deltaSpecText) {
-    const ctx = loadDeltaModuleContext(knowledgePath, related, isProvenBackfill(changeDir, metadata.scale));
-    if (ctx.moduleMapUnreadable) markModuleMapUnreadable(mapOutsideRoot());
-    for (const entry of classifyDeltaSpec(deltaSpecText, ctx)) {
-      if (entry.kind === 'malformed') gaps.malformedIds.push(entry.id);
-      for (const m of entry.modules) {
-        affected.add(m);
-        deltaSourced.add(m);
-      }
-    }
-  }
+  if (moduleMapUnreadable) markModuleMapUnreadable(mapOutsideRoot());
   let moduleMap: ReturnType<typeof loadModuleMap> = null;
   try {
     moduleMap = loadModuleMap(knowledgePath, cwd);

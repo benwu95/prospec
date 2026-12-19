@@ -5,6 +5,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { parse as parseYaml } from 'yaml';
 import { recordCleanReview } from '../helpers/review.js';
+import { execute as stamp } from '../../src/services/knowledge-verify.service.js';
 import { execute as check } from '../../src/services/check.service.js';
 import { execute as verifyRecord } from '../../src/services/verify-record.service.js';
 import { execute as verifyContext } from '../../src/services/verify-context.service.js';
@@ -600,7 +601,7 @@ quality_log:
       return { prep };
     }
 
-    async function recordAllPass(chainName: string, contextId: string) {
+    async function recordJudgments(chainName: string, contextId: string, warnings: string[] = []) {
       const dimsPath = path.join(os.tmpdir(), `dims-${chainName}-${Date.now()}.json`);
       fs.writeFileSync(
         dimsPath,
@@ -614,12 +615,57 @@ quality_log:
               { req_id: 'REQ-VM-001', result: 'PASS', evidence_kind: 'document', evidence: 'all criteria satisfied' },
             ],
           },
-          { name: 'constitution', result: 'PASS', graded_by: 'fresh-subagent' },
+          { name: 'constitution', result: warnings.length ? 'WARN' : 'PASS', graded_by: 'fresh-subagent' },
           { name: 'design', result: 'not-applicable', graded_by: 'fresh-subagent' },
         ]),
       );
-      return verifyRecord({ cwd: root, change: chainName, dimensionsPath: dimsPath, warnings: [], quiet: true });
+      return verifyRecord({ cwd: root, change: chainName, dimensionsPath: dimsPath, warnings, quiet: true });
     }
+
+    it('grades only P7 with three healthy modules, seventeen unrelated gaps and complete late capture', async () => {
+      const dir = `.prospec/changes/${changeName}`;
+      const related = ['vm', 'client', 'api'];
+      const others = Array.from({ length: 17 }, (_, i) => `other-${i}`);
+      const modules = [...related, ...others].map(name => {
+        write(`prospec/ai-knowledge/modules/${name}/README.md`, `# ${name}\n`);
+        return { name, paths: ['src/index.ts'], keywords: [] };
+      });
+      write('prospec/ai-knowledge/module-map.yaml', JSON.stringify({ modules }));
+      write(`${dir}/metadata.yaml`, read(`${dir}/metadata.yaml`) + 'related_modules: [vm, client, api]\n');
+      write(`${dir}/proposal.md`, sampleProposal + '- WHEN extra action, THEN extra result.\n');
+      await changeAcceptance({
+        cwd: root, change: changeName, mode: 'amend', reason: 'extra scenario',
+        expectedDigest: parseYaml(read(`${dir}/metadata.yaml`)).acceptance.revisions[0].digest,
+      });
+      git('add', '.');
+      await stamp({ cwd: root, modules: related });
+      git('add', '.');
+      git('commit', '-qm', 'stamp affected modules');
+      await check({ cwd: root, change: changeName, recordTests: true });
+      const { report } = await driftAssessment.assessCurrentDrift(root);
+      expect(report.structural.knowledge_health?.modules.filter(m => m.stale)).toHaveLength(17);
+      await recordCleanReview(root, changeName);
+      const { contextId } = await verifyContext({ cwd: root, change: changeName, quiet: true });
+      const result = await recordJudgments(changeName, contextId, ['P7']);
+      expect(result.grade).toBe('A');
+      expect(result.warnings).toEqual(['P7']);
+      expect(result.dimensions.filter(d => d.result === 'WARN').map(d => d.name)).toEqual(['constitution']);
+      const entry = parseYaml(read(`${dir}/metadata.yaml`)).quality_log.at(-1);
+      expect(entry.advisories).toHaveLength(18);
+      const evidence = read(`${dir}/verify.md`);
+      for (const item of entry.advisories) expect(evidence).toContain(item);
+      const disclosed = entry.advisories.map((item: string) => /^stale knowledge: module "([^"]+)"/.exec(item)?.[1]);
+      expect(disclosed.filter(Boolean).sort()).toEqual([...others].sort());
+      expect(entry.advisories).toContainEqual(expect.stringContaining('late-capture'));
+    });
+
+    it.each([[2, 'A'], [3, 'B']] as const)('charges %i real warnings independently of late capture', async (count, grade) => {
+      const { prep } = await setupChainedChange('budget');
+      const warnings = Array.from({ length: count }, (_, i) => `warning ${i}`);
+      const result = await recordJudgments('budget', prep.contextId, warnings);
+      expect(result.warnings).toEqual(warnings);
+      expect(result.grade).toBe(grade);
+    });
 
     it('grades a plan-stage amendment as a pre-implementation baseline, reaching S', async () => {
       const chainName = 'chain-plan';
@@ -630,7 +676,7 @@ quality_log:
       const metaContent = read(`.prospec/changes/${chainName}/metadata.yaml`);
       expect(metaContent).toMatch(/revision: 2[\s\S]*captured_status: plan\n\s+origin: late-capture/);
 
-      const rec = await recordAllPass(chainName, prep.contextId);
+      const rec = await recordJudgments(chainName, prep.contextId);
       expect(rec.grade).toBe('S');
       expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(false);
     });
@@ -688,18 +734,19 @@ acceptance:
       await recordCleanReview(root, chainName);
       const prep = await verifyContext({ cwd: root, change: chainName, quiet: true });
 
-      const rec = await recordAllPass(chainName, prep.contextId);
+      const rec = await recordJudgments(chainName, prep.contextId);
       expect(rec.grade).toBe('S');
       expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(false);
     });
 
-    it('keeps a tasks-stage amendment as a late-capture gap, capping all-PASS at A', async () => {
+    it('caps a fully adjudicated tasks amendment at A without a warning', async () => {
       const chainName = 'chain-tasks';
       const { prep } = await setupChainedChange(chainName, 'tasks', 'clarify scenario wording after tasks');
 
-      const rec = await recordAllPass(chainName, prep.contextId);
+      const rec = await recordJudgments(chainName, prep.contextId);
       expect(rec.grade).toBe('A');
-      expect(rec.warnings.some((w) => w.includes('late-capture'))).toBe(true);
+      expect(rec.warnings).toEqual([]);
+      expect(rec.dimensions.find(d => d.name === 'delta-spec-compliance')?.result).toBe('PASS');
     });
 
     it('grades plan amendments that differ only in reason identically', async () => {
@@ -720,8 +767,8 @@ acceptance:
       expect(revA.origin).toBeDefined();
       expect(revB.origin).toBe(revA.origin);
 
-      const recPlain = await recordAllPass('chain-reason-a', plain.prep.contextId);
-      const recClaimed = await recordAllPass('chain-reason-b', claimed.prep.contextId);
+      const recPlain = await recordJudgments('chain-reason-a', plain.prep.contextId);
+      const recClaimed = await recordJudgments('chain-reason-b', claimed.prep.contextId);
       expect(recClaimed.grade).toBe(recPlain.grade);
       expect(recClaimed.warnings).toEqual(recPlain.warnings);
     });
@@ -756,10 +803,8 @@ acceptance:
         quiet: true,
       });
 
-      // Late-capture produces gap warning that makes Grade S unreachable, capping at Grade A
-      expect(recPass.grade).not.toBe('S');
       expect(recPass.grade).toBe('A');
-      expect(recPass.warnings.some((w) => w.includes('late-capture'))).toBe(true);
+      expect(recPass.warnings).toEqual([]);
     });
 
     it('preserves real FAIL under late-capture without masking by gap', async () => {

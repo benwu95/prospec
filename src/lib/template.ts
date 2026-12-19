@@ -9,7 +9,7 @@ import { REVIEW_LENSES } from '../types/review-lenses.js';
 import { TemplateError } from '../types/errors.js';
 import { BUNDLED_TEMPLATES } from './bundled-templates.js';
 import { renderStationReferenceSlot } from './skill-reference-map.js';
-import { GRADE_A_WARN_BUDGET, GRADE_C_FAIL_CEILING, GRADE_RULES, WARNING_RESULTS, gradeAdvancesStatus } from './verify-grade.js';
+import { GRADE_A_WARN_BUDGET, GRADE_C_FAIL_CEILING, GRADE_RULES, LATE_CAPTURE_ADVISORY_SCALES, VERIFY_KNOWLEDGE_SCOPE, WARNING_RESULTS, gradeAdvancesStatus } from './verify-grade.js';
 import { REVIEWABLE_STATUSES } from './workflow-admission.js';
 
 // Singleton Handlebars instance with helpers and partials registered
@@ -79,6 +79,8 @@ function registerHelpers(): void {
   }));
   Handlebars.registerHelper('verifyGrades', () => ({
     ...GRADE_RULES,
+    knowledge_scope: VERIFY_KNOWLEDGE_SCOPE,
+    late_capture_scales: LATE_CAPTURE_ADVISORY_SCALES,
     grades: VERIFY_GRADES,
     warn_budget: GRADE_A_WARN_BUDGET,
     fail_ceiling: GRADE_C_FAIL_CEILING,

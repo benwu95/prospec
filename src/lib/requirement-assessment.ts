@@ -5,6 +5,7 @@
  * validates REQ IDs, computes FAIL/WARN floor, and normalizes gap states.
  */
 
+import { LATE_CAPTURE_ADVISORY_SCALES } from './verify-grade.js';
 import { iterateDeltaEntries } from './landing-fidelity.js';
 import type { ChangeScale } from '../types/change.js';
 import type {
@@ -31,6 +32,7 @@ export interface RequirementAssessmentResult {
   items: JudgmentItem[];
   missingReqIds: string[];
   gapWarnings: string[];
+  lateCaptureAdvisory?: true;
 }
 
 function assertAggregateFloor(
@@ -181,7 +183,9 @@ export function assessRequirementCompliance(
   if (unadjudicated.length > 0) {
     gaps.push(`unadjudicated requirement judgments: ${unadjudicated.map((item) => item.req_id).join(', ')}`);
   }
-  if (baselineStatus === 'late-capture') {
+  const lateCaptureAdvisory = baselineStatus === 'late-capture' && contextStatus === 'valid'
+    && gaps.length === 0 && LATE_CAPTURE_ADVISORY_SCALES.includes(scale);
+  if (baselineStatus === 'late-capture' && !lateCaptureAdvisory) {
     gaps.push('acceptance baseline was captured or amended at tasks or later (late-capture)');
   } else if (baselineStatus === 'missing') {
     gaps.push('acceptance baseline is missing');
@@ -210,5 +214,6 @@ export function assessRequirementCompliance(
     items: finalItems,
     missingReqIds,
     gapWarnings,
+    ...(lateCaptureAdvisory && { lateCaptureAdvisory: true }),
   };
 }

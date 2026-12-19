@@ -3,6 +3,7 @@ import { vol } from 'memfs';
 import {
   buildModulePathMap,
   checkKnowledgeSync,
+  scopeKnowledgeWarnings,
   classifyDeltaSpec,
   findUnsyncedModules,
   hasKnowledgeSyncGap,
@@ -62,6 +63,44 @@ const req = (id: string, feature?: string) =>
 beforeEach(() => {
   vol.reset();
   vi.clearAllMocks();
+});
+
+describe('scopeKnowledgeWarnings', () => {
+  const names = ['lib', 'services', 'types'];
+  const gaps = names.map(name => ({
+    check: 'knowledge-health' as const, severity: 'warn' as const,
+    source_path: `prospec/ai-knowledge/modules/${name}/README.md`,
+    detail: name === 'types' ? 'types has no README' : `${name} stale`,
+  }));
+  const modules = names.map(name => ({ name, stale: true, last_src_commit: null, last_readme_commit: null }));
+  const input = { knowledgePath: KP, related: ['LIB'], delta: delta({ MODIFIED: [req('REQ-SERVICES-001')] }),
+    backfill: false, modules, findings: gaps };
+  beforeEach(() => { vol.fromJSON(knowledge(names, FEATURE_MAP)); });
+
+  it('keeps declared and delta-only modules, attributing sorted findings by module', () => {
+    expect(scopeKnowledgeWarnings({ ...input, findings: [...gaps].reverse() }))
+      .toEqual({ status: 'warn', advisories: ['types has no README'] });
+  });
+
+  it('honors feature prefixes even with an explicit empty declaration', () => {
+    expect(scopeKnowledgeWarnings({ ...input, related: [], delta: delta({ ADDED: [req('REQ-PAY-001')] }) }))
+      .toEqual({ status: 'warn', advisories: ['types has no README'] });
+  });
+
+  it('treats an explicitly empty scope without delta as known', () => {
+    expect(scopeKnowledgeWarnings({ ...input, related: [], delta: '' }))
+      .toEqual({ status: 'pass', advisories: gaps.map(g => g.detail) });
+  });
+
+  it('retains the entire warning for incomplete evidence or unresolved scope', () => {
+    for (const patch of [
+      { related: undefined }, { related: ['unknown'] }, { modules: undefined },
+      { findings: gaps.slice(1) }, { findings: [gaps[0]!, gaps[0]!, gaps[2]!] },
+      { delta: delta({ MODIFIED: [req('REQ-LIB-1')] }) },
+    ]) expect(scopeKnowledgeWarnings({ ...input, ...patch })).toEqual({ status: 'warn', advisories: [] });
+    vol.writeFileSync(`${KP}/feature-map.yaml`, 'invalid: [');
+    expect(scopeKnowledgeWarnings(input)).toEqual({ status: 'warn', advisories: [] });
+  });
 });
 
 describe('classifyDeltaSpec', () => {

@@ -45,7 +45,7 @@ Require the target in `test-provenance`'s `subjects` too. Missing/skipped/exempt
 ## `structural.checks[]` — one entry per check, keyed by `id`
 
 A **flat array** keyed by `id`, never by position. Each entry: `{ id, status, reason?, subjects?,
-subject_skips? }`, adopted **verbatim**.
+subject_skips? }`.
 
 - `status` ∈ `pass` | `warn` | `fail` | `skipped`. A `skipped` check carries a `reason` and is
   **never** treated as `pass` — skipped means unchecked.
@@ -59,6 +59,8 @@ subject_skips? }`, adopted **verbatim**.
   `delta-spec-provenance`, `unjustified-budget-override`, `canonical-doc-drift`,
   `delta-spec-landing-fidelity`, `req-id-uniqueness`, `language-policy-drift`,
   `skill-reference-map`, `unsupported-module-path`.
+
+**Verdicts are definitive**: `prospec verify record` applies change scope to live facts. For repository-wide `knowledge-health`, affected or uncertain WARNs count and provably unrelated gaps are advisories. `skipped` maps to `not-adjudicated`, never `pass`.
 
 ### Key Check Interpretations
 
@@ -77,8 +79,6 @@ subject_skips? }`, adopted **verbatim**.
 | `knowledge-health` | `warn`/`fail` | Reports freshness and coverage; see `structural.knowledge_health` below. | Module map unavailable. |
 | `test-provenance` | `fail` | Validates test execution record, freshness, and exit code. | No test command configured (skips honestly). |
 | `unsupported-module-path` | `warn` | Names refused module paths, `generated_artifacts` patterns and top-level `exclude` entries with rewrites; config entries are checked without a module map. | `.prospec.yaml` outside the project or unreadable. |
-
-**Verdicts are definitive**: `prospec-verify` machine dimensions adopt check results verbatim; `skipped` maps to `not-adjudicated`, never `pass`.
 
 ## `structural.findings[]` — problems only
 

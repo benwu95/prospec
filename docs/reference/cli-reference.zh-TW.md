@@ -291,7 +291,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - `--issue <ref>`：登記此變更對應的 Issue / Ticket 追蹤編號。
   - **基準管理模式**（與骨架建立選項互斥）：
     - `--freeze-scenarios`：將 `proposal.md` 中已撰寫的實質驗收場景快照凍結進 `metadata.yaml` 的 `acceptance` 基準（revision 1，origin: `story`）。若含有未修改的 placeholder、缺少 `**Acceptance Scenarios:**` 區段、場景 ID 重複／非法，或與建立專用旗標混用時將拒絕執行。相同標準化內容具備冪等性；內容不同且未走修訂程序時拒絕。
-    - `--amend-scenarios`：針對已凍結的變更受控追加新的基準版本。必須同時提供 `--reason "<text>"` 與 `--expected-digest <sha256>`。CLI 會同時稽核前版 digest 與新版身分，但不會主動改寫 `proposal.md`。`origin` 只記錄是否在 `story` 擷取（之後的擷取都記為 `origin: late-capture`）；verify 只把 `tasks` 起的擷取或修訂視為 late-capture 缺口。
+    - `--amend-scenarios`：針對已凍結的變更受控追加新的基準版本。必須同時提供 `--reason "<text>"` 與 `--expected-digest <sha256>`。CLI 會同時稽核前版 digest 與新版身分，但不會主動改寫 `proposal.md`。`origin` 只記錄是否在 `story` 擷取（之後的擷取都記為 `origin: late-capture`）。Verify 依目前修訂的 `captured_status` 判斷，從 `tasks` 起算晚補。在 `plan` 修訂仍可獲得 S。
     - `--reason <text>`：說明場景修訂理由的說明文字（`--amend-scenarios` 時必填）。
     - `--expected-digest <sha256>`：當前基準版本的預期 sha256 digest，防止並行或基於過期狀態的改寫（`--amend-scenarios` 時必填）。
   - **基準閘門與生命週期規則**：
@@ -449,6 +449,9 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **穩定性與拒絕規則**：在準備階段會再次核對輸入；任何進行中的檔案異動或不穩定的輸入觀測均會中止並零寫入。
 
 - **`prospec verify record --dimension <name>=<result>... | --dimensions <file> [options]`**
+  - **版本變更說明（#517）**　`prospec check` 仍檢查整個儲存庫。Verify 現在合併 `related_modules` 與 archive 從 `delta-spec.md` 判定的模組。受影響或範圍不明的過期、缺少 README 等警告仍計分，確定無關的缺口列為 advisory。
+  - 在 standard/full 變更中，若目前基準從 `tasks` 起才擷取或修訂、具備有效的 context，且非空的需求集合已逐項判定，晚補只列為 advisory，最高為 A，且不占 WARN 額度。缺少基準或判定不完整仍扣額度，實際的 WARN 和 FAIL 仍計分。
+  - CLI、`verify.md` 與 `quality_log` 的 `advisories` 分列這兩類資訊。手動傳入的 `--warning` 仍計分，請勿重送 advisory。
   - **核心用途**：計算驗證評級（S/A/B/C/D）、核對裁決上下文與證據一致性，並記錄結構化驗證紀錄。
   - **重點條列**：
     - 在 `implemented` 或 `verified` 執行。除已證明的 backfill 外，這個變更須通過 `review-provenance`。

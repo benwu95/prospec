@@ -1,4 +1,4 @@
-import type { QualityDimension, VerifyGrade, GateResult } from '../types/change.js';
+import type { ChangeScale, QualityDimension, VerifyGrade, GateResult } from '../types/change.js';
 
 /**
  * The decision table and the inputs projected into Verify guidance.
@@ -26,7 +26,11 @@ export const GRADE_RULES = {
   within_ceiling: 'C',
   over_ceiling: 'D',
   self_cap: 'A',
+  late_capture_cap: 'A',
 } as const satisfies Record<string, VerifyGrade>;
+
+export const VERIFY_KNOWLEDGE_SCOPE = { declared: 'related_modules', derived: 'delta-spec.md' } as const;
+export const LATE_CAPTURE_ADVISORY_SCALES: readonly ChangeScale[] = ['standard', 'full'];
 
 export const WARNING_RESULTS: readonly QualityDimension['result'][] = ['WARN', 'not-adjudicated'];
 
@@ -56,6 +60,7 @@ export function applySelfVerifiedCap(
 export function computeGrade(
   dimensions: QualityDimension[],
   warnings: string[],
+  lateCaptureAdvisory = false,
 ): VerifyGrade {
   const failCount = dimensions.filter((d) => d.result === 'FAIL').length;
   if (failCount > GRADE_C_FAIL_CEILING) return GRADE_RULES.over_ceiling;
@@ -73,7 +78,7 @@ export function computeGrade(
     // judgment grade is a self-verification, not independent evidence, so it
     // caps at A: the cap is applied HERE (not as a WARN) so it can never push an
     // already-warned run below A — it only prevents the top grade.
-    return applySelfVerifiedCap(GRADE_RULES.clean, dimensions);
+    return lateCaptureAdvisory ? GRADE_RULES.late_capture_cap : applySelfVerifiedCap(GRADE_RULES.clean, dimensions);
   }
   return effectiveWarnCount <= GRADE_A_WARN_BUDGET ? GRADE_RULES.within_budget : GRADE_RULES.over_budget;
 }

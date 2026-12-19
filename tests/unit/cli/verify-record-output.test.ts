@@ -39,6 +39,14 @@ function baseResult(overrides: Partial<VerifyRecordResult> = {}): VerifyRecordRe
 }
 
 describe('verify-record-output', () => {
+  it('separates sanitized advisories from warnings and honors quiet', () => {
+    const result = baseResult({ warnings: ['P7'], advisories: [`other${BEL}\nmodule`] });
+    const out = captureStdout(() => formatVerifyRecordOutput(result));
+    expect(out).toContain('Warnings (1):\n  - P7');
+    expect(out).toContain('Advisories (1, outside the WARN budget):\n  - other module');
+    expect(captureStdout(() => formatVerifyRecordOutput(result, 'quiet'))).toBe('');
+  });
+
   it('reports scoped reuse from the original execution on one sanitized line and honors quiet', () => {
     const digest = 'a'.repeat(64);
     const result = baseResult({

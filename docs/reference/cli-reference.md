@@ -293,7 +293,7 @@ Review preserves artifact→metadata ordering; verify preserves metadata→evide
     - `--issue <ref>`: Register associated Issue / Ticket tracking identifier.
   - **Baseline Management Modes** (mutually exclusive with creation options):
     - `--freeze-scenarios`: Freeze substantive acceptance scenarios from `proposal.md` into `metadata.yaml` `acceptance` baseline (revision 1, origin: `story`). Refuses placeholders, unauthored content, missing `**Acceptance Scenarios:**`, duplicate/invalid IDs, or when combined with create-only flags. Idempotent on identical content; refuses differing content without amendment.
-    - `--amend-scenarios`: Controlled amendment to record a new baseline revision for an already-frozen story. Requires `--reason "<text>"` and `--expected-digest <sha256>`. Audits both previous digest and new revision identity; does not rewrite `proposal.md`. `origin` records only whether capture happened at `story` (any later capture records `origin: late-capture`); verify treats only a capture or amendment from `tasks` onward as a late-capture gap.
+    - `--amend-scenarios`: Controlled amendment to record a new baseline revision for an already-frozen story. Requires `--reason "<text>"` and `--expected-digest <sha256>`. Audits both previous digest and new revision identity; does not rewrite `proposal.md`. `origin` records only whether capture happened at `story` (any later capture records `origin: late-capture`). Verify uses the current revision’s `captured_status` from `tasks` onward to identify late capture. A `plan` amendment still qualifies for S.
     - `--reason <text>`: Justification text explaining the scenario amendment (required with `--amend-scenarios`).
     - `--expected-digest <sha256>`: Expected sha256 digest of the current baseline revision to guard against concurrent or stale overwrites (required with `--amend-scenarios`).
   - **Baseline Gates & Lifecycle Rules**:
@@ -452,6 +452,9 @@ Review preserves artifact→metadata ordering; verify preserves metadata→evide
   - **Stability & Refusal**: Rechecks inputs during preparation; any concurrent file mutation or unstable input observations abort with zero writes.
 
 - **`prospec verify record --dimension <name>=<result>... | --dimensions <file> [options]`**
+  - **Release note (#517)** — `prospec check` still reports repository-wide Knowledge health. Verify now combines `related_modules` with modules archive derives from `delta-spec.md`. Staleness and missing READMEs still count for affected or uncertain modules. Provably unrelated gaps are advisories.
+  - For standard/full changes with valid context and every requirement in a nonempty set adjudicated, capturing or amending the current baseline from `tasks` onward caps S at A without spending a WARN. Missing baselines and incomplete judgments still cost a warning. Actual WARN and FAIL verdicts still count.
+  - The CLI, `verify.md` and `quality_log` disclose unrelated gaps and qualifying late capture separately as `advisories`. Explicit `--warning` entries still count. Do not resubmit advisories.
   - **Purpose**: Calculate verification grade (S/A/B/C/D), validate judgment context and evidence consistency, and record structured verification log.
   - **Key Details**:
     - Run from `implemented` or `verified`. Except for proven backfill, `review-provenance` must pass for this change.

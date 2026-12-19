@@ -11,7 +11,7 @@ description: "{{skill_description}} Triggers: {{trigger_words}}"
 When triggered, briefly describe:
 - That you'll perform a comprehensive audit of the implementation
 - All 5+1 verification dimensions will be checked (task completion, spec compliance, Constitution full audit, Knowledge ↔ implementation consistency, tests, and design conformance when proposal.md declares a Design Source other than `none`)
-- That the dimensions are **adjudicated by two different authorities**: 1/5, 4/5 and 5/5 by the deterministic `prospec check` engine (you interpret and narrate its verdicts, you do not decide them), 2/5 and 6 by an independent fresh-context reviewer, 3/5 by both (mechanical rule inventory, judged violations)
+- That the dimensions are **adjudicated by two different authorities**: 1/5, 4/5 and 5/5 by `prospec verify record` using live check results and change scope, 2/5 and 6 by an independent fresh-context reviewer, 3/5 by both (mechanical rule inventory, judged violations)
 - A quality grade ({{#with (verifyGrades)}}{{join grades "/"}}{{/with}}) with deployment recommendation will be provided
 
 {{> cli-probe}}
@@ -28,7 +28,7 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 6. [DYNAMIC] Read `.prospec/changes/[name]/metadata.yaml` — current status (updated on pass; see Status Update)
 7. [DYNAMIC] Load the Feature Spec requirements this change touches — for each REQ id the delta-spec names, run `prospec spec show <feature> --req <ids>` (Bash), the `**Feature:**` field giving the feature. Quote them for the 2/5 comparison; **never read the whole `{{base_dir}}/specs/features/` directory or a whole spec file** — 2/5 compares this change against the REQs it touches, and one spec can run to tens of thousands of tokens of unrelated capability record. Add `--story <US-N>` when a REQ's surrounding story matters. **An ADDED REQ is expected to be missing here**: requirements graduate into the trust zone at `prospec-archive` Phase 3.5, so the command reports every ADDED id as unmatched and exits non-zero — that is the designed state, never a 2/5 finding. Read the MODIFIED/REMOVED ids from the spec (they exist), and take each ADDED REQ's text from the delta-spec entry itself; `--story <US-N>` is what shows you the section an ADDED REQ will land in. (**skip for `scale: quick`** — no delta-spec REQs to compare)
 8. [DYNAMIC] Read `{{base_dir}}/specs/product.md` — understand product-level overview
-9. [DYNAMIC] Run `prospec check --json` (Bash), then **read the `prospec-report.json` file** — the deterministic verdicts for Verification 1/5, 4/5 and 5/5, plus the Constitution rule inventory 3/5 audits against (the same engine the CI gate runs). `--json` **writes the file**; stdout is a human-readable summary, **not JSON** — take structured facts from the file. Its shape (checks keyed by `id` under `structural.checks[]`, problems under `structural.findings[]`, freshness under `structural.knowledge_health.modules[]`, rules under `structural.constitution.rules[]`) is documented in [`references/drift-report-format.md`](references/drift-report-format.md) — consult it instead of reverse-engineering the JSON. The CLI is a required file (see CLI Prerequisite — a missing engine is a STOP at the probe, never a gradable state); never adjudicate a machine dimension yourself
+9. [DYNAMIC] Run `prospec check --json` (Bash), then **read the `prospec-report.json` file** — the deterministic facts for Verification 1/5, 4/5 and 5/5, plus the Constitution rule inventory 3/5 audits against (the same engine the CI gate runs). `--json` **writes the file**; stdout is a human-readable summary, **not JSON** — take structured facts from the file. Its shape (checks keyed by `id` under `structural.checks[]`, problems under `structural.findings[]`, freshness under `structural.knowledge_health.modules[]`, rules under `structural.constitution.rules[]`) is documented in [`references/drift-report-format.md`](references/drift-report-format.md) — consult it instead of reverse-engineering the JSON. The CLI is a required file (see CLI Prerequisite — a missing engine is a STOP at the probe, never a gradable state); never adjudicate a machine dimension yourself
 
 > **Scale-aware execution (`metadata.scale: quick`)** — a quick change is genuinely lighter here, not just relabeled: skip Startup Loading items 3, 4, and 7 (plan/delta-spec/Feature-Spec-comparison — absent or moot by contract), run dimension 2/5 as `not-applicable` (spec impact is re-checked against the actual diff at the `prospec-archive` Entry Gate), and emit the **condensed report** below (omit the `not-applicable` dimension's detail block). The dimensions that genuinely apply to a quick change (1/5 tasks, 3/5 Constitution, 4/5 Knowledge, 5/5 tests) still run in full — this trims ceremony, never a dimension that applies. `standard`/`full` run every item above.
 
@@ -58,7 +58,7 @@ The 5+1 dimensions are not one kind of thing, so they are not decided by one aut
 | 5/5 Test Verification | **machine** | `test-provenance` check |
 | 6 Design Conformance (conditional) | **judgment** (fresh context) | Design Source vs rendered implementation |
 
-- A **machine** dimension's verdict is the engine's verdict, adopted **verbatim**. You read the check's status, cite its findings, and explain what they mean — you never upgrade, downgrade, or argue with it. A machine FAIL is a FAIL no matter how the narrative reads.
+- A **machine** dimension's verdict is the live `prospec verify record` verdict, adopted **verbatim**. Read the check's status, cite its findings, and explain what they mean — you never upgrade, downgrade, or argue with it. A machine FAIL is a FAIL no matter how the narrative reads.
 - A **judgment** dimension is graded by an independent reviewer that does not share the implementation's context (see 2/5 and 6).
 - The two ledgers are merged for the grade but never laundered into each other: machine PASSes cannot offset a judgment WARN, and a judgment PASS cannot excuse a machine FAIL.
 
@@ -195,16 +195,13 @@ declared rule (`verify record` refuses naming any it lacks).
 
 ### Verification 4/5: Knowledge ↔ Implementation Consistency — `[machine]`
 
-**Adjudicator: the `knowledge-health` check.** Its status IS this dimension's result — staleness is
-decided by source digests, not by your reading. Your work is the layer on top: name the affected
-modules, read what each README claims, and explain the drift the check found. You may **add**
-semantic observations (a README describing behavior the code does not have) as WARN detail, but you
-never overturn the check's verdict, and you never grade freshness yourself. A `skipped` check →
-`not-adjudicated`.
+**Adjudicator: `prospec verify record`.** Cite the repository-wide `knowledge-health` check and
+`structural.knowledge_health` (shape: [`references/drift-report-format.md`](references/drift-report-format.md)). Adopt the CLI's scoped
+verdict. {{#with (verifyGrades)}}It covers `{{knowledge_scope.declared}}` plus modules derived from `{{knowledge_scope.derived}}` by archive's classifier.{{/with}}
+Affected or uncertain findings retain WARN. Provably unrelated gaps are advisories.
+A `skipped` check remains `not-adjudicated`. Name affected modules and compare README claims with code.
 
-**Repository Knowledge verdict**: adopt the repository-wide check, including this change's own lag. `structural.knowledge_health` supplies module staleness and README coverage (shape: [`references/drift-report-format.md`](references/drift-report-format.md)); cite its facts without re-grading them.
-
-**Freshness and coverage** (`{{knowledge_base_path}}/modules/`): the engine compares each registered module's **source digest** with the `source_digest` its last `prospec knowledge verify` recorded. A changed source (committed or not), missing or outdated `source_digest`, missing README or missing `last_verified` yields WARN; the current check does not emit FAIL. Confirm README content alongside these mechanical facts; semantic observations remain supplemental WARN detail.
+**Freshness and coverage** (`{{knowledge_base_path}}/modules/`): the engine compares each registered module's **source digest** with the `source_digest` its last `prospec knowledge verify` recorded. A changed source (committed or not), missing or outdated `source_digest`, missing README or missing `last_verified` yields WARN; the current check does not emit FAIL. You may **add** semantic observations as WARN detail. Never re-grade freshness and never overturn the CLI verdict.
 
 **Knowledge inputs**: the implement exit synchronized and stamped affected-module Knowledge before the final test record. Name modules needing updates or confirmation; their synchronization runs at the knowledge-update station (`prospec status` routes a knowledge-sync gap there; a README gap no fact records runs it manually), and its stamp reopens the recorded evidence for reassessment against the configured scope. New modules follow the same coverage and freshness rules; the archive Entry Gate remains the **backstop**.
 
@@ -271,13 +268,13 @@ Report the two ledgers separately, then the merged grade — so a reader can see
 reproducible without an LLM and which are judgment calls:
 
 ```
-Machine ledger (prospec check):  1/5 PASS · 4/5 WARN · 5/5 FAIL
+Machine ledger (verify record):  1/5 PASS · 4/5 WARN · 5/5 FAIL
 Judgment ledger:                 2/5 PASS (fresh context) · 3/5 PASS (12/12 rules, mixed) · 6 not-applicable
 
 {{#with (verifyGrades)}}
 Quality Grade: [{{join grades " / "}}]  ← computed by `prospec verify record`, never by hand
 
-{{clean}} (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment
+{{clean}} (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment or late-capture cap
 {{within_budget}} (Good): <= {{warn_budget}} WARN, no FAIL, {{clean}} unavailable
 {{over_budget}} (Fair): > {{warn_budget}} WARN, no FAIL
 {{within_ceiling}} (Needs Improvement): Has FAIL (<= {{fail_ceiling}})
@@ -296,6 +293,7 @@ Merge rules executed by `prospec verify record`:
 - **A `not-adjudicated` machine dimension makes {{clean}} unreachable AND consumes {{within_budget}}'s ≤ {{warn_budget}} WARN budget**
   like every other WARN — there is no exemption class (the CLI is required; see "When a machine
   check skips").
+- For {{join late_capture_scales "/"}}, when the current revision's `captured_status` is `tasks` or later, context is valid and every REQ in a nonempty set is adjudicated, late-capture caps {{clean}} at {{late_capture_cap}} without spending a WARN. Preserve actual judgments. Missing baseline, context or coverage still costs a gap WARN.
 - **A judgment dimension graded `in-session` caps the grade below {{clean}}** — {{clean}} asserts independent
   verification, so a judgment the implementing session graded itself can reach at most {{self_cap}}. The cap is a
   separate signal from the WARN budget (it never pushes an already-warned run lower — it only blocks
@@ -320,7 +318,7 @@ one `--dimension <name>=<result>` each with a run-level `--graded-by <fresh-suba
 supplying both is refused. Either way cover exactly `delta-spec-compliance`, `constitution`, `design`
 (one that does not apply is reported `not-applicable` — `=not-applicable`, never omitted), and declare
 each judgment verdict's `graded_by` (refused when absent), plus one `--warning "<detail, in the artifact language>"` per
-budget-counted WARN.
+budget-counted WARN. Never resend advisories as `--warning`. Report them separately from `verify.md` and the `quality_log` entry.
 
 Recording requires `{{join reviewable "` or `"}}`. {{join advancing "/"}} alone cannot skip implementation.
 For each new verdict the CLI accepts, it performs these steps.
@@ -354,7 +352,7 @@ Final Knowledge consistency summary:
 
 | Check Item | PASS | WARN |
 |------------|------|------|
-| Repository Knowledge verdict | `knowledge-health` PASS | Adopt its WARN or not-adjudicated result; name required module confirmation |
+| Verify Knowledge verdict | Scoped `knowledge-health` PASS | Adopt its WARN or not-adjudicated result; name required module confirmation |
 | No undocumented features | Knowledge entries trace to a delta-spec REQ or shipped behavior | Features in Knowledge without any requirement |
 | Final Knowledge inputs | Synced and stamped at the implement exit, before the final test record; {{join advancing "/"}} prompt confirms validated content | Modules named for the knowledge-update station; archive remains the backstop |
 | Feature Spec graduation | Informational — Feature Specs update at `prospec-archive`; not gated here | — |
@@ -372,14 +370,14 @@ WARN items are deployment risks — recommend resolving before `prospec-archive`
 ### Success Criteria
 - [ ] all applicable dimensions executed (6 dimension sections for standard/full; `scale: quick` uses the condensed table — one row per applicable dimension, 2/5 shown as `not-applicable`, 6 only with a Design Source other than `none`)
 - [ ] each dimension graded PASS/WARN/FAIL/not-applicable/not-adjudicated with evidence, and its adjudicator named (manual)
-- [ ] every machine dimension's result equals its check's status in the report (no re-grading)
+- [ ] every machine dimension matches the scoped `prospec verify record` verdict
 - [ ] 3/5 has a statement for each rule with no `check:`, each `covers:` gap, and each not-adjudicated declared rule (or the missing-inventory WARN recorded)
 - [ ] status updated per grade ({{join advancing "/"}} -> verified)
 - [ ] FAIL items include remediation steps
 
 ### Failure Conditions
 - a dimension skipped, or a PASS without an evidence reference (manual)
-- a machine dimension's reported result differs from its check status, or `not-adjudicated` reported as PASS
+- a machine dimension differs from `prospec verify record`, or `not-adjudicated` reported as PASS
 - 2/5 or 6 graded in-session without the fresh-context degradation disclosure
 - status: verified set for grade {{join holding "/"}}
 

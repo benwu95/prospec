@@ -12,7 +12,7 @@ A requirement proves wrong or incomplete. Update delta-spec.md and plan.md with 
 
 ## Acceptance-Scenario Layer
 
-A frozen acceptance scenario proves wrong. Change it only through `prospec change story <name> --amend-scenarios --reason "<text>" --expected-digest <sha256>`; the amendment is recorded as late-capture; under standard and full, one made from `tasks` onward is a verify baseline gap that keeps grade S out of reach.
+A frozen acceptance scenario proves wrong. Change it only through `prospec change story <name> --amend-scenarios --reason "<text>" --expected-digest <sha256>`; the amendment is recorded as late-capture; under standard and full, one made from `tasks` onward caps the grade at A without spending a WARN when fully adjudicated with valid context and nonempty requirements.
 
 ## Direction Layer
 

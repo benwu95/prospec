@@ -350,6 +350,8 @@ const QualityLogEntryShape = {
  *  become an unmodeled extra). Mirrors the NewChangeMetadataSchema precedent. */
 export const NewQualityLogEntrySchema = z.object({
   ...QualityLogEntryShape,
+  // Older entries can carry arbitrary extensions under this name. Validate only on new writes.
+  advisories: z.array(z.string()).optional(),
   escalation: NewEscalationRecordSchema.optional(),
   accepted: NewAcceptedAttemptSchema.optional(),
 });

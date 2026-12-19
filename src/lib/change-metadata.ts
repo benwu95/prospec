@@ -219,7 +219,7 @@ export async function writeChangeMetadataObject(
 
 /**
  * Build an entry object in canonical key order (skill → date → result → warnings →
- * grade → dimensions → criticals_found → criticals_fixed → majors → round → verifier_verdict →
+ * advisories → grade → dimensions → criticals_found → criticals_fixed → majors → round → verifier_verdict →
  * audited_option → audited_plan_digest → verifier_kind → mandatory → verifier_resolution → direction → signoff_option → signoff_plan_digest → context_id → baseline_revision → coverage_summary).
  * Validated against NewQualityLogEntrySchema first.
  */
@@ -231,6 +231,7 @@ export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<s
     result: parsed.result,
     warnings: parsed.warnings,
   };
+  if (parsed.skill === 'prospec-verify' && parsed.advisories !== undefined) ordered.advisories = parsed.advisories;
   if (parsed.grade !== undefined) ordered.grade = parsed.grade;
   if (parsed.dimensions !== undefined) ordered.dimensions = parsed.dimensions;
   if (parsed.criticals_found !== undefined) ordered.criticals_found = parsed.criticals_found;
@@ -304,6 +305,7 @@ export function upsertReviewRoundEntry(doc: Document, entry: NewQualityLogEntry)
     if (existingIndex >= 0) {
       const existing = seq.items[existingIndex] as YAMLMap;
       const modeledKeys = new Set(Object.keys(NewQualityLogEntrySchema.shape));
+      modeledKeys.delete('advisories');
       const removed = new YAMLMap(doc.schema);
       removed.items = existing.items.filter(({ key }) => isScalar(key) && typeof key.value === 'string' && modeledKeys.has(key.value));
       const removedNodes = new Set<Node>();

@@ -362,8 +362,31 @@ describe('public docs status context line', () => {
   });
 });
 
-// REQ-DOCS-004: both CLI references describe which acceptance revisions verify treats as a late-capture gap.
-describe('public docs late-capture gap boundary', () => {
+describe('public docs late-capture grading boundary', () => {
+  it.each([
+    ['docs/reference/cli-reference.md', [
+      /repository-wide/, /affected or uncertain/, /unrelated gaps are advisories/,
+      /valid context/, /every requirement in a nonempty set/, /caps S at A without spending a WARN/,
+    ]],
+    ['docs/reference/cli-reference.zh-TW.md', [
+      /整個儲存庫/, /受影響或範圍不明/, /無關的缺口列為 advisory/,
+      /有效的 context/, /非空的需求集合已逐項判定/, /最高為 A，且不占 WARN 額度/,
+    ]],
+  ])('%s pins Verify disclosure and the independent cap', (page, phrases) => {
+    const check = (text: string) => {
+      const record = text.split(/^- \*\*`prospec verify record /m)[1]?.split(/^(?:- \*\*`prospec |#)/m)[0] ?? '';
+      const disclosure = record.split('\n').filter(line => /^ {2}- .*`advisories`/.test(line));
+      expect(disclosure).toHaveLength(1);
+      for (const term of ['CLI', '`quality_log`', '`verify.md`', '`--warning`']) expect(disclosure[0]).toContain(term);
+      for (const phrase of [...phrases, /standard\/full/, /related_modules/, /delta-spec\.md/]) expect(record).toMatch(phrase);
+    };
+    const text = read(page);
+    check(text);
+    const moved = text.replace(/^ {2}- .*?`advisories`.*$/m, line => '- **`prospec next`**\n' + line);
+    expect(() => check(moved)).toThrow();
+    for (const phrase of phrases) expect(() => check(text.replace(phrase, ''))).toThrow();
+  });
+
   const amendBullet = (page: string): string => {
     const lines = read(page).split('\n');
     const start = lines.findIndex((l) => l.startsWith('- **`prospec change story'));
@@ -381,13 +404,13 @@ describe('public docs late-capture gap boundary', () => {
   it.each([
     [
       'docs/reference/cli-reference.md',
-      [/verify treats only a capture or amendment from `tasks` onward as a late-capture gap/, /`origin` records only whether capture happened at `story`/],
+      [/Verify uses the current revision’s `captured_status` from `tasks` onward/, /`origin` records only whether capture happened at `story`/],
     ],
     [
       'docs/reference/cli-reference.zh-TW.md',
-      [/verify 只把 `tasks` 起的擷取或修訂視為 late-capture 缺口/, /`origin` 只記錄是否在 `story` 擷取/],
+      [/Verify 依目前修訂的 `captured_status` 判斷，從 `tasks` 起算晚補/, /`origin` 只記錄是否在 `story` 擷取/],
     ],
-  ])('%s states the gap boundary and what origin records', (page, statements) => {
+  ])('%s states the timing boundary and what origin records', (page, statements) => {
     const bullet = amendBullet(page);
     expectStatements(bullet, statements);
     for (const statement of statements) {

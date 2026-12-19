@@ -198,20 +198,31 @@ This requirement was removed.
       ).toThrow(PrerequisiteError);
     });
 
-    // Mandatory test combination 1: complete items + late-capture
-    it('mandatory combo 1: full items + late-capture yields not-adjudicated with one gap warning', () => {
-      const result = assessRequirementCompliance({
-        scale: 'full',
-        deltaContent: sampleDeltaSpec,
-        items: validItems,
-        suppliedVerdict: 'PASS',
-        baselineStatus: 'late-capture',
-        contextStatus: 'valid',
+    it.each(['PASS', 'WARN', 'FAIL'] as const)('preserves %s with full coverage and a late capture', result => {
+      const assessment = assessRequirementCompliance({
+        scale: 'full', deltaContent: sampleDeltaSpec, baselineStatus: 'late-capture', contextStatus: 'valid',
+        items: validItems.map((item, i) => i ? item : { ...item, result }),
       });
-      expect(result.verdict).toBe('not-adjudicated');
-      expect(result.gapWarnings).toHaveLength(1);
-      expect(result.gapWarnings[0]).toContain('late-capture');
-      expect(result.gapWarnings[0]).toContain('at tasks or later');
+      expect(assessment.verdict).toBe(result);
+      expect(assessment.gapWarnings).toEqual([]);
+      expect(assessment.lateCaptureAdvisory).toBe(true);
+    });
+
+    it('keeps incomplete, absent and backfill evidence in the gap budget', () => {
+      const options = {
+        scale: 'standard', deltaContent: sampleDeltaSpec, baselineStatus: 'late-capture',
+        items: validItems, contextStatus: 'valid',
+      } as const;
+      for (const patch of [
+        { items: validItems.slice(1) }, { contextStatus: 'missing' }, { baselineStatus: 'missing' },
+        { items: validItems.map(item => ({ ...item, result: 'not-adjudicated' as const })) },
+        { items: validItems.slice(0, 0), deltaContent: '' }, { scale: 'backfill' },
+      ] as const) {
+        const assessment = assessRequirementCompliance({ ...options, ...patch });
+        expect(assessment.verdict).toBe('not-adjudicated');
+        expect(assessment.gapWarnings).toHaveLength(1);
+        expect(assessment.lateCaptureAdvisory).toBeUndefined();
+      }
     });
 
     // Mandatory test combination 2: complete items + missing context

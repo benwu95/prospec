@@ -51,11 +51,11 @@ Absent means unknown; `[]` declares no related modules; a non-empty list declare
 
 ### `acceptance` — versioned acceptance baseline
 
-The CLI owns `acceptance:` through `AcceptanceBaselineSchema`; use `prospec change story --help` for inputs.
-- **Pending**: New scaffolds have no frozen revision. The `current_revision` pointer and `revisions` history are filled only after substantive scenarios are authored; pending contracts block plan (or quick tasks).
-- **Freeze**: Run `prospec change story <name> --freeze-scenarios` after authoring the proposal.
-- **Amend**: Run `prospec change story <name> --amend-scenarios --reason "<text>" --expected-digest <sha256>` to append a controlled revision. Origin records whether capture happened at story (from `captured_status`); verify counts only a capture or amendment from `tasks` onward as a late-capture gap.
-- **CLI-managed**: Both modes atomically update the baseline and quality_log. **Never hand-edit `metadata.yaml`** or fabricate revision history.
+CLI-owned `acceptance:` (`AcceptanceBaselineSchema`, see `prospec change story --help`).
+- **Pending**: Without a frozen revision, plan (quick: tasks) is blocked.
+- **Freeze**: After writing scenarios, `prospec change story <name> --freeze-scenarios` sets `current_revision` and `revisions`.
+- **Amend**: Append via `--amend-scenarios --reason "<text>" --expected-digest <sha256>`. Origin records whether capture happened at story. Late capture uses the current revision’s `captured_status` from `tasks` onward. With valid context and all REQs judged (nonempty) on standard/full, it caps S at A without spending a WARN.
+- Both update baseline and `quality_log` atomically. Never hand-edit `metadata.yaml`.
 
 ### `test_provenance` — the recorded test run
 
@@ -202,6 +202,7 @@ quality_log:
   with **`signoff_plan_digest`**, the plan version signed. Without direction history a valid legacy signature
   releases the plan pause while no later verifier entry follows it and the plan is unchanged. It
   neither counts as a verifier result nor hides an unresolved WARN.
+- Verify's optional `advisories` (strings) lists unrelated Knowledge and eligible late capture outside the warning budget. See `verify.md`. Preserve legacy extensions.
 - `warnings` is always present (use `[]` when none); each entry is one string.
 - Omit the optional keys entirely when they do not apply — do not write them as `null`/empty.
 
