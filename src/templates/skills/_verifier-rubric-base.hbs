@@ -1,11 +1,16 @@
-> **Language- and Architecture-Agnostic Principle**:
-> Prospec is a language-agnostic and architecture-agnostic SDD framework. The Verifier dynamically reads the project's `{{constitution_path}}`, `{{knowledge_base_path}}/_conventions.md`, and `module-map.yaml`. It **never** hardcodes any specific framework layering or test runner.
+## Confirmation loop
 
----
+1. The first full PASS or WARN ends the full-audit loop. Before edits retain the exact UTF-8 snapshot with each accepted attempt. On re-entry check the snapshot, pending items and external inputs. Changed inputs outside the fixes or an unreliable comparison require a new full audit, subject to authorization and outstanding decisions.
+2. Before dispatch check `confirmation` in the latest report result (`change log --json`) or active-station `status --json`. If absent, no confirmation is due. Never infer items from warnings. The CLI tracks `count` and `limit` per station and full audit using `workflow.max_verifier_confirmations` (default {{maxVerifierConfirmations}}). A replay adds no round.
+3. When `halted`, present the outstanding batch and wait for an explicit developer decision before dispatch. Only then add `--resolve-attempt <id> --resolution "<reason>"` to the next `--verifier-report`, even a replacement full audit. Use that `attemptId` and the developer’s decision. Omit both flags otherwise. Each new hold needs a fresh decision.
+4. With pending items, repair the batch. Correct known falsehoods. Have the checker independently verify any false positive or risk disposition. Confirm the preceding accepted report’s `mandatory` items exactly once each, verbatim, using its `attemptId` as `base_attempt_id`. Check additions, edits and deletions since that snapshot for new false claims and contradictions. Use unchanged text only as evidence unless pending items cover it. Run no full dimension audit in confirmation.
+5. For an unresolved fix or structural defect report FLAWS and return to full audit under retry and escalation rules. Otherwise report new mandatory findings as WARN and repeat from step 1. Require a recorded PASS or WARN on the current version with no outstanding mandatory corrections before handoff. Neither a reply nor an interim route suffices.
+
+> **Language- and Architecture-Agnostic Principle**: Read `{{constitution_path}}`, `{{knowledge_base_path}}/_conventions.md` and `module-map.yaml` for local layers and test rules.
 
 ## Break-Glass Override (Manual Bypass)
 
-If the Verifier produces a false positive or the project requires a deliberate, documented exception:
+During escalation only, for a false positive or deliberate exception:
 1. The developer provides an explicit rationale explaining why the flagged item is acceptable.
 2. The orchestrator records the exception in `metadata.yaml` `quality_log` via `prospec change log --skill {{verifier_skill_name}} --result WARN --warning "{{break_glass_prefix}} <rationale>"`.
 3. The CLI binds any accepted grant to the pending event and station for one new attempt. It does not turn FLAWS into PASS, replace a verifier report, or advance the station. A report warning with this prefix grants nothing; never invent the developer rationale.
@@ -14,4 +19,4 @@ If the Verifier produces a false positive or the project requires a deliberate, 
 
 ## Language Policy
 
-Verifier audit reports, warnings, and risk entries must follow the project's configured `artifact_language` (e.g. Traditional Chinese for `.prospec/changes/**`). Technical identifiers and REQ IDs remain in English.
+Use `artifact_language` for reports, warnings and risks. Keep identifiers and REQ IDs in English.

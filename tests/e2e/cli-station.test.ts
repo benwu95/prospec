@@ -1415,7 +1415,7 @@ describe('change log --verifier-report (REQ-CLI-053, issue #266)', () => {
     expect(JSON.parse((await runCli(['status', '--json'])).stdout).changes[0].next).toBe('implement');
   });
 
-  it('describes both plan report kinds and tasks under --verifier-report', async () => {
+  it('describes both stations, report kinds and decision flags in change log help', async () => {
     const help = await runCli(['change', 'log', '--help']);
     expect(help.exitCode).toBe(0);
     const option = help.stdout.match(/^\s*--verifier-report <file>([\s\S]*?)(?=\n\s*--)/m)?.[1];
@@ -1423,6 +1423,8 @@ describe('change log --verifier-report (REQ-CLI-053, issue #266)', () => {
     expect(option).toMatch(/plan/i);
     expect(option).toMatch(/confirmation/i);
     expect(option).toMatch(/tasks/i);
+    expect(help.stdout).toContain('--resolve-attempt <id>');
+    expect(help.stdout).toContain('--resolution <reason>');
   });
 
   it('records a FLAWS report as result FAIL and status routes back to plan; a later PASS supersedes it', async () => {
@@ -1567,25 +1569,25 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
       fs.appendFileSync(path.join(dir, 'plan.md'), '\nRetry at most twice.\n');
       const confirm = (fixed: boolean) => {
         const direction = evidence(fixed ? [] : [item]);
-        return record({
+        return {
           kind: 'confirmation',
           base_attempt_id: base.attempt_id, direction,
           plan_sha256: direction.plan_sha256,
           delta_sha256: direction.delta_sha256,
           fixes: [{ item, fixed }],
-          diff_check: 'Checked all edits against the original audit',
-          spec_check: 'Checked every Spec clause',
+          diff_check: 'Checked edits since the preceding report',
+          spec_check: 'Checked the corrected clause',
           evidence: 'Compared the retry limit with the acceptance scenario',
           verdict: fixed ? 'PASS' : 'FLAWS',
           warnings: fixed ? [] : ['The retry limit is still incorrect'],
-        });
+        };
       };
-      return { dir, confirm };
+      return { dir, confirm, evidence };
     }
 
     it.each(['unchanged', 'plan.md', 'delta-spec.md'])('advances only a confirmed version (%s)', async edit => {
-      const { dir, confirm } = await prepareFix();
-      await confirm(true);
+      const { dir, confirm, evidence } = await prepareFix();
+      await record(confirm(true));
       expect(reports(dir)).toMatchObject([
         { verifier_kind: 'full', verifier_verdict: 'WARN' },
         { verifier_kind: 'confirmation', verifier_verdict: 'PASS' },
@@ -1594,14 +1596,19 @@ describe('opt-in plan sign-off pause through the CLI (REQ-TESTS-124)', () => {
       if (edit !== 'unchanged') {
         fs.appendFileSync(path.join(dir, edit), '\nClarify the retry limit.\n');
         expect(await routeOf()).toMatchObject({ code: 'PLAN_VERIFIER_PENDING', next: 'plan' });
-        await confirm(true);
+        const metadata = path.join(dir, 'metadata.yaml');
+        const before = fs.readFileSync(metadata);
+        expect((await submit(confirm(true))).exitCode).toBe(1);
+        expect(fs.readFileSync(metadata)).toEqual(before);
+        await record({ ...planReport, direction: evidence() });
+        expect(reports(dir).at(-1)?.verifier_kind).toBe('full');
         expect((await routeOf()).next).toBe('tasks');
       }
     });
 
     it('records a failed confirmation and blocks advancement', async () => {
       const { dir, confirm } = await prepareFix();
-      await confirm(false);
+      await record(confirm(false));
       expect(reports(dir).at(-1)).toMatchObject({
         verifier_kind: 'confirmation', verifier_verdict: 'FLAWS', result: 'FAIL',
       });

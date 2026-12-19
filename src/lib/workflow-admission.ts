@@ -9,7 +9,7 @@ import {
   type VerifyGrade,
 } from '../types/change.js';
 import { PrerequisiteError } from '../types/errors.js';
-import { hasVerificationGrade, latestVerifierResult } from './escalation.js';
+import { hasVerificationGrade, latestVerifierResult, verifierConfirmation } from './escalation.js';
 import { gradeAdvancesStatus } from './verify-grade.js';
 
 type PlanningStation = 'plan' | 'tasks';
@@ -58,8 +58,22 @@ export function planChoiceGate(direction?: DirectionAssessment): string {
   return `${repair}Prepare the Phase 4 choice and run \`prospec change direction --request <scope>${renewed}\``;
 }
 
+export function confirmationGate(
+  station: PlanningStation, halted: boolean, direction?: DirectionAssessment,
+): string {
+  const command = `prospec change log --skill prospec-${station} --verifier-report <file>`;
+  const renewed = station === 'plan' && direction?.selection && !direction.mandatory?.length;
+  const pause = halted ? 'Wait for an explicit decision on all mandatory corrections before rechecking. ' : '';
+  const inputs = station === 'plan' ? 'the candidates, recommendation or other external inputs' : 'external inputs';
+  const action = renewed ? 'Run a full audit for the new direction.'
+    : `Run a full audit if ${inputs} changed or the previous report or snapshot is unusable. Otherwise confirm only mandatory corrections and subsequent edits.`;
+  const flags = halted ? ' --resolve-attempt <id> --resolution <reason>' : '';
+  return `${pause}${action} Record the report via \`${command}${flags}\``;
+}
+
 export function requireTransition(
   metadata: ChangeMetadata, target: ChangeStatus, history: EscalationHistory, direction: DirectionAssessment | undefined,
+  maxConfirmations: number,
 ): void {
   const { status, scale } = metadata;
   if (pendingEscalation(history)) {
@@ -78,6 +92,13 @@ export function requireTransition(
   const result = latestVerifierResult(metadata.quality_log, skill, history);
   if (status === 'plan' && result !== 'FAIL' && (!direction || direction.state === 'choice')) {
     throw new PrerequisiteError('Resolve the plan direction before verification', planChoiceGate(direction));
+  }
+  const confirmation = verifierConfirmation(metadata.quality_log, skill, maxConfirmations);
+  if (confirmation) {
+    throw new PrerequisiteError(
+      `${skill} has outstanding mandatory corrections. Run \`prospec status\` for the items and attempt ID`,
+      confirmationGate(status, confirmation.halted, direction),
+    );
   }
   if (result === 'FAIL' || verifierPending(status, scale, result) || direction?.state === 'verify') {
     throw new PrerequisiteError(

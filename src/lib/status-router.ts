@@ -10,7 +10,7 @@ import { forbiddenArtifacts, isStatusBefore, type ChangeStatus } from '../types/
 import { AGENT_CONFIGS } from '../types/skill.js';
 import { RELATED_MODULE_HALT_CONDITION } from './knowledge-sync.js';
 import type { ValidAgent } from '../types/config.js';
-import { gradeBelowBar, pendingEscalation, planChoiceGate, verifierPending } from './workflow-admission.js';
+import { confirmationGate, gradeBelowBar, pendingEscalation, planChoiceGate, verifierPending } from './workflow-admission.js';
 import { applicableGrant, escalationDecision } from './escalation.js';
 
 /**
@@ -83,7 +83,7 @@ export interface RouteRule {
   next: RouteTarget | null | { label: string; resolve: (c: RouteContext) => RouteTarget };
   gates: (c: RouteContext) => readonly string[];
   reasons: (c: RouteContext) => readonly string[];
-  extra?: (c: RouteContext) => Pick<ChangeRoute, 'escalation'>;
+  extra?: (c: RouteContext) => Pick<ChangeRoute, 'escalation' | 'confirmation'>;
 }
 
 export interface RouteBranch {
@@ -201,6 +201,33 @@ const STORY_BRANCH: RouteBranch = {
   ],
 };
 
+function confirmationRules(station: 'plan' | 'tasks'): RouteRule[] {
+  const outstanding = (c: RouteContext) => !c.forbidden.includes(`${station}.md`) && c.facts.confirmation !== undefined;
+  const extra = (c: RouteContext) => ({ confirmation: c.facts.confirmation });
+  return [
+    {
+      id: `${station}-confirmation-limit`,
+      label: 'mandatory corrections,<br>confirmation limit reached?',
+      when: c => outstanding(c) && c.facts.confirmation!.halted,
+      code: 'AWAITING_HUMAN_VERIFIER_DECISION',
+      next: null,
+      gates: c => [confirmationGate(station, true, c.facts.direction)],
+      reasons: () => ['The automatic confirmation limit has been reached with mandatory corrections outstanding.'],
+      extra,
+    },
+    {
+      id: `${station}-confirmation-pending`,
+      label: 'mandatory corrections?',
+      when: outstanding,
+      code: station === 'plan' ? 'PLAN_VERIFIER_PENDING' : 'TASKS_VERIFIER_PENDING',
+      next: station,
+      gates: c => [confirmationGate(station, false, c.facts.direction)],
+      reasons: () => ['The latest verifier report requires corrections before advancement.'],
+      extra,
+    },
+  ];
+}
+
 const PLAN_BRANCH: RouteBranch = {
   statuses: ['plan'],
   rules: [
@@ -242,6 +269,7 @@ const PLAN_BRANCH: RouteBranch = {
         'Present the scope and recommendation, including a detailed comparison table for alternatives. Wait for an explicit choice before verification.',
       ],
     },
+    ...confirmationRules('plan'),
     {
       id: 'plan-no-verifier',
       label: 'plan verification missing,<br>stale or incomplete?',
@@ -251,7 +279,7 @@ const PLAN_BRANCH: RouteBranch = {
       gates: () => [PLAN_VERIFIER_GATE],
       reasons: (c) => [
         c.facts.direction?.mandatory?.length
-          ? 'Complete mandatory corrections and record a scoped confirmation for the authorized direction.'
+          ? 'Mandatory corrections require confirmation or a fresh full audit for the authorized direction.'
           : 'Run the Architecture Verifier and record its report for the current plan and delta-spec before creating tasks.',
       ],
     },
@@ -291,6 +319,7 @@ const TASKS_BRANCH: RouteBranch = {
         'the latest recorded prospec-tasks verifier result is FAIL — revise tasks.md and re-run the Task Verifier; the status stays `tasks`',
       ],
     },
+    ...confirmationRules('tasks'),
     {
       id: 'tasks-no-verifier',
       label: 'scale has tasks,<br>no verifier result?',

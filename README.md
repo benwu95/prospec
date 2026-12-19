@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-10958%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![Tests](https://img.shields.io/badge/tests-11016%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -44,7 +44,7 @@ Three pieces work together:
 
 **[Resuming a change?](./docs/concepts/workflow.md#resuming-a-change)** Run `prospec status` in the worktree where you started it. Give the next agent the change name and ask it to load the indicated Skill and change files. Decisions recorded only in chat will be missing.
 
-**When a gate blocks progress**, follow the reported action. A required plan or tasks verifier must record PASS or WARN even if no human sign-off is configured. If a report is missing, run the indicated Skill. Changing the status by hand would lose the evidence.
+**When a gate blocks progress**, follow the reported action. Each required plan or tasks check needs a recorded PASS or WARN with no outstanding corrections. Run the indicated Skill for a missing report. If new corrections remain after the automatic confirmation limit, decide how to address the whole list before verification resumes, even with sign-off disabled.
 
 **Who is it for?** Teams and solo developers who use AI coding agents and want work to remain understandable across sessions or agents, in a new project (greenfield) or an existing codebase (brownfield).
 

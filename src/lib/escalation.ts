@@ -3,7 +3,7 @@ import { renderMarkdownTable } from './markdown-table.js';
 import { PrerequisiteError } from '../types/errors.js';
 import { planningVerdictToGateResult } from '../types/station.js';
 import { createHash } from 'node:crypto';
-import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type QualityLogEntry, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
+import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type QualityLogEntry, type VerifierConfirmation, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
 import { REVIEW_LIMIT_GUIDANCE, type EscalationDecision, type EscalationExit, type EscalationFailureDetails, type EscalationReport, type PartialWriteOutcome } from '../types/cascade.js';
 
@@ -385,16 +385,23 @@ export function verifierGateResultOf(entry: ProvenanceEntry, allowLegacyOverride
   return null;
 }
 
-export function planConfirmationBase(log: readonly QualityLogEntry[], attemptId: string): QualityLogEntry | null {
+export function verifierConfirmation(
+  log: readonly QualityLogEntry[] | undefined,
+  skill: 'prospec-plan' | 'prospec-tasks',
+  limit: number,
+): VerifierConfirmation | undefined {
+  const latest = latestStampedVerifierEntry(log, skill);
+  const mandatory = latest?.direction?.mandatory ?? latest?.mandatory;
+  if (!log || !latest || latest.verifier_verdict === 'FLAWS' || !mandatory?.length) return undefined;
+
+  let count = 0;
   for (let i = log.length - 1; i >= 0; i--) {
     const entry = log[i];
-    if (entry?.skill !== 'prospec-plan' || entry.verifier_verdict === undefined) continue;
-    if (entry.verifier_verdict === 'FLAWS') return null;
-    if (entry.verifier_kind === 'confirmation') continue;
-    return entry.verifier_kind === 'full' && entry.audited_plan_digest &&
-      entry.attempt_id === attemptId && entry.accepted?.request_id === attemptId ? entry : null;
+    if (entry?.skill !== skill || !entry.verifier_verdict) continue;
+    if (entry.verifier_kind !== 'confirmation' || entry.verifier_verdict === 'FLAWS') break;
+    if (entry.attempt_id && entry.accepted?.request_id === entry.attempt_id) count++;
   }
-  return null;
+  return { attemptId: latest.attempt_id ?? '', mandatory, count, limit, halted: count >= limit };
 }
 
 /** A station's latest entry that is a verifier result (scanned latest-first by provenance), or null. */

@@ -14,6 +14,7 @@ import {
   usableBaseDir,
   DEFAULT_KNOWLEDGE_TOKEN_BUDGET,
   DEFAULT_MAX_STATION_RETRIES,
+  DEFAULT_MAX_VERIFIER_CONFIRMATIONS,
   MAX_TEST_TIMEOUT_MS,
   PAUSE_AT_ENV_VAR,
   PAUSE_AT_NONE,
@@ -209,6 +210,16 @@ export function resolveKnowledgeTokenBudget(config: ProspecConfig): KnowledgeSiz
     if (override !== undefined) resolved[key] = override;
   }
   return resolved;
+}
+
+export function resolveMaxVerifierConfirmations(
+  config?: Pick<ProspecConfig, 'workflow'> | null,
+): { limit: number; diagnostic?: string } {
+  const value = config?.workflow?.max_verifier_confirmations;
+  const limit = DEFAULT_MAX_VERIFIER_CONFIRMATIONS;
+  if (value === undefined) return { limit };
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return { limit: value };
+  return { limit, diagnostic: `workflow.max_verifier_confirmations must be a positive safe integer. Using ${limit}.` };
 }
 
 /**

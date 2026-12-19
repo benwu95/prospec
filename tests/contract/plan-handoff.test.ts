@@ -13,7 +13,7 @@ const selection = '## Selection Paths';
 const paths = [
   {
     template: 'prospec-ff', heading: ff, row: '| Verdict |',
-    rules: [/--skill prospec-plan --verifier-report <file>/, ...completion, /Then run `prospec status`/],
+    rules: [/--skill prospec-plan --verifier-report <file>/, ...completion, /AWAITING_HUMAN_VERIFIER_DECISION/, /Then run `prospec status`/],
   },
   {
     template: 'prospec-ff', heading: ff, row: '> - [ ] (standard/full) Architecture Verifier',
@@ -21,7 +21,7 @@ const paths = [
   },
   {
     template: 'references/cascade-protocol', heading: '## Per-Station Execution Loop', row: '4. **Step 4',
-    rules: [/For plan, complete Phase 6 before Step 5/],
+    rules: [/For plan and tasks, complete Phase 6 before Step 5/],
   },
   {
     template: 'references/cascade-protocol', heading: '## Station Transition Gates', row: '| **plan** | `tasks` |',
@@ -42,12 +42,24 @@ const paths = [
   },
   {
     template: 'references/scope-change', heading: '## REQ Layer', row: 'A requirement',
-    rules: [/independent verifier/, /new full audit/, /without changing status/, ...completion,
+    rules: [/independent verifier/, /new full audit/, /without changing status/, ...completion, /change log --json.*halted/,
       /When the plan carried a human sign-off/, /the developer signs off the updated version/],
   },
   {
+    template: 'references/cascade-protocol', heading: '## Per-Station Execution Loop', row: '5. **Step 5',
+    rules: [/AWAITING_HUMAN_VERIFIER_DECISION`.*HALT/, /outstanding corrections/, /no `EscalationReport`\. Resume Step 1 after explicit reply/],
+  },
+  {
+    template: 'references/cascade-protocol', heading: '## Station Transition Gates', row: '| **tasks** | `implement` |',
+    rules: [/--skill prospec-tasks --verifier-report <file>/, ...completion],
+  },
+  {
+    template: 'prospec-ff', heading: '### Phase 4: Tasks Generation', row: '| Verdict |',
+    rules: [/--skill prospec-tasks --verifier-report <file>/, ...completion, /AWAITING_HUMAN_VERIFIER_DECISION/, /prospec status/],
+  },
+  {
     template: 'references/metadata-format', heading: '## `quality_log` entry shape', row: '- **`verifier_kind`**',
-    rules: [/plan only/, /`full` or `confirmation`/, /counts as `full` for statistics only/, /cannot anchor a confirmation/],
+    rules: [/plan and tasks/, /`full` or `confirmation`/, /counts as `full` for statistics only/, /cannot anchor a confirmation/],
   },
 ];
 

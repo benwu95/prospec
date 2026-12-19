@@ -19,3 +19,7 @@ export function sanitizeTerminal(s: string): string {
   }
   return out;
 }
+
+export function singleLine(value: string): string {
+  return sanitizeTerminal(value).replace(/[\n\u2028\u2029]/g, ' ');
+}

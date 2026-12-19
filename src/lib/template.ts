@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Handlebars from 'handlebars';
 import { DEFAULT_CIRCUIT_BREAKER_CONFIG, REVIEW_LIMIT_GUIDANCE, REVIEW_ROUNDS_MAX } from '../types/cascade.js';
-import { FullLensRoundsSchema } from '../types/config.js';
+import { DEFAULT_MAX_VERIFIER_CONFIRMATIONS, FullLensRoundsSchema } from '../types/config.js';
 import { VERIFY_GRADES } from '../types/change.js';
 import { REVIEW_LENSES } from '../types/review-lenses.js';
 import { TemplateError } from '../types/errors.js';
@@ -70,6 +70,7 @@ function registerHelpers(): void {
   );
 
   Handlebars.registerHelper('reviewLenses', () => REVIEW_LENSES);
+  Handlebars.registerHelper('maxVerifierConfirmations', () => DEFAULT_MAX_VERIFIER_CONFIRMATIONS);
   Handlebars.registerHelper('reviewLimits', () => ({
     ...DEFAULT_CIRCUIT_BREAKER_CONFIG,
     fullLensRounds: FullLensRoundsSchema.parse(undefined),

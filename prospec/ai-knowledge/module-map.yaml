@@ -63,8 +63,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-19T08:50:13.317Z
-    source_digest: source-v1:eacc50294d23088a4ef1db2186330ef5448a533015e843d3397b2449d0e372e8
+    last_verified: 2026-12-19T11:34:18.470Z
+    source_digest: source-v1:8eb54ca950a1f796b137fdc66103f3a2a366133afe51ffcbaaf21f3602da6b0c
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the drift
@@ -143,16 +143,16 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-19T09:59:32.845Z
-    source_digest: source-v1:4cae489e51c145f96d78ff8f657cfda6ae06f4bce11ca1a6156d975f2ee13061
+    last_verified: 2026-12-19T12:32:27.878Z
+    source_digest: source-v1:12086450aa3f7c8441d896147f060749dae1b229a10da2bc74dfcedf77bbb241
   - name: services
-    description: Commands and guidance — init / quickstart / upgrade, knowledge init
-      + update, change story / plan / tasks / direction / log / status / scale /
-      progress, review merge, verify record, learn, validate, archive +
-      spec-sync + finalize (final counters and product map), agent-sync, drift
-      checks and scoped evidence recording, auto-draft, and the read-only MCP
-      server. History import preserves legacy bundles in shared terminal storage
-      while workflow and spec writes remain source-local.
+    description: Commands — init / quickstart / upgrade, knowledge init + update,
+      change story / plan / tasks / direction / log / status / scale / progress,
+      review merge, verify record, learn, validate, archive + spec-sync +
+      finalize (final counters and product map), agent-sync, drift checks and
+      scoped evidence recording, auto-draft, and the read-only MCP server.
+      History import preserves legacy bundles in shared terminal storage while
+      workflow and spec writes remain source-local.
     paths:
       - src/services
     keywords:
@@ -177,7 +177,7 @@ modules:
       - status
       - change-direction
       - change-log
-      - plan-confirmation
+      - verifier-confirmation
       - change-status
       - change-scale
       - change-progress
@@ -208,8 +208,8 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-19T10:13:27.714Z
-    source_digest: source-v1:9fec1da2abd29798bb51f32f0c11a83b3e1183cb4ad2e5d37187a99cd6fc2189
+    last_verified: 2026-12-19T11:34:18.470Z
+    source_digest: source-v1:9db5939e6d8623636e4604bac2dd537626a7fb43a463f98b7276794cc0416704
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
       formatters for service results and evidence scopes. Keep logic in
@@ -253,8 +253,8 @@ modules:
       - 終端
       - entry point
     rationale: "Thin I/O layer: no business logic, delegates to services"
-    last_verified: 2026-12-19T10:13:27.714Z
-    source_digest: source-v1:948b3fe0a7f24c4f702880e55231c7b01a6cafb2f9f404ab6846eebc3134fa33
+    last_verified: 2026-12-19T11:34:18.470Z
+    source_digest: source-v1:4b7bfda7c9b7ae555963bf0ebe3bb332c2ec28cb9386f75d38f51f430932a890
   - name: templates
     description: Handlebars template library — 16 skills + host-labelled invocation
       entry guidance, 12 shared partials, 27 references, 1 agent-config, 5
@@ -310,11 +310,11 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-19T09:26:57.496Z
-    source_digest: source-v1:10fa2c7c30428af570140c8de383b34cb7de15fac720f6306536a7b1d68597eb
+    last_verified: 2026-12-19T11:34:18.470Z
+    source_digest: source-v1:e16cb3147e0971a655426dd6fd86ac73197619c56743f0adf0f86c7540ac0db6
   - name: tests
-    description: 4-layer test suite — 390 files, 10,958 tests (unit 7619 + contract
-      2507 + integration 374 + e2e 458). Covers format and public-document
+    description: 4-layer test suite — 391 files, 11,016 tests (unit 7656 + contract
+      2519 + integration 377 + e2e 464). Covers format and public-document
       contracts, the cli-first probe + station-command contracts, the drift
       engine, scoped evidence, workflow guards and MCP over in-memory transport.
       Real-worktree history fixtures cover publication faults, origin isolation
@@ -360,5 +360,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-19T10:13:27.714Z
-    source_digest: source-v1:8c822205946d436343df00a63c2587d930c37978dfefca41101c32096c0a4a64
+    last_verified: 2026-12-19T12:32:27.878Z
+    source_digest: source-v1:4f89e95012d6e960dff168366220613deac937e8234b0375269762c7c34eb246

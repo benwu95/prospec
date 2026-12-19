@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![測試](https://img.shields.io/badge/測試-10958%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![測試](https://img.shields.io/badge/測試-11016%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -44,7 +44,7 @@
 
 **[要接續既有變更嗎？](./docs/concepts/workflow.zh-TW.md#接續進行中的變更)** 在原本的 worktree 執行 `prospec status`，把 change 名稱交給下一位 agent，請它載入指示的 Skill 與變更檔案。只留在對話裡的決定不會跟著移轉。
 
-**遇到阻擋條件時**，依照輸出的指示處理。即使未設定人工簽核，必要的 plan 或 tasks 驗證仍須記錄 PASS 或 WARN。缺少報告時請執行指定的 Skill，直接修改狀態無法補上驗證證據。
+**遇到阻擋條件時**，依照輸出的指示處理。必要的 plan 或 tasks 驗證須記錄 PASS 或 WARN，且沒有待確認的必修項目。缺少報告時請執行指定的 Skill。若達自動確認上限時仍有新必修項目，即使停用簽核，也須先決定整批項目的處理方式，才能繼續驗證。
 
 **適合誰？** 使用 AI coding agent、希望工作在不同 session 或 agent 之間仍容易理解的團隊與個人開發者；新專案（Greenfield）和既有程式碼庫（Brownfield）都適用。
 

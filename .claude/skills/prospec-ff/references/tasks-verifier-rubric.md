@@ -1,28 +1,18 @@
 # Task Verifier Rubric Reference
 
-This document defines the **orthogonal criteria decomposition** and verification protocol used by the **Task Verifier** in the `prospec-tasks` Skill (Phase 6) and `prospec-ff` (Phase 4).
-
----
-
 ## Evaluation Dimensions (Criteria Decomposition)
 
-The Verifier audits `tasks.md` across four orthogonal dimensions:
+Full audits compare tasks.md with proposal.md for quick, otherwise delta-spec.md and plan.md.
 
 ### 1. Bidirectional Contract Coverage
 - **Forward REQ-ID Coverage**: Every requirement ID in `delta-spec.md` (e.g. `REQ-001`) — or acceptance scenario in `proposal.md` under `scale: quick` — must be explicitly covered or referenced in the task descriptions.
 - **Backward Plan Traceability**: Every implementation task in `tasks.md` must directly trace back to an Implementation Step in `plan.md` (or User Story in `proposal.md`). No phantom tasks or ungrounded scope additions.
 
 ### 2. DAG Dependency & Layering Topological Order
-- **Rule Source**: The project's `prospec/CONSTITUTION.md`, `prospec/ai-knowledge/_conventions.md`, and `module-map.yaml`.
-- **Checks**:
-  - Tasks must be partitioned and ordered strictly from lowest dependency (core domain, models, shared libraries, interfaces) to highest dependency (services, handlers, controllers, CLI, UI entry points).
-  - Higher-layer entry points or CLI commands must never precede the underlying types, utilities, or services they depend on.
+Order tasks from lowest to highest dependency per `prospec/CONSTITUTION.md`, `prospec/ai-knowledge/_conventions.md` and `module-map.yaml`. No entry point precedes its dependencies.
 
 ### 3. TDD Module Test Closure
-- **Rule Source**: `plan.md` Affected Modules and project test conventions.
-- **Checks**:
-  - Every modified or newly added module in `plan.md` (or `delta-spec.md`) must have at least 1 corresponding test task in the `Tests` section of `tasks.md`.
-  - Test tasks must target the project's actual testing framework (e.g. vitest, pytest, cargo test, rspec, go test).
+Require a Tests task in the project’s test framework for every new or changed module identified by the planning inputs.
 
 ### 4. Task Sizing & Schema Compliance
 - **Rule Source**: `references/tasks-format.md`.
@@ -36,15 +26,15 @@ The Verifier audits `tasks.md` across four orthogonal dimensions:
 
 | Verdict | Condition | Action |
 |---------|-----------|--------|
-| **PASS** | All 4 dimensions satisfied; 100% contract coverage and correct topological ordering. | Advance to `prospec-implement` or manual review. |
-| **WARN** | Advisory concerns (e.g. minor task sizing variance). | Record to `metadata.yaml` `quality_log` (`result: WARN`). Does not block progression. |
+| **PASS** | All four dimensions or scoped checks satisfied. | Apply the Confirmation loop. |
+| **WARN** | List non-structural factual errors as mandatory. Minor sizing concerns are advisory. | Confirm corrections only. Advice alone needs no further check. |
 | **FLAWS** (FAIL) | Structural defect (uncovered REQ-ID, inverted dependency ordering, missing test task for affected module, missing `[M]`/`[V]` marker). | Revise `tasks.md` to resolve flaws. |
 
 ---
 
 ## Task Verifier Payload Schema
 
-The Task Verifier writes its structured audit report as JSON to a regular file on disk:
+For confirmation, brief the checker with the prior attempt, its mandatory items, the tasks.md diff from the saved snapshot and current hash.
 
 ```json
 {
@@ -65,9 +55,24 @@ The Task Verifier writes its structured audit report as JSON to a regular file o
 - `evidence`: string detailed summary — the uncapped home for detail (required)
 - `warnings`: array of string advisory notes, each single line and ≤ 500 chars (optional)
 
-No additional top-level fields are accepted. The orchestrator records the file with `prospec change log --skill prospec-tasks --verifier-report <file>` — the CLI enforces this schema and records `FLAWS` as `result: FAIL`.
+List every outstanding correction in `mandatory`, an array of distinct nonblank strings. Omit it only when clear. PASS requires no outstanding items. No extra keys.
 
----
+For confirmation replace dimensions with `kind` = `confirmation`, `base_attempt_id`, `tasks_sha256` (current UTF-8 including line endings, 64 lowercase hex), nonempty `fixes` array of `{item, fixed}` pairs (`fixed` is boolean, false requires FLAWS), and `diff_check`. Keep evidence, verdict and optional warnings. Require nonblank strings.
+
+```json
+{
+  "kind": "confirmation",
+  "base_attempt_id": "preceding-id",
+  "tasks_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "fixes": [{ "item": "Correct the test path", "fixed": true }],
+  "diff_check": "The new path exists but the revised task names the wrong test runner.",
+  "evidence": "The test suite uses the project runner.",
+  "verdict": "WARN",
+  "mandatory": ["Correct the test runner"]
+}
+```
+
+Record with `prospec change log --skill prospec-tasks --verifier-report <file>`. FLAWS maps to FAIL.
 
 ## Delegated Return Contract
 
@@ -78,18 +83,23 @@ or evidence prose through the completion message.
 
 ## Physical Receipt Verification Protocol
 
-Before consuming the Task Verifier report, apply the Physical Receipt Verification Protocol defined in [`delegation-protocol.md`](delegation-protocol.md) — its bounded wait, bounded re-spawn and disclosed degradation included. The schema is the Task Verifier Payload Schema above, enforced by `prospec change log --verifier-report`; never create a dummy report or a synthetic PASS.
+Before consuming either report, apply the Physical Receipt Verification Protocol defined in [`delegation-protocol.md`](delegation-protocol.md) — its bounded wait, bounded re-spawn and disclosed degradation included. Use the corresponding schema above, enforced by `prospec change log --verifier-report`; never create a dummy report or a synthetic PASS.
 
 ---
 
-> **Language- and Architecture-Agnostic Principle**:
-> Prospec is a language-agnostic and architecture-agnostic SDD framework. The Verifier dynamically reads the project's `prospec/CONSTITUTION.md`, `prospec/ai-knowledge/_conventions.md`, and `module-map.yaml`. It **never** hardcodes any specific framework layering or test runner.
+## Confirmation loop
 
----
+1. The first full PASS or WARN ends the full-audit loop. Before edits retain the exact UTF-8 snapshot with each accepted attempt. On re-entry check the snapshot, pending items and external inputs. Changed inputs outside the fixes or an unreliable comparison require a new full audit, subject to authorization and outstanding decisions.
+2. Before dispatch check `confirmation` in the latest report result (`change log --json`) or active-station `status --json`. If absent, no confirmation is due. Never infer items from warnings. The CLI tracks `count` and `limit` per station and full audit using `workflow.max_verifier_confirmations` (default 1). A replay adds no round.
+3. When `halted`, present the outstanding batch and wait for an explicit developer decision before dispatch. Only then add `--resolve-attempt <id> --resolution "<reason>"` to the next `--verifier-report`, even a replacement full audit. Use that `attemptId` and the developer’s decision. Omit both flags otherwise. Each new hold needs a fresh decision.
+4. With pending items, repair the batch. Correct known falsehoods. Have the checker independently verify any false positive or risk disposition. Confirm the preceding accepted report’s `mandatory` items exactly once each, verbatim, using its `attemptId` as `base_attempt_id`. Check additions, edits and deletions since that snapshot for new false claims and contradictions. Use unchanged text only as evidence unless pending items cover it. Run no full dimension audit in confirmation.
+5. For an unresolved fix or structural defect report FLAWS and return to full audit under retry and escalation rules. Otherwise report new mandatory findings as WARN and repeat from step 1. Require a recorded PASS or WARN on the current version with no outstanding mandatory corrections before handoff. Neither a reply nor an interim route suffices.
+
+> **Language- and Architecture-Agnostic Principle**: Read `prospec/CONSTITUTION.md`, `prospec/ai-knowledge/_conventions.md` and `module-map.yaml` for local layers and test rules.
 
 ## Break-Glass Override (Manual Bypass)
 
-If the Verifier produces a false positive or the project requires a deliberate, documented exception:
+During escalation only, for a false positive or deliberate exception:
 1. The developer provides an explicit rationale explaining why the flagged item is acceptable.
 2. The orchestrator records the exception in `metadata.yaml` `quality_log` via `prospec change log --skill prospec-tasks --result WARN --warning "Manual override: <rationale>"`.
 3. The CLI binds any accepted grant to the pending event and station for one new attempt. It does not turn FLAWS into PASS, replace a verifier report, or advance the station. A report warning with this prefix grants nothing; never invent the developer rationale.
@@ -98,4 +108,4 @@ If the Verifier produces a false positive or the project requires a deliberate, 
 
 ## Language Policy
 
-Verifier audit reports, warnings, and risk entries must follow the project's configured `artifact_language` (e.g. Traditional Chinese for `.prospec/changes/**`). Technical identifiers and REQ IDs remain in English.
+Use `artifact_language` for reports, warnings and risks. Keep identifiers and REQ IDs in English.

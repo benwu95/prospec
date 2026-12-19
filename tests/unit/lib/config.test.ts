@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { vol } from 'memfs';
-import { resolveConfigPath, readConfig, validateConfig, writeConfig, resolveBasePaths, isArtifactLanguageUnset, resolveKnowledgeTokenBudget, resolveTestCommand, resolveTestTimeoutMs, resolveTestQueueWaitMs, resolveTestQueueLeaseMs, resolveMaxStationRetries, resolvePauseAt, resolveAlwaysEscalate } from '../../../src/lib/config.js';
+import { resolveConfigPath, readConfig, validateConfig, writeConfig, resolveBasePaths, isArtifactLanguageUnset, resolveKnowledgeTokenBudget, resolveTestCommand, resolveTestTimeoutMs, resolveTestQueueWaitMs, resolveTestQueueLeaseMs, resolveMaxStationRetries, resolveMaxVerifierConfirmations, resolvePauseAt, resolveAlwaysEscalate } from '../../../src/lib/config.js';
 import { ConfigNotFound, ConfigInvalid, PauseAtInvalid, AlwaysEscalateInvalid, TestTimeoutInvalid, TestQueueSettingInvalid } from '../../../src/types/errors.js';
 import { DEFAULT_TEST_QUEUE_LEASE_MS, DEFAULT_TEST_QUEUE_WAIT_MS, MAX_TEST_QUEUE_MS, MIN_TEST_QUEUE_LEASE_MS } from '../../../src/types/test-queue.js';
 import { DEFAULT_TEST_TIMEOUT_MS } from '../../../src/lib/test-runner.js';
@@ -15,6 +15,18 @@ vi.mock('node:fs', async () => {
 
 beforeEach(() => {
   vol.reset();
+});
+
+describe('resolveMaxVerifierConfirmations', () => {
+  it('uses the shared default or a positive safe integer', () => {
+    expect(resolveMaxVerifierConfirmations()).toEqual({ limit: 1 });
+    expect(resolveMaxVerifierConfirmations({ workflow: { max_verifier_confirmations: 2 } })).toEqual({ limit: 2 });
+  });
+
+  it.each([0, -1, 1.2, '2', null, false, Number.MAX_SAFE_INTEGER + 1])('diagnoses %j without disabling the limit', value => {
+    expect(resolveMaxVerifierConfirmations({ workflow: { max_verifier_confirmations: value } }))
+      .toEqual({ limit: 1, diagnostic: expect.stringContaining('workflow.max_verifier_confirmations') });
+  });
 });
 
 describe('resolveConfigPath', () => {

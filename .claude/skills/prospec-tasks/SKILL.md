@@ -104,37 +104,33 @@ Add a Total Tasks count at end of file; Parallelizable Tasks / Total Estimated L
 
 ### Phase 6: Task Contract & Verifier Audit (site-specific: TDD & dependency/layering)
 
-Run an independent task contract verification of `tasks.md` against `delta-spec.md` (or `proposal.md` under `scale: quick`) and `plan.md` before proceeding to implementation.
-
 **Step 1 — Load Rubric & Rules:**
-Read [`references/tasks-verifier-rubric.md`](references/tasks-verifier-rubric.md) **on demand at this step** (In-Phase On-Demand read; NEVER in Startup Loading). Inspect `prospec constitution show --station tasks`, `prospec/ai-knowledge/_conventions.md`, and `module-map.yaml` to evaluate the 4 orthogonal dimensions:
-1. **Bidirectional Contract Coverage**: 100% forward coverage of `delta-spec.md` REQ-IDs (or `proposal.md` acceptance scenarios for `scale: quick`) in `tasks.md`, and 100% backward traceability of tasks to `plan.md` steps.
-2. **DAG Dependency & Layering Topological Order**: Tasks strictly sequenced from lowest dependency (core domain, models, shared libs) to highest dependency (services, handlers, entry points, CLI, UI).
-3. **TDD Module Test Closure**: Every modified or added module in `plan.md` (or `delta-spec.md`) has at least 1 corresponding test task in the `Tests` section.
-4. **Task Sizing & Schema Compliance**: `[M]`/`[V]` kind markers on non-code tasks, granularity 20–100 lines.
+Read [`references/tasks-verifier-rubric.md`](references/tasks-verifier-rubric.md) **on demand at this step**. Follow its Confirmation loop before dispatch, including on re-entry. For full task audits check `tasks.md` at quick scale against `proposal.md`, otherwise against `delta-spec.md` and `plan.md`. Apply `prospec constitution show --station tasks`, `prospec/ai-knowledge/_conventions.md` and `module-map.yaml` across four dimensions:
+1. **Bidirectional Contract Coverage**
+2. **DAG Dependency & Layering Topological Order**
+3. **TDD Module Test Closure**
+4. **Task Sizing & Schema Compliance**
 
 **Step 2 — Verifier Execution, Receipt Verification & Harness Degradation:**
 **Harness capabilities** (resolved by `prospec agent sync` from this agent's registry entry — act on them, do not re-derive them at runtime): `can_spawn_subagent`: yes · `can_worktree`: yes · `can_background`: yes
 
-Sub-agents are available here, so take the sub-agent path. Should a spawn fail at runtime anyway, degrade — degrade to a two-phase prompt isolation in this context, invoking an independent Task Verifier persona to audit tasks.md against delta-spec.md and plan.md, and explicitly notify the developer of the degraded path — and name the path you took. A degraded path is never a silent skip: the developer is told which path ran, every time.
+Sub-agents are available here, so take the sub-agent path. Should a spawn fail at runtime anyway, degrade — run the Task Verifier in-session with two-phase prompt isolation — and name the path you took. A degraded path is never a silent skip: the developer is told which path ran, every time.
 
-Audit `tasks.md` against `delta-spec.md` and `plan.md` in an independent, fresh verification context (Task Verifier persona).
-
-- **Receipt**: apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) to the verifier's JSON report (the 4-dimension schema) before acting on findings; a terminal failure runs in degraded single-context mode, disclosed as in-session (never claiming fresh-subagent PASS).
+Snapshot `tasks.md` and external inputs before each full task audit or scoped confirmation. Use a fresh strongest-available delegate when supported, otherwise run the same checks with two-phase prompt isolation. Disclose either path. Apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) to each ticketless JSON report.
 
 **Step 3 — Record the Verdict (machine sink) & Break-Glass Override:**
-Record the report — whatever its verdict — to `metadata.yaml` `quality_log` via `prospec change log --skill prospec-tasks --verifier-report <file>` (Bash). The CLI validates it against the rubric-owned schema (verdict "PASS" | "WARN" | "FLAWS"; exactly the four dimensions; `rationale` and each warning single-line, ≤ 500 chars) and records `FLAWS` as `result: FAIL`, `WARN`/`PASS` as themselves; an invalid payload is refused before anything is written. Never relay the verdict by hand.
-- **PASS**: All 4 dimensions satisfied. Proceed.
-- **WARN**: Advisory concerns identified (e.g. minor sizing note) — already recorded by the sink. Proceed.
+After receipt, immediately before submission, recheck all inputs against the snapshot and discard stale reports. Record every valid verdict in `quality_log` via `prospec change log --skill prospec-tasks --verifier-report <file>`. The CLI validates the rubric schema (verdict "PASS" | "WARN" | "FLAWS") and records `FLAWS` as `result: FAIL`. Never relay the verdict by hand.
+- **PASS/WARN**: retain the exact tasks.md snapshot for this accepted attempt before edits. Follow the rubric’s Confirmation loop. On `AWAITING_HUMAN_VERIFIER_DECISION` stop for the batch decision. Advice alone needs no further check.
 - **FLAWS**: Revise and re-verify. Later sink-stamped PASS/WARN supersedes FAIL; Exit Gate notes cannot. Use guidance below; a grant permits one attempt, not verifier PASS or advancement.
 
 > **Phase 6 Gate** — proceed when:
 > - [ ] Task Verifier audit completed against the 4 orthogonal dimensions and its report recorded via `prospec change log --verifier-report` with result PASS/WARN (a Break-Glass grant alone does not satisfy this gate)
+> - [ ] The current version has a recorded PASS/WARN and no outstanding mandatory corrections.
 > - [ ] Any discovered warnings/overrides visible in metadata.yaml quality_log
 
 ### Phase 7: Knowledge Quality Gate
 
-Confirm the decomposition against Knowledge in **one line**: layer order matches the module dependency graph, task file paths exist or are clearly new, and every new/modified module has a test task. Any gap → WARN with a clarification note on the affected task (non-blocking); record to `metadata.yaml` `quality_log`. (The full per-station Quality-Gate table lives only in `prospec-verify`.)
+Confirm the decomposition against Knowledge in **one line**: layer order matches the module dependency graph, task file paths exist or are clearly new, and every new/modified module has a test task. For any gap record a non-blocking WARN with a task-specific clarification in `metadata.yaml` `quality_log`. Leave the verified tasks.md unchanged. (The full per-station Quality-Gate table lives only in `prospec-verify`.)
 
 > **Phase 7 Gate** — proceed when:
 > - [ ] the one-line Knowledge check is recorded PASS or WARN (with a clarification note per WARN)

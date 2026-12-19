@@ -1,4 +1,4 @@
-import type { ChangeScale, ChangeStatus, DirectionAssessment, EscalationHistory, GateResult, ReviewScope, VerifyGrade } from './change.js';
+import type { ChangeScale, ChangeStatus, DirectionAssessment, EscalationHistory, GateResult, ReviewScope, VerifierConfirmation, VerifyGrade } from './change.js';
 import type { EscalationDecision } from './cascade.js';
 import type { PremiseAssessment } from './premise.js';
 import type { EvidenceScope } from './evidence-scope.js';
@@ -106,6 +106,7 @@ export const WORKFLOW_REASON_CODES = [
   'PLAN_VERIFIER_PENDING',
   'KNOWLEDGE_INPUT_INVALID',
   'TASKS_VERIFIER_PENDING',
+  'AWAITING_HUMAN_VERIFIER_DECISION',
   // archive Entry Gate
   'CHECK_UNPROVABLE',
   'TASKS_INCOMPLETE',
@@ -122,7 +123,7 @@ export type WorkflowReasonCode = (typeof WORKFLOW_REASON_CODES)[number];
  * The route codes that stop the loop for a human rather than naming a station:
  * a non-terminal route with `next: null` carries one of these, never anything else.
  */
-export const HUMAN_HALT_CODES = ['ESCALATE_TO_HUMAN', 'AWAITING_HUMAN_PLAN_SIGNOFF', 'KNOWLEDGE_INPUT_INVALID'] as const;
+export const HUMAN_HALT_CODES = ['ESCALATE_TO_HUMAN', 'AWAITING_HUMAN_PLAN_SIGNOFF', 'KNOWLEDGE_INPUT_INVALID', 'AWAITING_HUMAN_VERIFIER_DECISION'] as const;
 export type HumanHaltCode = (typeof HUMAN_HALT_CODES)[number];
 
 export function isHumanHaltCode(code: WorkflowReasonCode): code is HumanHaltCode {
@@ -210,6 +211,7 @@ export interface ChangeRouteFacts {
    *  `ai-proposed` Premise, `workflow.pause_at`) include `plan`. */
   pauseAtPlan: boolean;
   direction?: DirectionAssessment;
+  confirmation?: VerifierConfirmation;
   /** Whether a plan sign-off counts: positioned after the latest PASS/WARN plan verifier
    *  result, signed for the current plan version, and of a kind the scale accepts. */
   planSignedOff: boolean;
@@ -253,6 +255,7 @@ export interface StationReferenceMapRow {
 export interface ChangeRoute {
   review?: { fullLensRounds: number; rounds: (ReviewScope & { round: number })[] };
   direction?: DirectionAssessment;
+  confirmation?: VerifierConfirmation;
   evidenceScope?: EvidenceScope;
   /** Current structural premise assessment, including legacy/exemption disclosure. */
   premise?: PremiseAssessment;
@@ -329,6 +332,7 @@ export interface ChangeRouteError {
 
 /** The `prospec status` result over `.prospec/changes/`. */
 export interface StatusReport {
+  diagnostic?: string;
   abandoned?: import('./abandon.js').AbandonedAttempt[];
   /** True when there is no in-flight change and no unroutable record. */
   clean: boolean;

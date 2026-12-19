@@ -7,6 +7,7 @@ import {
   writeChangeMetadataDoc,
   writeChangeMetadataObject,
   appendQualityLogEntry,
+  buildOrderedQualityLogEntry,
   upsertReviewRoundEntry,
   normalizeIssueRef,
   verifierGateResultOf,
@@ -20,7 +21,7 @@ import {
   isReviewRoundCountsEntry,
 } from '../../../src/lib/change-metadata.js';
 import { MetadataValidationError, PrerequisiteError, YamlParseError } from '../../../src/types/errors.js';
-import { planConfirmationBase, planningFlawsStreak, reduceEscalationHistory } from '../../../src/lib/escalation.js';
+import { verifierConfirmation, planningFlawsStreak, reduceEscalationHistory } from '../../../src/lib/escalation.js';
 
 vi.mock('node:fs', async () => {
   const memfs = await import('memfs');
@@ -69,15 +70,24 @@ describe('plan confirmation provenance', () => {
     expect(doc.toString()).toMatch(/audited_plan_digest: base,?\s+verifier_kind: full/);
   });
 
-  it('looks through successful confirmations and unrelated entries only', () => {
-    const confirmed = { ...row, verifier_kind: 'confirmation' as const };
-    expect(planConfirmationBase([row, confirmed, { ...row, skill: 'prospec-tasks' }], 'a')).toBe(row);
-    expect(planConfirmationBase([row, confirmed, { ...row, verifier_verdict: undefined }], 'a')).toBe(row);
+  it('counts accepted same-station confirmations since the latest full audit only', () => {
+    const full = { ...row, mandatory: ['first'] };
+    const confirmed = { ...row, verifier_kind: 'confirmation' as const, mandatory: ['new'],
+      attempt_id: 'b', accepted: { request_id: 'b' } };
+    const log = [full, confirmed, { ...confirmed, skill: 'prospec-tasks' }, { ...row, verifier_verdict: undefined }];
+    expect(verifierConfirmation(log, 'prospec-plan', 1))
+      .toEqual({ count: 1, limit: 1, halted: true, mandatory: ['new'], attemptId: 'b' });
+    expect(verifierConfirmation(log, 'prospec-plan', 2)?.halted).toBe(false);
+    expect(verifierConfirmation([...log, full], 'prospec-plan', 1)?.count).toBe(0);
     for (const last of [
-      { ...confirmed, verifier_verdict: 'FLAWS' as const }, { ...row, verifier_kind: undefined },
-      { ...row, attempt_id: 'b' }, { ...row, accepted: undefined }, { ...row, accepted: { request_id: 'b' } },
-      { ...row, audited_plan_digest: undefined },
-    ]) expect(planConfirmationBase([row, last], 'a')).toBeNull();
+      { ...confirmed, verifier_verdict: 'FLAWS' as const }, { ...row, verifier_kind: undefined }, row,
+    ]) expect(verifierConfirmation([...log, last], 'prospec-plan', 1)).toBeUndefined();
+  });
+
+  it('persists distinct report and decision fields', () => {
+    const verifier_resolution = { attempt_id: 'prior', reason: 'fix all' };
+    const entry = { ...row, mandatory: ['new'], verifier_resolution };
+    expect(buildOrderedQualityLogEntry(entry)).toEqual(entry);
   });
 });
 

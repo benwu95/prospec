@@ -220,7 +220,7 @@ export async function writeChangeMetadataObject(
 /**
  * Build an entry object in canonical key order (skill → date → result → warnings →
  * grade → dimensions → criticals_found → criticals_fixed → majors → round → verifier_verdict →
- * audited_option → audited_plan_digest → verifier_kind → direction → signoff_option → signoff_plan_digest → context_id → baseline_revision → coverage_summary).
+ * audited_option → audited_plan_digest → verifier_kind → mandatory → verifier_resolution → direction → signoff_option → signoff_plan_digest → context_id → baseline_revision → coverage_summary).
  * Validated against NewQualityLogEntrySchema first.
  */
 export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<string, unknown> {
@@ -242,6 +242,8 @@ export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<s
   if (parsed.audited_option !== undefined) ordered.audited_option = parsed.audited_option;
   if (parsed.audited_plan_digest !== undefined) ordered.audited_plan_digest = parsed.audited_plan_digest;
   if (parsed.verifier_kind !== undefined) ordered.verifier_kind = parsed.verifier_kind;
+  if (parsed.mandatory !== undefined) ordered.mandatory = parsed.mandatory;
+  if (parsed.verifier_resolution !== undefined) ordered.verifier_resolution = parsed.verifier_resolution;
   if (parsed.direction !== undefined) ordered.direction = parsed.direction;
   if (parsed.signoff_option !== undefined) ordered.signoff_option = parsed.signoff_option;
   if (parsed.signoff_plan_digest !== undefined) ordered.signoff_plan_digest = parsed.signoff_plan_digest;

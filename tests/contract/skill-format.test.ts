@@ -30,7 +30,7 @@ import { parseConstitutionRules } from '../../src/lib/constitution-parser.js';
 import { sliceConstitution } from '../../src/lib/constitution-slice.js';
 import { formatVerifyHint } from '../../src/types/constitution.js';
 import { parsePlaybookEntries, selectPlaybookEntries, PLAYBOOK_ENTRY_TOKEN_LIMIT } from '../../src/lib/lessons-ledger.js';
-import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, FullLensRoundsSchema, ProspecConfigSchema, isShippedBudgetField } from '../../src/types/config.js';
+import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, DEFAULT_MAX_VERIFIER_CONFIRMATIONS, FullLensRoundsSchema, ProspecConfigSchema, isShippedBudgetField } from '../../src/types/config.js';
 import {
   DELEGATION_AWAIT,
   DELEGATION_DIR,
@@ -8427,13 +8427,13 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       ], ['## Plan Direction by Scale', '## Responses', '## Delegation Boundary']);
       check('skills/references/plan-verifier-rubric.hbs', [
         'prospec-plan/references/plan-verifier-rubric.md', 'prospec-ff/references/plan-verifier-rubric.md',
-      ], ['## Verdict & Severity Contract', '## Architecture Verifier Payload Schema', '## Break-Glass Override']);
+      ], ['## Verdict & Severity Contract', '## Architecture Verifier Payload Schema', '## Scoped Confirmation Payload Schema', '## Confirmation loop', '## Break-Glass Override']);
       check('skills/references/tasks-verifier-rubric.hbs', [
         'prospec-tasks/references/tasks-verifier-rubric.md', 'prospec-ff/references/tasks-verifier-rubric.md',
       ], [
         '## Evaluation Dimensions', '### 1. Bidirectional', '### 2. DAG', '### 3. TDD', '### 4. Task Sizing',
         '## Verdict & Severity Contract', '## Task Verifier Payload Schema', '## Delegated Return Contract',
-        '## Physical Receipt Verification Protocol', '## Break-Glass Override', '## Language Policy',
+        '## Physical Receipt Verification Protocol', '## Confirmation loop', '## Break-Glass Override', '## Language Policy',
       ]);
       check('skills/references/cascade-protocol.hbs', [
         'prospec-ff/references/cascade-protocol.md', 'prospec-verify/references/cascade-protocol.md',
@@ -8461,7 +8461,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     const [, next, gate] = rows[0]!;
     expect(next).toBe('`implement`');
     checkVerifierCommand('tasks', [tasks, ff, rubric, gate!]);
-    expect(gate).toMatch(/a recorded FLAWS keeps `prospec status` on tasks until a later PASS\/WARN\. Missing result → `TASKS_VERIFIER_PENDING`\. Direct entry requires the verdict and tasks\.md\.$/);
+    expect(gate).toMatch(/A recorded FLAWS keeps `prospec status` on tasks until a later PASS\/WARN\. Missing result → `TASKS_VERIFIER_PENDING`\. Direct entry requires the verdict and tasks\.md\.$/);
     expect(rows[1]![2]).toMatch(/^100% of code tasks checked off; .*then tests recorded and `prospec change status implemented` executed\.$/);
   });
 
@@ -8487,6 +8487,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     const table = sectionOf(cascade, '## Station Transition Gates');
     expect(table).not.toMatch(/\|\s*`?AWAITING_HUMAN_PLAN_SIGNOFF`?\s*\|/);
     expect(table).not.toContain('KNOWLEDGE_INPUT_INVALID');
+    expect(table).not.toContain('AWAITING_HUMAN_VERIFIER_DECISION');
   });
 
   it('ff stops before plan verification until the developer decides', () => {
@@ -8545,9 +8546,11 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
   });
 
   it('both lifecycle copies describe the pause, its override, both codes and the freshness rule — and the ff halt', () => {
+    const lifecycle = 'init/status-lifecycle.md.hbs';
+    expect(BUNDLED_TEMPLATES[lifecycle], 'upgrade compares the raw canonical template').toBe(render(lifecycle));
     for (const text of [
       fs.readFileSync(path.resolve('prospec/ai-knowledge/_status-lifecycle.md'), 'utf-8'),
-      render('init/status-lifecycle.md.hbs'),
+      render(lifecycle),
     ]) {
       const gates = oneLine(sectionOf(text, '## Gates (why some transitions are conditional)'));
       for (const needle of ['workflow.pause_at', 'PROSPEC_PAUSE_AT', 'empty or `none` = no pause', 'PLAN_VERIFIER_PENDING', 'AWAITING_HUMAN_PLAN_SIGNOFF', '--signoff <option>', 'a later verifier entry supersedes it']) {
@@ -8558,7 +8561,8 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       expect(gates).toMatch(/`PROSPEC_PAUSE_AT` decides alone for a run when set[^.]*; unset, a verified `ai-proposed` Premise pauses at plan by default, and `.prospec.yaml` `workflow.pause_at` including `plan` pauses the rest/);
       expect(gates).toMatch(/`AWAITING_HUMAN_PLAN_SIGNOFF` holds for `prospec change direction --request .*`--select` answer before verification.*`PLAN_VERIFIER_PENDING`.*current successful report.*plan\.md and delta-spec\.md.*mandatory corrections confirmed/);
       expect(gates).toMatch(/`change tasks` and `change status tasks` enforce the same direction and version checks as routing/);
-      expect(gates).toContain('Scales without a plan never pause.');
+      expect(gates).toContain('Scales without a plan skip direction approval.');
+      expect(gates).toMatch(/mandatory corrections.*block.*direct.*AWAITING_HUMAN_VERIFIER_DECISION.*--resolve-attempt.*--resolution/);
     }
   });
 
@@ -12469,31 +12473,36 @@ describe('external-research guidance (REQ-TEMPLATES-256..259, REQ-TESTS-143)', (
   });
 });
 
-describe('scoped plan confirmation (REQ-TESTS-153)', () => {
+describe('scoped planning confirmations (REQ-TESTS-153)', () => {
   const rubric = 'skills/references/plan-verifier-rubric.hbs';
+  const tasks = 'skills/references/tasks-verifier-rubric.hbs';
+  const taskPhase = '### Phase 6: Task Contract & Verifier Audit';
   const plan = 'skills/prospec-plan.hbs';
   const phase = '### Phase 6: Architecture Verification';
   const verdict = '## Verdict & Severity Contract';
   const receipt = '## Physical Receipt Verification Protocol';
   const delegation = /confirmation.*fresh strongest-available delegate.*same checks with two-phase prompt isolation\. Disclose either path/;
   const decisions: [string, string, RegExp, string, string][] = [
-    [rubric, verdict, /first full PASS or WARN ends the full-audit loop.*exact texts of both files.*accepted full report.*attempt_id/, 'first full PASS or WARN', 'last full PASS'],
     [rubric, verdict, /Mandatory corrections cover false clauses, including contradictions with a REQ, proposal, source code, Constitution or this change's own artifacts/, 'source code, ', ''],
     [rubric, verdict, /precision, test and scope suggestions are advisory.*only in Risk Assessment.*mitigation/, 'suggestions are advisory', 'suggestions are mandatory'],
     [rubric, verdict, /Before audit.*Risk Assessment.*quality_log.*warnings.*mitigations.*leave both files unchanged/, 'leave both files unchanged', 'append to plan.md'],
-    [rubric, verdict, /Brief.*accumulated items.*cumulative diff.*current Spec bullets.*base attempt.*hashes.*artifact_language.*summary and evidence.*identifiers.*only the report file path/, 'current Spec bullets', 'changed bullets'],
-    [rubric, verdict, /Check every accumulated fix, including earlier fixes for regressions\./, 'Check every accumulated fix', 'Defer every accumulated fix'],
-    [rubric, verdict, /Inspect the cumulative diff of both files from the same base for new false clauses and contradictions\./, 'Inspect the cumulative diff', 'Archive the cumulative diff'],
-    [rubric, verdict, /Check every accumulated fix.*regressions\. Inspect the cumulative diff of both files from the same base for new false clauses and contradictions/, 'same base', 'previous round'],
+    [rubric, verdict, /full audit that could finish planning, even without fixes/, 'even without fixes', 'only with fixes'],
+    [rubric, verdict, /In confirmation classify only clauses in scope/, 'only clauses in scope', 'every clause'],
+    [rubric, verdict, /Brief.*two-file diff.*applicable Spec clauses.*current hashes.*artifact_language.*summary and evidence.*identifiers.*only the report file path/, 'applicable Spec clauses', 'all clauses'],
+    [rubric, verdict, /story amendment, behavior-changing sign-off ruling, candidate change or scope change.*new full audit/, 'new full audit', 'confirmation'],
     [rubric, verdict, /even without fixes, classify each clause of every REQ's Spec bullets in `delta-spec.md` as holding, imprecise or false\./, 'every REQ\'s Spec bullets', 'the newest edits'],
+    [rubric, '## Architecture Verifier Payload Schema', /For both report kinds.*effective authorization.*scope change after plan.*only inside required `direction`.*request_id.*selected_option.*plan_sha256.*delta_sha256/, 'scope change after plan', 'plan only'],
+    ['skills/prospec-tasks.hbs', '### Phase 7: Knowledge Quality Gate', /record.*clarification.*quality_log.*Leave the verified tasks.md unchanged/, 'Leave the verified tasks.md unchanged', 'Update tasks.md'],
     [rubric, '## Architecture Verifier Payload Schema', /warnings`: array of strings for mandatory corrections and advice, each single line/, 'mandatory corrections and advice', 'advice only'],
-    [rubric, verdict, /exclude unchanged text except for the Spec check\. Do not repeat the five-dimension audit/, 'exclude unchanged text', 'recheck unchanged text'],
-    [rubric, verdict, /unresolved fix or a FLAWS condition, report FLAWS and return to full audit/, 'report FLAWS', 'report WARN'],
-    [rubric, verdict, /new mandatory findings as WARN.*confirm again against the same base/, 'confirm again', 'finish'],
-    [rubric, verdict, /On re-entry verify the base, fix history and external inputs.*story amendment, behavior-changing sign-off ruling, candidate change, scope change, unreliable base.*requires a new full audit/, 'requires a new full audit', 'requires confirmation'],
     [plan, '### Phase 4: Design plan.md', /prospec status.*AWAITING_HUMAN_PLAN_SIGNOFF.*stop for explicit authorization.*before finalizing either artifact or dispatching Phase 6.*new full plan audit on renewed authorization/, 'stop for explicit authorization', 'proceed immediately'],
     [plan, phase, /Snapshot plan.md, delta-spec.md and external inputs.*Physical Receipt Verification Protocol.*immediately before submission.*discard stale reports.*prospec change log --skill prospec-plan --verifier-report/, 'discard stale reports', 'submit stale reports'],
     [plan, phase, /Advice alone needs no further check.*Phase 6 Gate.*5 orthogonal dimensions.*mandatory corrections since then have a recorded successful confirmation.*no outstanding corrections/, 'recorded successful confirmation', 'verbal acknowledgment'],
+    [tasks, verdict, /non-structural factual errors.*mandatory.*Advice alone needs no further check/, 'non-structural factual errors', 'all suggestions'],
+    [tasks, '## Task Verifier Payload Schema', /confirmation.*base_attempt_id.*tasks_sha256.*fixes.*diff_check.*evidence.*verdict.*warnings/, 'tasks_sha256', 'plan_sha256'],
+    ['skills/prospec-tasks.hbs', taskPhase, /quick.*proposal.md.*otherwise.*delta-spec.md.*plan.md/, 'proposal.md', 'plan.md'],
+    ['skills/prospec-tasks.hbs', taskPhase, /Snapshot.*tasks.md.*external inputs.*Physical Receipt Verification Protocol.*immediately before submission.*discard stale reports/, 'discard stale reports', 'submit stale reports'],
+    ['skills/prospec-tasks.hbs', taskPhase, delegation, 'Disclose either path', 'Disclose only degradation'],
+    ['skills/prospec-tasks.hbs', taskPhase, /Advice alone needs no further check.*Phase 6 Gate.*current version.*no outstanding mandatory corrections/, 'no outstanding mandatory corrections', 'open items'],
     [plan, phase, delegation, 'Disclose either path', 'Disclose only degradation'],
     ['skills/references/delegation-protocol.hbs', receipt, delegation, 'fresh strongest-available delegate', 'previous delegate'],
   ];
@@ -12506,15 +12515,76 @@ describe('scoped plan confirmation (REQ-TESTS-153)', () => {
     expect(mutated).not.toMatch(rule);
   });
 
-  it('renders a plan-only confirmation example with the executable verdict vocabulary and summary ceiling', () => {
-    const schema = sectionOf(renderTemplate(rubric, TEMPLATE_CONTEXT), '## Scoped Confirmation Payload Schema');
-    const example = JSON.parse(schema.match(/```json\n([\s\S]*?)```/)![1]!);
-    expect(example.kind).toBe('confirmation');
-    expect(VERIFIER_REPORT_SCHEMAS['prospec-plan'].safeParse(example).success).toBe(true);
-    expect(VERIFIER_REPORT_SCHEMAS['prospec-tasks'].safeParse(example).success).toBe(false);
+  it.each(['.md', '.zh-TW.md'])('keeps the decision and report instructions aligned for %s', suffix => {
+    const read = (page: string) => fs.readFileSync(path.resolve(`docs/${page}${suffix}`), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+    const workflow = sectionOf(read('reference/configuration'), '## Workflow');
+    const rows = workflow.split('\n').filter(line => line.startsWith('| `workflow.max_verifier_confirmations`'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain(`| integer | \`${DEFAULT_MAX_VERIFIER_CONFIRMATIONS}\` |`);
+    const cli = read('reference/cli-reference');
+    const command = (prefix: string) => {
+      const blocks = cli.split(/^-(?= \*\*`prospec )/m).filter(part => part.startsWith(' **`prospec ' + prefix));
+      expect(blocks).toHaveLength(1);
+      return blocks[0]!;
+    };
+    const status = command('status`');
+    const resume = sectionOf(read('concepts/workflow'), suffix === '.md' ? '## Resuming a change' : '## 接續進行中的變更');
+    for (const [block, rule] of [
+      [workflow, /max_verifier_confirmations: 2.*WARN.*AWAITING_HUMAN_VERIFIER_DECISION.*FLAWS/],
+      [status, /^ {4}- .*ESCALATE_TO_HUMAN.*AWAITING_HUMAN_PLAN_SIGNOFF.*status --json.*confirmation.*attemptId.*mandatory.*count.*limit.*halted.*AWAITING_HUMAN_VERIFIER_DECISION/m],
+      [resume, /^\| `AWAITING_HUMAN_VERIFIER_DECISION` \| .*--resolve-attempt.*--resolution.*\|$/m],
+    ] as const) {
+      expect(block).toMatch(rule);
+      const removed = block.replace(rule, '');
+      expect(removed).not.toBe(block);
+      expect(removed).not.toMatch(rule);
+    }
+    const log = command('change log --skill <station>');
+    expect(log).toMatch(/base_attempt_id.*diff_check.*fixed: false.*FLAWS/);
+    expect(log).toMatch(/tasks_sha256.*plan_sha256.*delta_sha256.*spec_check/);
+    expect(log).toMatch(/--resolve-attempt <id> --resolution "<reason>".*confirmation.attemptId.*verifier_resolution/);
+  });
+
+  it.each([rubric, tasks])('%s confirms the preceding accepted version and stops on pending decisions', source => {
+    const loop = sectionOf(renderTemplate(source, TEMPLATE_CONTEXT), '## Confirmation loop').replace(/\s+/g, ' ');
+    const rules = [
+      /first full PASS or WARN ends the full-audit loop/,
+      /Before edits.*exact.*snapshot.*accepted attempt/,
+      /preceding accepted report.*mandatory.*exactly once/,
+      /additions, edits and deletions since that snapshot.*new false claims and contradictions/,
+      /unchanged text only as evidence unless pending.*no full dimension audit/,
+      /unresolved fix or structural defect.*FLAWS.*full audit/,
+      /new mandatory findings.*WARN/,
+      /On re-entry.*snapshot.*pending items.*external inputs.*unreliable.*full audit/,
+      /per station and full audit.*replay adds no round/,
+      /halted.*present the outstanding batch.*explicit developer decision before dispatch/,
+      /--resolve-attempt <id> --resolution "<reason>".*next.*--verifier-report.*replacement full audit/,
+      /Correct known falsehoods.*independently verify.*false positive.*risk/,
+      /recorded PASS or WARN.*current version.*no outstanding mandatory corrections/,
+    ];
+    expect(loop).toContain(`workflow.max_verifier_confirmations\` (default ${DEFAULT_MAX_VERIFIER_CONFIRMATIONS})`);
+    for (const rule of rules) {
+      expect(loop).toMatch(rule);
+      const mutant = loop.replace(rule, '');
+      expect(mutant).not.toBe(loop);
+      expect(mutant).not.toMatch(rule);
+    }
+  });
+
+  it.each([
+    [rubric, '## Scoped Confirmation Payload Schema', 'prospec-plan', 'prospec-tasks'],
+    [tasks, '## Task Verifier Payload Schema', 'prospec-tasks', 'prospec-plan'],
+  ] as const)('%s ships a confirmation example accepted only at its own station', (source, heading, station, other) => {
+    const schema = sectionOf(renderTemplate(source, TEMPLATE_CONTEXT), heading);
+    const examples = [...schema.matchAll(/```json\n([\s\S]*?)```/g)].map(match => JSON.parse(match[1]!));
+    const confirmations = examples.filter(example => example.kind === 'confirmation');
+    expect(confirmations).toHaveLength(1);
+    expect(VERIFIER_REPORT_SCHEMAS[station].safeParse(confirmations[0]).success).toBe(true);
+    expect(VERIFIER_REPORT_SCHEMAS[other].safeParse(confirmations[0]).success).toBe(false);
     expect(schema).toContain(planningVerifierContext()['planning_verdicts']);
     expect(schema).toContain(`≤ ${RELAYED_FIELD_MAX_CHARS.summary} chars`);
-    expect(schema).not.toContain('"dimensions"');
+    expect(confirmations[0]).not.toHaveProperty('dimensions');
   });
 });
 
@@ -12613,9 +12683,9 @@ describe('non-convergence discipline (REQ-TEMPLATES-259..266, REQ-TESTS-144)', (
       ],
     },
     {
-      name: 'each potential final version includes a clause audit even with no fixes',
+      name: 'check every Spec clause before full audit completion and only in-scope clauses during confirmation',
       source: 'skills/references/plan-verifier-rubric.hbs',
-      keys: ['**Final Spec check**', 'full audit or confirmation', 'even without fixes', 'each clause of every REQ', 'holding, imprecise or false', 'correct only false clauses'],
+      keys: ['**Final Spec check**', 'full audit that could finish planning', 'In confirmation classify only clauses in scope', 'even without fixes', 'each clause of every REQ', 'holding, imprecise or false', 'correct only false clauses'],
       cut: /\*\*Final Spec check\*\*:[^\n]*\n/,
       sites: [{ template: 'skills/references/plan-verifier-rubric.hbs', heading: '## Verdict & Severity Contract' }],
     },

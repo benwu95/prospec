@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 390 test files, 10,958 tests (unit 7619, contract 2507, integration 374, e2e 458)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 391 test files, 11,016 tests (unit 7656, contract 2519, integration 377, e2e 464)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -67,7 +67,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 
 - Premise coverage spans schema/parser/contained-reader, read/write services, rendered contracts and `cli-premise` E2E. `helpers/premise.ts` explicitly authors verified fixtures for workflows advancing newly created stories; never make the production scaffold ready to repair fixtures. Its default source is `ai-proposed`, which pauses a standard/full change at plan, so a fixture whose subject is not the pause passes `withVerifiedPremise(text, 'user-observation')`. Refusal tests compare artifact bytes, and template mutation checks must prove the edit landed before judging failure.
 
-- `plan-confirmation` covers input races, grants and replay. Pair pre-rename and claim cleanup faults. Check bytes, acceptance/events/grants, warnings and retained evidence. Use native realpath for Windows casing. Sign-off interleaving invokes the real verifier writer; `metadata-claim.test.ts` runs competing real processes. Backfill integration runs real exit-0/exit-1 tests through check→verify and retains artifact FAIL versus eligible debt. Formatter/command fixtures retain nested private staging paths, cycle safety and nonzero typed errors. Escalation fixtures also pin chronology, one-use grants and repair.
+- `plan-confirmation` covers races, grants and replay through rename and cleanup. `cli-verifier-confirmation` checks both stations, limits and byte-preserving refusals. Use native realpath for Windows casing. Sign-off interleaving invokes the real verifier writer; `metadata-claim.test.ts` runs competing real processes. Backfill integration runs real exit-0/exit-1 tests through check→verify and retains artifact FAIL versus eligible debt. Formatter/command fixtures retain nested private staging paths, cycle safety and nonzero typed errors. Escalation fixtures also pin chronology, one-use grants and repair.
 
 - Startup measurements use isolated real-Git status fixtures (no/current/stale report and in-flight change); assert the executed branch, not only a module ceiling, so archive cannot hide a report-dependent path. A node_modules ceiling cannot see project modules: an on-demand one (the git entry check) is pinned by name through the load counter's `lazy` list, with a positive control on a path that loads it.
 - Invalid UTF-8 path refusal uses a real Git index on macOS and Linux, with additional Linux worktree coverage, keeping both platforms' test counts aligned. Project-file adapters instead skip each undecodable index record; inventory-backed import scanning retains the inventory's whole-source refusal.
