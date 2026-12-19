@@ -42,7 +42,7 @@
         "{{constitution_path}}"
       ],
       "mandatory": 0,
-      "mandatory_context_tokens": 4980
+      "mandatory_context_tokens": 4990
     },
     "prospec-implement": {
       "items": [
@@ -126,7 +126,7 @@
         "{{base_dir}}/specs/product.md"
       ],
       "mandatory": 0,
-      "mandatory_context_tokens": 6441
+      "mandatory_context_tokens": 6452
     },
     "prospec-review": {
       "items": [
@@ -170,7 +170,7 @@
   "references": {
     "archive-format": 1162,
     "candidate-evaluation": 2125,
-    "cascade-protocol": 2867,
+    "cascade-protocol": 2891,
     "circuit-breaker": 1346,
     "debug-recovery-format": 1255,
     "delegated-evidence-format": 3305,
@@ -179,10 +179,10 @@
     "drift-report-format": 2863,
     "feature-boundary-criteria": 917,
     "feature-spec-format": 1206,
-    "human-decision": 1303,
+    "human-decision": 1661,
     "implementation-guide": 1021,
     "metadata-format": 3923,
-    "plan-format": 3032,
+    "plan-format": 3048,
     "plan-verifier-rubric": 3549,
     "product-spec-format": 1189,
     "project-test-runner": 916,

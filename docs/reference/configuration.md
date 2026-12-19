@@ -121,7 +121,7 @@ Ensure the resolved command runs the full suite. Undeclared inputs outside the s
 | `workflow.pause_at` | string[] | `[]`, plus Premise-dependent pause | Stations requiring human sign-off; currently only `plan`, for `standard` and `full` changes. |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | Decision categories that a general delegation does not decide; `[]` disables this list. |
 
-The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` requires direction approval before verification. Choose a candidate or approve a single standard direction. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
+The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` requires direction approval before verification. Choose a candidate or, for `standard` without formal candidates, approve the direction after reviewing any alternatives. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
 
 Both `prospec change tasks` and `prospec change status tasks` enforce the same direction and verification checks as routing. With or without a pause, leaving a required plan or tasks station needs a recorded verifier PASS or WARN. Run `prospec status` to identify the missing report.
 

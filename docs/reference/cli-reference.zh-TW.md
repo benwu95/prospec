@@ -369,8 +369,8 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **Submodule**：專案內乾淨的 submodule 會記錄在 `preservation/gitlinks.json`——路徑，以及 HEAD 記錄、index 記錄與 submodule 實際 checkout 的 commit（不存在或未初始化時為 null）——不會當成保存的檔案；submodule 內有未 commit、未追蹤、skip-worktree、assume-unchanged 或 unmerged 的工作，或 submodule 目錄非空卻沒有 `.git` 時會拒絕。還原記錄的 pin 需要該 commit 仍然存在：`git submodule deinit` 會保留 module 的 repository，但只存在於 detached HEAD 上的 commit，在 HEAD 移走、garbage collection 清掉之後就會遺失。
 
 - **`prospec change direction [--change <name>]`**
-  - 用 `--request "<scope>"` 在驗證前記錄承諾、假設與問題。逐欄比較可行方案，再取得開發者的明確選擇。接續時沿用待答的請求。
-  - 用 `--select <option> --request-id <id> --note "<reply>"` 回覆目前請求。可選有效候選方案、已定義的 hybrid，或以 `plan` 表示 standard 單一方向。資料追加至 `metadata.yaml` 的 `plan_directions`，`quality_log` 與 `decision.json` 保持原樣。
+  - 用 `--request "<scope>"` 在驗證前記錄承諾、假設與問題。有兩種以上具體作法時，先列出比較表、排除理由與決策摘要，再請開發者明確選擇。只有一種作法時提供簡短摘要。接續時沿用待答的請求，並再次呈現相同內容。
+  - 用 `--select <option> --request-id <id> --note "<reply>"` 回覆目前請求。可選有效候選方案、已定義的 hybrid，沒有正式候選方案的 `standard` 則選 `plan`。若比較過多種作法，請在請求或回覆中指明實際選擇。資料追加至 `metadata.yaml` 的 `plan_directions`，`quality_log` 與 `decision.json` 保持原樣。
   - 遇到重大變更時，在 `--request` 加上 `--new-decision`。說明影響，只詢問新增問題。每次重新授權都須完整稽核，即使選回原方案也一樣。
 
 - **`prospec change log --skill <station> (--result <PASS|WARN|FAIL> | --verifier-report <file> | --signoff <option>) [options]`**

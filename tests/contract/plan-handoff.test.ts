@@ -79,25 +79,41 @@ it.each(paths)('$template $heading — $row enforces the plan handoff in order',
 it('shows every option against the same concrete criteria, separately from metrics', () => {
   const text = renderTemplate('skills/references/human-decision.hbs', planningVerifierContext());
   const table = text.split('## Plan Direction by Scale')[1]?.split('## Responses')[0] ?? '';
+  const fixed = [
+    'Design', 'Interface', 'Data and state', 'Advantages', 'Drawbacks and risks', 'Best fit',
+    'Estimated cost', 'Switch now', 'Switch after implementation',
+  ];
+  const guidance = [
+    /decision-specific rows.*same concrete.*different.*no quota/i,
+    /after the table.*plain language.*decisive difference.*gains and losses.*recommend.*change your choice/i,
+    /hide.*option names.*fixed rows.*still explain/i,
+  ];
   const check = (value: string) => {
     const lines = value.split('\n');
     const block = findTable(lines, { isTarget: headers => headers[0] === 'criterion' });
     expect(block?.headers).toEqual(['Criterion', 'A · File', 'B · Database']);
     expect(splitTableRow(lines[block!.start + 1]!)).toEqual(['---', '---', '---']);
-    expect(block!.rows.map(row => row[0])).toEqual([
-      'Design', 'Interface', 'Data and state', 'Advantages', 'Drawbacks and risks', 'Best fit',
-      'Estimated cost', 'Switch now', 'Switch after implementation',
-    ]);
+    const before = lines.slice(0, block!.start).join('\n');
+    for (const rule of guidance) expect(before).toMatch(rule);
+    expect(block!.rows.slice(0, fixed.length).map(row => row[0])).toEqual(fixed);
+    const scenarios = block!.rows.slice(fixed.length);
+    expect(scenarios.length).toBeGreaterThan(0);
+    for (const [question] of scenarios) expect(question).toMatch(/\?$/);
     for (const row of block!.rows) {
       expect(row).toHaveLength(3);
       expect(row.every(cell => cell.length > 0)).toBe(true);
       expect(row[1]).not.toBe(row[2]);
     }
+    const summary = lines.slice(block!.end).join('\n').trimStart().split('\n')[0];
+    expect(summary).toMatch(/single writer.*snapshot.*history.*switch.*audit/i);
   };
   check(table);
   for (const mutant of [
     '', 'A is simpler.', '| option | estimated_lines |\n| A | 10 |',
-    table.replace(/[^|]+\|$/gm, ''), table.replace(/^\| Data and state .+\n/m, ''),
+    table.replace(/[^|]+\|$/gm, ''), table.replace(/^\| [^|]+\? \|.*\n/gm, ''),
+    ...fixed.map(label => table.split('\n').filter(line => !line.startsWith(`| ${label} |`)).join('\n')),
+    ...guidance.map(rule => table.replace(rule, '')),
+    table.replace(/^.*single writer.*snapshot.*$/im, ''),
     table.replace('|---|---|---|', 'separator'), table.replace('| Design', '\n| Design'),
   ]) {
     expect(mutant).not.toBe(table);
@@ -117,11 +133,20 @@ it.each([
     const boundary = value.indexOf(end, position);
     expect(boundary).toBeGreaterThan(position);
     const part = value.slice(position, boundary);
-    expect(part).toMatch(/AWAITING_HUMAN_PLAN_SIGNOFF.*comparison table.*stop for explicit authorization/i);
+    expect(part).toMatch(/on `AWAITING_HUMAN_PLAN_SIGNOFF`,? show the comparison table and decision summary for two or more concrete approaches, or the single-direction summary, and stop for explicit authorization/i);
+    expect(part).toMatch(/without a pause or new decision.*(?:autonomous|never ask)/i);
     expect(part).not.toMatch(/after completing Phase 6|STOP after plan/);
   };
   check(source);
-  const mutant = source.replace(/stop for explicit authorization/gi, 'continue');
-  expect(mutant).not.toBe(source);
-  expect(() => check(mutant)).toThrow();
+  for (const mutant of [
+    source.replace(/stop for explicit authorization/gi, ''),
+    source.replace(/two or more concrete approaches/gi, ''),
+    source.replace(/decision summary/gi, ''),
+    source.replace(/without a pause or new decision/gi, ''),
+    source.replace('show the comparison table', 'only for full, show the comparison table'),
+    source.replace('concrete approaches, or', 'concrete approaches under full, or'),
+  ]) {
+    expect(mutant).not.toBe(source);
+    expect(() => check(mutant)).toThrow();
+  }
 });
