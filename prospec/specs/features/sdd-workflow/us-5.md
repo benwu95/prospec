@@ -21,8 +21,8 @@ so that quality is assured before archiving.
 ### Behavior Specifications
 
 #### REQ-TEMPLATES-034: Verify Skill Knowledge↔Implementation Consistency
-Verification 4/5 adopts the repository-wide `knowledge-health` verdict. Freshness and README coverage follow REQ-LIB-015; narrative observations supplement that result.
-- WHEN triggered, THEN adopt the repository-wide check without excluding the verified change's own lag; semantic observations may be ADDED as WARN detail but never overturn the machine verdict
+Verification 4/5 uses the live Verify Knowledge decision in REQ-SERVICES-136 with freshness and README facts from REQ-LIB-015.
+- WHEN triggered, THEN adopt the CLI decision, retain affected lag and report advisory modules separately. Semantic observations may supplement the verdict without overturning it.
 - WHEN reporting the result, THEN cite `structural.knowledge_health` and name modules needing Knowledge review, updates or confirmation before final validation
 - WHEN a permanent Feature Spec lags an un-archived change, THEN informational only (graduates at /prospec-archive) — not drift, does not affect grade
 - WHEN an already-archived capability regresses or Feature Spec Health (Density/Freshness/Consistency) degrades, THEN informational signal for the developer, not grade-blocking
@@ -30,7 +30,7 @@ Verification 4/5 adopts the repository-wide `knowledge-health` verdict. Freshnes
 #### REQ-TEMPLATES-045: Verify Knowledge Staleness Detection
 Verify cites the engine's Knowledge freshness and coverage facts. Knowledge inputs are prepared at the implement exit as described by REQ-TEMPLATES-129; verify does not synchronize Knowledge itself.
 - WHEN a change's Knowledge needs updating or confirmation at verify, THEN name the affected modules in the 4/5 result and leave the synchronization to the knowledge-update station — routed by `prospec status` for a knowledge-sync gap (REQ-LIB-035), run manually for a README gap no such fact records
-- WHEN the live assessment is available, THEN adopt the repository-wide `knowledge-health` verdict without re-deriving it; an unavailable mechanical dimension remains not-adjudicated plus WARN (S unreachable), while unprovable required evidence can separately refuse recording
+- WHEN the live assessment is available, THEN adopt REQ-SERVICES-136 without re-grading or relaying advisory items as warnings. Unavailable checks keep their not-adjudicated warning and required evidence can still block recording.
 
 #### REQ-TEMPLATES-063: Verify Grades Constitution by Severity
 verify Verification 3/5 reports by RFC-2119 severity grading of rules; the grade vocabulary stays PASS/WARN/FAIL (no fourth state added). The rule list and severities are taken from the report's `structural.constitution.rules[]` inventory — never re-derived or re-assigned. A rule that declares `check: <id>[; covers: <scope>]` has its declared scope's verdict filled by the CLI from the report and the grader may only add a WARN on top; the grader writes statements only for rules with no `check:` and for the uncovered part of declared rules. The audit still accounts for every principle: statement count must be ≥ (rules with no `check:`) + (declared rules carrying a `covers:` clause), so no principle is silently skipped.
@@ -135,10 +135,11 @@ JudgmentDimensionInputSchema supports optional items, context_id and scenario_fi
 #### REQ-LIB-085: Requirement coverage and judgment floor
 A pure requirement-assessment engine compares judgment items with the canonical delta entry set and derives coverage plus the minimum spec-compliance verdict. Delta entry parsing remains owned by iterateDeltaEntries, including fence handling shared with its existing callers.
 - WHEN grading standard, full or backfill changes, THEN applicable identities are the formal ADDED, MODIFIED and REMOVED entries, excluding mentions and fenced examples; removed requirements assess the removal, and an empty or duplicate/invalid set cannot yield a vacuous PASS
-- WHEN an item id is unknown or duplicated, THEN the input is refused; missing items become explicit not-adjudicated rows
-- WHEN any supplied item or deviation finding FAILs, THEN FAIL remains the floor even with missing inputs; otherwise WARN outranks not-adjudicated, which outranks PASS
-- WHEN the supplied aggregate is less strict than a supplied FAIL/WARN, THEN recording refuses; a legacy aggregate PASS may be normalized to not-adjudicated for missing coverage
-- WHEN requirements, original baseline or grader context are unadjudicated, including a current revision whose captured_status is tasks or later, THEN S is unreachable and one dimension-level gap warning uses the existing grade-A budget, regardless of the number of missing rows; no new WARN exemption or per-row budget charge is introduced
+- WHEN 2/5 applies and an item id is unknown or duplicated, THEN refuse the input. On applicable submissions, represent missing items as not-adjudicated.
+- WHEN 2/5 applies, THEN a failing item or scenario finding imposes FAIL even with gaps. WARN outranks not-adjudicated, which outranks PASS.
+- WHEN 2/5 applies and an aggregate falls below an item or finding FAIL/WARN, THEN refuse it. Missing coverage may normalize PASS to not-adjudicated.
+- WHEN a standard or full change has a current revision captured at tasks or later, valid context and a nonempty requirement set with every item adjudicated, THEN preserve actual judgments, disclose late capture as advisory and cap S at A without consuming warning budget.
+- WHEN 2/5 applies and coverage, context or baseline is missing or unadjudicated or a late capture does not qualify, THEN preserve a single dimension-level gap warning. Keep backfill limitations and substantive floors.
 - WHEN the current revision was captured at story or plan, THEN it is a pre-implementation baseline that adds no baseline gap, whatever its recorded origin or amendment reason, so a legacy plan revision recorded as late-capture is graded the same way on a re-run verify without a metadata edit
 - WHEN scale is quick, THEN delta-spec-compliance remains not-applicable, no synthetic REQ set is created, and proposal/scenario/test information is informational
 
@@ -174,19 +175,20 @@ Tests cover acceptance capture, amendment, prepared-context freshness, per-requi
 - WHEN e2e runs, THEN a scenario/spec deviation reaches a dated verify report with both references and a finding; fixture graders submit structured judgments and do not claim a live model evaluation
 - WHEN rendered contracts run, THEN they pin the three fixed evidence examples, fixed grader inputs, checklist removal, shared schema ownership and downstream neutrality; targeted mutations are asserted applied before checking they fail
 - WHEN implementation is delivered, THEN Unit/Contract/integration/e2e and the repository standing lint, typecheck, coverage, counts, agents, knowledge and strict drift gates pass
+- WHEN testing Verify advisories, THEN cover mixed, delta-only and unknown Knowledge scope, missing README, complete and incomplete late captures, separate grade caps, replay and report persistence, and the issue replay in REQ-SERVICES-136.
 
 ---
 
 #### REQ-LIB-116: Shared Verify grading inputs
 The Verify render context projects typed grading inputs and the status prerequisite used by verification.
-- WHEN preparing grade guidance, THEN reuse the CLI's WARN budget, FAIL ceiling, warning-like results, self-verification cap and grade advancement predicate.
+- WHEN preparing grade guidance, THEN reuse the CLI warning budget, FAIL ceiling, warning-like results, self-verification cap, Knowledge scope, late-capture policy and grade advancement predicate.
 - WHEN naming the statuses eligible for recording, THEN reuse the workflow admission rule's status set and leave actual write admission to the CLI.
 
 ---
 
 #### REQ-TEMPLATES-281: Render Verify grade eligibility separately from admission
 Verify sync renders grade guidance from the shared inputs while retaining evidence instructions, reference links and section order.
-- WHEN explaining the grades, THEN show both count boundaries, how not-adjudicated spends the warning budget and how in-session judgment caps the grade separately.
+- WHEN explaining the grades, THEN render both count boundaries, the cost of not-adjudicated, the independent in-session and late-capture caps and the advisory rules from typed grading inputs.
 - WHEN explaining status, THEN distinguish grade eligibility from recording prerequisites. A passing grade cannot skip implementation. A lower regrade retains verified status while blocking archive.
 
 ---
@@ -195,5 +197,14 @@ Verify sync renders grade guidance from the shared inputs while retaining eviden
 Check deployed Verify guidance against fresh rendering and retain independently authored grade and workflow examples.
 - WHEN a threshold changes without synchronization, THEN the stale rendering fails comparison. When the incorrect threshold is synchronized, independent behavior expectations still fail.
 - WHEN checking generated instructions, THEN cover supported hosts and existing budgets, record paired versions and changed excerpts, and keep ordinary generation and downstream use independent of Lean.
+
+---
+
+#### REQ-SERVICES-136: Separate Verify warnings from advisories
+Verify separates provably unrelated Knowledge gaps and qualifying late captures from budgeted warnings while keeping repository checks and archive gates intact.
+- WHEN attributing a live Knowledge WARN, THEN use the union of explicit related_modules and the shared archive delta classifier's modules. Keep affected stale or missing-README modules graded as WARN and disclose each provably unrelated gap with its module and reason as advisory. Only unrelated gaps yield a Knowledge PASS.
+- WHEN scope is undeclared, attribution is unreliable or the warning cannot be fully accounted for, THEN retain the original verdict. Preserve skippages, refusals and independent Constitution rules.
+- WHEN recording advisory items, THEN expose them separately in verify.md, the verify quality_log entry and CLI results, preserve old records and explicit warning inputs, recheck the inputs before writing and bind the disclosure to replay identity.
+- WHEN replaying a fully judged late capture with valid context, three healthy affected modules, seventeen stale unrelated modules and only a P7 warning otherwise, THEN record one counted warning and grade A with both kinds of advisory. Three substantive warnings still yield B in the absence of failures.
 
 ---

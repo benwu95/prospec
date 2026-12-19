@@ -68,10 +68,10 @@ Track status via metadata.yaml, with `ai-knowledge/_status-lifecycle.md` as the 
 
 #### REQ-TEMPLATES-150: metadata.yaml Format Reference
 `references/metadata-format.hbs` is the single authority for the metadata.yaml serialization format (canonical field order, minimal quoting, `created_at` ISO 8601, `quality_log` entry shape); semantics remain owned by the CLI schema and `_status-lifecycle.md`; downstream guidance uses public commands/help and the deployed lifecycle document rather than requiring access to Prospec source files.
-- WHEN new-story/ff scaffold metadata.yaml, THEN follow the reference's canonical field order and serialization conventions (loaded MANDATORY at new-story Startup Loading / on-demand at ff Phase 2)
+- WHEN new-story/ff scaffold metadata.yaml, THEN use the CLI serialization conventions. The reference loads on demand at new-story startup and at ff Phase 2.
 - WHEN a downstream skill (plan/tasks/implement/review/verify/archive) appends a `quality_log` entry or edits `status`, THEN follow the reference's entry shape — `result` stays the gate three-state, the verify grade lives in `grade`, never in `result`
 - WHEN the reference documents field domains, THEN it preserves CLI schema ownership and points readers to public commands/help or the deployed lifecycle document for operations, without requiring Prospec source files or restating the executable schema
-- WHEN documenting acceptance metadata, THEN describe pending, frozen and late-capture states, revision identity and amendment audit fields through the CLI-owned freeze/amend workflow, and state that origin records whether capture happened at story while verify treats only a capture or amendment from tasks onward as a late-capture gap; never teach manual YAML serialization
+- WHEN documenting acceptance metadata, THEN explain pending, frozen and late-capture states, revision identity, CLI freeze and amendment audit fields, story origin versus capture timing, and advisory recording under REQ-LIB-085 without teaching manual serialization.
 - WHEN describing quality_log entries, THEN the reference does not impose a one-entry-per-station cardinality
 - WHEN documenting abandonment and retry linkage, THEN the reference names the CLI-owned fields and their schema owner without teaching manual metadata mutation.
 - WHEN documenting related-module scope, THEN the reader reference distinguishes legacy absent scope from explicit `[]`, identifies the public create/correction inputs and points to CLI help; it teaches no manual metadata serialization, correction-history field or scope-confirmation state
@@ -543,8 +543,8 @@ The test suite pins capability-aware station-transition contracts with registry,
 ---
 
 #### REQ-DOCS-004: CLI references describe the late-capture gap boundary
-Both CLI references describe, with equivalent content, which acceptance revisions verify treats as a late-capture gap.
-- WHEN a reader looks up `--amend-scenarios` in either CLI reference, THEN it states that verify treats only a capture or amendment from tasks onward as a late-capture gap, and that the recorded origin states only whether capture happened at story
+Both CLI references describe the timing and grading of acceptance amendments.
+- WHEN reading either CLI reference, THEN find the tasks-onward boundary, story provenance, the qualification and cap in REQ-LIB-085 and the Knowledge and disclosure rules in REQ-SERVICES-136.
 - WHEN the document contract runs, THEN it pins that statement in both languages with section-scoped assertions and is mutation-verified
 
 ---
