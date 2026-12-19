@@ -6,8 +6,8 @@ const mutations = {
   grading,
   planGuidance: {
     file: 'bundled-templates',
-    from: 'Sign-off affects routing only.',
-    to: 'Sign-off is required for direct entry.',
+    from: 'Direct entry enforces the same direction and verification gates.',
+    to: 'Direct entry skips direction checks.',
   },
   planPause: {
     file: 'bundled-templates',

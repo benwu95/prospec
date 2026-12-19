@@ -141,9 +141,8 @@ workflow:
   # Maximum consecutive failures in a station recovery loop (verify B/C/D, plan FLAWS,
   # tasks FLAWS) before escalating to human with ESCALATE_TO_HUMAN. Defaults to 3.
   max_station_retries: 3
-  # Stations to pause after for a human sign-off — only `plan` exists, for
-  # standard and full changes (full signs a candidate option, standard the audited
-  # plan version). `[]` adds no pause; use `[plan]` to opt in. Unset in the
+  # Pause in `plan` before verification to authorize a direction on standard
+  # and full changes. `[]` adds no pause. Use `[plan]` to opt in. Unset in the
   # environment, a change whose verified Premise is `ai-proposed` pauses at plan
   # regardless. The PROSPEC_PAUSE_AT environment variable decides alone per run:
   # set (even to an empty string or `none`, both meaning no pause) — e.g. cloud or

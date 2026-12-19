@@ -67,7 +67,7 @@ The Verifier audits the planning artifacts across five orthogonal dimensions:
 
 **Run the loop** (plan and ff):
 
-1. Before each dispatch, snapshot the exact UTF-8 texts of `plan.md` and `delta-spec.md` and external inputs (proposal, acceptance scenarios, scale, candidate decision, sign-off rulings and scope). After physical receipt, immediately before submitting the file, compare all inputs with that snapshot. Discard stale reports and rerun on stable inputs. Use a new full audit for external or unexplained changes.
+1. Before each dispatch, snapshot the exact UTF-8 texts of `plan.md` and `delta-spec.md` and external inputs (proposal, acceptance scenarios, scale, candidate decision, sign-off rulings, scope, direction request and selection). After physical receipt, immediately before submitting the file, compare all inputs with that snapshot. Discard stale reports and rerun on stable inputs. Use a new full audit for external or unexplained changes.
 2. Start with all five dimensions. The first full PASS or WARN ends the full-audit loop. Before edits, retain the exact texts of both files as the fixed base with the accepted full report's `attempt_id` from `quality_log` (`verifier_kind: full`). Keep snapshots, reports and fix history across rounds. A replay adds no round and cannot supersede a later report. Check that the latest stamped plan report covers the current version before acting on it.
 3. For mandatory findings after that verdict, repair them and request **scoped confirmation**. Brief the checker with all accumulated items, the cumulative diff of both files from the fixed base (compare saved texts directly, even for untracked files), current Spec bullets, base attempt ID and current hashes. Require the project's `artifact_language` for summary and evidence, preserve identifiers and return only the report file path.
 4. Check every accumulated fix, including earlier fixes for regressions. Inspect the cumulative diff of both files from the same base for new false clauses and contradictions. Use targeted references for evidence and exclude unchanged text except for the Spec check. Do not repeat the five-dimension audit here.
@@ -101,6 +101,8 @@ The Architecture Verifier writes its structured audit report as JSON to a regula
 - `evidence`: string detailed summary — the uncapped home for detail (required)
 - `warnings`: array of strings for mandatory corrections and advice, each single line and ≤ {{relayed_max_summary}} chars (optional)
 
+For a direction authorized at `status: plan`, both the full report and each confirmation must also include a closed `direction` object. Copy `request_id` and `selected_option` from the current authorization. Set `plan_sha256` and `delta_sha256` to the exact hashes defined below and `mandatory` to all outstanding required corrections (nonblank strings, `[]` when clear). For confirmations, use every accumulated correction verbatim as a `fixes` item. A new authorization requires a new full audit. Omit `direction` outside this path.
+
 No additional top-level fields are accepted. The orchestrator records the file with `prospec change log --skill prospec-plan --verifier-report <file>` — the CLI enforces this schema and records `FLAWS` as `result: FAIL`.
 
 ---
@@ -124,7 +126,7 @@ For plan confirmation only, use this closed JSON shape in place of the full repo
 }
 ```
 
-All keys required except `warnings`. No additional keys at either level. Use nonblank strings for the base ID, item, checks and evidence. Each SHA-256 is 64 lowercase hex characters over the corresponding current UTF-8 text (including line endings). Supply a nonempty `fixes` array of item and boolean `fixed` pairs. Verdict: {{planning_verdicts}}. Any false `fixed` requires FLAWS. Each warning is a nonempty single line ≤ {{relayed_max_summary}} chars. Record with `prospec change log --skill prospec-plan --verifier-report <file>`.
+Apply the `direction` rule above. All example keys required except `warnings`. No additional keys at either level. Use nonblank strings for the base ID, item, checks and evidence. Each SHA-256 is 64 lowercase hex characters over the corresponding current UTF-8 text (including line endings). Supply a nonempty `fixes` array of item and boolean `fixed` pairs. Verdict: {{planning_verdicts}}. Any false `fixed` requires FLAWS. Each warning is a nonempty single line ≤ {{relayed_max_summary}} chars. Record with `prospec change log --skill prospec-plan --verifier-report <file>`.
 
 ## Delegated Return Contract
 

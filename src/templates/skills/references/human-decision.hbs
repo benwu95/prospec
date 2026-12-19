@@ -4,26 +4,43 @@
 
 {{> human-decision}}
 
-## Plan Sign-off by Scale
+## Plan Direction by Scale
 
-On `AWAITING_HUMAN_PLAN_SIGNOFF`:
+In Phase 4, check `prospec status` before finalizing plan.md or delta-spec.md or delegating any audit.
 
-- **full** — present the candidate summary, the `prospec validate candidates` metrics table, the in-session rationale and the plan verifier report.
-- **other scales** — present a direction summary drawn from the existing plan, at most six points, citing plan.md and the plan verifier report; no candidate files or metrics are produced:
-  1. **Purpose** — the user-observable behavior that changes.
-  2. **Direction** — the approach and its rule or evidence.
-  3. **Scope** — modules, public interfaces and data touched.
-  4. **Key assumptions** — those that stop or redirect the work if false.
-  5. **Strongest alternative** — one line and when it wins.
-  6. **Reversal cost** — now versus after implementation, per the contract above.
+- **Multiple options** (full or requested standard) — show a comparison table with one column per viable option, including any hybrid. Fill every row below with concrete differences. Mark unknown costs. A one-line summary or metrics alone is insufficient. Show the separate `prospec validate candidates` metrics table and explain the recommendation, scope and assumptions. Use this example's structure with the actual options.
+
+| Criterion | A · File | B · Database |
+|---|---|---|
+| Design | Replace a snapshot | Append events |
+| Interface | Read a file | Query by key |
+| Data and state | Current version on disk | Version history in rows |
+| Advantages | No server | Concurrent writers |
+| Drawbacks and risks | Lost updates without locking | Schema migration and downtime |
+| Best fit | One local writer | Several remote writers |
+| Estimated cost | One adapter | Adapter and migration |
+| Switch now | Revise the locking design | Replace the schema design |
+| Switch after implementation | Import snapshots, replace file API | Export rows, replace queries |
+
+- **Single direction** (standard) — at most six points, no candidate files or metrics required.
+  1. **Purpose** — observable change.
+  2. **Direction** — approach and evidence.
+  3. **Scope** — modules, interfaces and data.
+  4. **Key assumptions** — when work must stop or change.
+  5. **Strongest alternative** — when it wins.
+  6. **Reversal cost** — now and after implementation.
+
+On `AWAITING_HUMAN_PLAN_SIGNOFF` prepare the comparison and record `prospec change direction --request "<scope>"` including commitments, assumptions and question. On resumption reuse the current request and show the comparison again. Explain that selection authorizes completion within scope, verification and continuation to tasks on success. Stop until a clear reply. Silence and requests for information grant nothing.
 
 ## Responses
 
 | Human response | Next |
 |----------------|------|
-| Approves | Record the sign-off (`--signoff <option>` at full scale, `--signoff plan` otherwise) with the human's words as `--warning` notes |
-| Adjusts named details | Update the plan, re-run the verifier and record its new report. A behavior change requires a new full audit. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then sign off the updated version |
+| Approves | Record the explicit choice with `prospec change direction --select <option> --request-id <id> --note "<reply>"` using the request id and the developer's words. Use `plan` for a single direction |
+| Adjusts named details | Record the explicit adjusted choice. Update the plan, re-run the verifier if already audited and record its new report. A behavior change requires a new full audit. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Continue on success without a second sign-off |
 | Rejects the direction or a key assumption | Return to `prospec-explore`, then update through the Story and amendment flow |
+
+Complete corrections within scope and confirm them autonomously. If an assumption fails materially or work requires a new direction, broader scope, breaking change or major trade-off, stop. Record `prospec change direction --request "<impact and alternatives>" --new-decision` before proceeding. Explain the impact and ask only for the new decision. Compare viable options as above. Never silently switch options or reuse an earlier audit for a new authorization.
 
 ## Delegation Boundary
 

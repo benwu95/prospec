@@ -108,15 +108,14 @@ describe('workflow admission before publication', () => {
     await refuses(() => tasks(options), /Cannot advance/);
   });
 
-  it('lets a direct writer advance without sign-off even if the audited plan changed', async () => {
+  it('blocks both direct writers for an edited plan without a current authorization', async () => {
     seed('plan', 'standard', verifier('plan', 'WARN', 'a'.repeat(64)));
     fs.writeFileSync(`${dir}/plan.md`, '# Edited');
     fs.appendFileSync(config, 'workflow: { pause_at: [plan] }\n');
     const report = await route({ cwd: options.cwd, env: {} });
-    expect(report.changes[0]).toMatchObject({ next: 'plan', code: 'PLAN_VERIFIER_PENDING' });
-    expect(report.changes[0]?.reasons.join(' ')).toContain('changed after the plan verifier audited it');
-    expect((await direct('tasks')).changed).toBe(true);
-    expect(fs.readFileSync(metadata, 'utf8')).toContain('status: tasks');
+    expect(report.changes[0]).toMatchObject({ next: null, code: 'AWAITING_HUMAN_PLAN_SIGNOFF' });
+    await refuses(() => tasks(options), /plan direction/);
+    await refuses(() => direct('tasks'), /plan direction/);
   });
 
   it('uses the configured retry bound for a pending legacy event', async () => {

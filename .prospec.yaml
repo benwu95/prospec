@@ -41,7 +41,7 @@ knowledge:
   size_ratchet:
     base: origin/main
 workflow:
-  # Every standard and full change confirms its direction after the plan verifier.
+  # Confirm the direction before verifying standard and full plans.
   pause_at: [plan]
 artifact_language: Traditional Chinese (Taiwan)
 skill_triggers:

@@ -57,7 +57,8 @@ export {
   whenThenBullets,
 };
 export type { BlockTerminator, Bullet, DeltaBlock, DeltaBlockTruncation };
-import { PLAN_SIGNOFF_OPTIONS, type ChangeStatus, type PlanSignoffOption } from '../types/change.js';
+import { ChangeMetadataSchema, PLAN_SIGNOFF_OPTIONS, type ChangeStatus, type PlanSignoffOption } from '../types/change.js';
+import { capturePlanDirection } from './plan-direction.js';
 import { parseDecision } from '../lib/artifact-validators.js';
 import { readCandidateFiles } from '../lib/plan-candidates.js';
 import type { ProspecConfig } from '../types/config.js';
@@ -390,13 +391,18 @@ export async function moveToArchive(
 }
 
 /**
- * The Plan Decision value, or undefined when the change recorded none. `graded_by`
- * comes from quality_log alone: a fresh sign-off is `human`; otherwise a schema-valid
- * decision.json's recommendation is `in-session` — a decision file claiming `human`
- * without a sign-off entry is not trusted. Every value is an enum, so nothing a file
- * carries can inject a line break into the committed history.
+ * A recommendation alone cannot establish a human decision. Legacy archives may
+ * predate the metadata schema, so retain their lenient sign-off reader.
  */
-function resolvePlanDecisionLine(rawLog: unknown, archiveDir: string, history: EscalationHistory, scale: unknown): string | undefined {
+function resolvePlanDecisionLine(meta: Record<string, unknown>, archiveDir: string, history: EscalationHistory): string | undefined {
+  if (meta.plan_directions !== undefined) {
+    const parsed = ChangeMetadataSchema.safeParse(meta);
+    if (!parsed.success) return undefined;
+    const { assessment } = capturePlanDirection(archiveDir, parsed.data, false, history);
+    if (assessment.state === 'complete' && assessment.selection) return `${assessment.selection} (graded_by: human)`;
+    if (assessment.state !== 'unneeded') return undefined;
+  }
+  const { quality_log: rawLog, scale } = meta;
   const log = Array.isArray(rawLog)
     ? rawLog.flatMap((raw) => {
         if (raw === null || typeof raw !== 'object') return [];
@@ -487,7 +493,7 @@ export async function generateSummary(
     // `- **Quality Grade**:` row below the real one. It also absorbs the lenient
     // read here (a non-string value reads as nothing registered).
     issue = normalizeIssueRef(meta.issue);
-    planDecision = resolvePlanDecisionLine(meta.quality_log, archiveDir, history, meta.scale);
+    planDecision = resolvePlanDecisionLine(meta, archiveDir, history);
   }
 
   const today = new Date().toISOString().slice(0, 10);

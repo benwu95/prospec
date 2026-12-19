@@ -48,7 +48,7 @@ One entry per primary entry point, hops separated by `→`. Each hop starts with
 
 ## Mechanical Metrics
 
-After the candidate files are written, run `prospec validate candidates --change <name>`. It validates every candidate (and a present `decision.json`) against the executable schemas and prints the metrics table — `option | direction_violations | touched_modules | estimated_lines | unknown_references`. Paste the table into `plan.md` and the sign-off material. A FAIL verdict means a payload is invalid: fix the payload, never hand-edit the numbers. Unattributed references are disclosed, not counted as violations. After writing `decision.json`, re-run it: the verdict also FAILs a decision naming a candidate the set does not validly hold.
+After the candidate files are written, run `prospec validate candidates --change <name>`. It validates every candidate (and a present `decision.json`) against the executable schemas and prints the metrics table — `option | direction_violations | touched_modules | estimated_lines | unknown_references`. Include it alongside the detailed comparison in `plan.md` and any decision request. A FAIL verdict means a payload is invalid: fix the payload, never hand-edit the numbers. Unattributed references are disclosed, not counted as violations. After writing `decision.json`, re-run it: the verdict also FAILs a decision naming a candidate the set does not validly hold.
 
 ## In-Session One-Way Rationale
 
@@ -78,7 +78,7 @@ The executable contracts are `CandidatePayloadSchema` and `DecisionPayloadSchema
 - `evaluation_matrix`: array containing the closed dimensions `blast_radius_complexity`, `constitution_layering`, and `extensibility_simplicity` once each; every item has exactly `dimension`, `winner` (`"option-a"` | `"option-b"` | `"option-c"` | `"tie"`), and `score_rationale`, with no additional properties (required)
 - `rationale`: string explanation of decision (required)
 - `hybrid_recommendation`: string optional synthesis details
-- `graded_by`: `"human"` | `"in-session"` — who selected (required)
+- `graded_by`: `"human"` | `"in-session"` — source of the comparison (required). `--select` leaves this field unchanged. Read the answer to the current request in `plan_directions` for the developer's choice. Signing a candidate version sets this field to `human`.
 
 ### Delegated Return Contract
 
@@ -110,13 +110,11 @@ Before consuming candidate proposals, apply the Physical Receipt Verification Pr
 
 ## Selection Paths
 
-Complete Phase 6 of `prospec-plan` before handoff. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then run `prospec status`.
-- **No pause** (the route continues to the next station): select the recommended option in-session, keep `graded_by: in-session`, and continue to the next station. NEVER ask the human to choose.
-- **Pause** (`code: AWAITING_HUMAN_PLAN_SIGNOFF`): HALT and present the sign-off material per [`human-decision.md`](human-decision.md). The human signs off with `prospec change log --skill prospec-plan --signoff <option>`, which sets `graded_by: human`. NEVER run the sign-off without an explicit human instruction.
-- **The human picks another option**: revise `plan.md`, `delta-spec.md`, and `decision.json` for it, re-record the plan verifier starting with a new full audit and complete Phase 6, then the human signs off. A newer verifier entry supersedes any earlier sign-off.
-- **`code: PLAN_VERIFIER_PENDING`**: complete Phase 6 for the current plan first.
+- **No pause** and no pending decision: select in-session and continue. NEVER ask the human to choose.
+- **Pause** (`AWAITING_HUMAN_PLAN_SIGNOFF`): follow [`human-decision.md`](human-decision.md) in Phase 4 before finalizing either artifact or dispatching an audit. NEVER run `change direction --select` without an explicit human instruction.
+- **Selection**: Keep the recommendation in `decision.json` with `graded_by: in-session`. Use the actual choice from `plan_directions` for plan.md, delta-spec.md and a new full audit. On success continue without another sign-off. Reopening the choice requires fresh authorization and verification.
 
-The chosen architecture is reflected in `plan.md`'s Call Chain and Implementation Steps, with the trade-off rationale preserved in `plan.md` Technical Summary and Risk Assessment.
+Complete Phase 6 of `prospec-plan` before handoff. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then run `prospec status`.
 
 ---
 

@@ -9,6 +9,7 @@ const CANDIDATE_FILE = /^option-.*\.json$/;
 
 export interface CandidateFiles {
   candidates: CandidateFileInput[];
+  unreadable?: true;
   /** null when `candidates/decision.json` is absent. */
   decision: CandidateFileInput | null;
 }
@@ -28,7 +29,9 @@ export function readCandidateFiles(changeDir: string): CandidateFiles {
   let entries: string[];
   try {
     entries = fs.readdirSync(dir);
-  } catch {
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') return { candidates: [], decision: null, unreadable: true };
     entries = [];
   }
   return {

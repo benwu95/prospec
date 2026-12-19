@@ -29,8 +29,8 @@ describe('Plan guidance matrix', () => {
   const edited = [...signed, 'plan.md'] as const;
   const audited = [...edited, 'WARN'] as const;
   const cases = [
-    ['missing report', [], pending, pending, refuse],
-    ['ordinary Exit Gate', ['note', 'advice'], pending, pending, refuse],
+    ['missing report', [], pending, 'pause', refuse],
+    ['ordinary Exit Gate', ['note', 'advice'], pending, 'pause', refuse],
     ['pass', ['PASS'], ready, 'pause', advance],
     ['warning', ['WARN'], ready, 'pause', advance],
     ['failure supersedes pass', ['PASS', 'FLAWS'], failed, failed, refuse],
@@ -42,8 +42,8 @@ describe('Plan guidance matrix', () => {
     ['grant permits retry only', grant, retry, retry, blocked],
     ['successful retry resolves event', [...grant, 'PASS'], ready, 'pause', advance],
     ['signed', signed, ready, ready, advance],
-    ['edited plan', edited, ready, pending, advance],
-    ['edited delta', [...signed, 'delta-spec.md'], ready, pending, advance],
+    ['edited plan', edited, ready, 'pause', advance],
+    ['edited delta', [...signed, 'delta-spec.md'], ready, 'pause', advance],
     ['new report supersedes signature', [...signed, 'WARN'], ready, 'pause', advance],
     ['re-audited edit', audited, ready, 'pause', advance],
     ['re-signed edit', [...audited, 'sign'], ready, ready, advance],
@@ -61,7 +61,7 @@ describe('Plan guidance matrix', () => {
 
     const pause = {
       code: 'AWAITING_HUMAN_PLAN_SIGNOFF', next: null,
-      gate: 'prospec change log --skill prospec-plan --signoff ' + (scale === 'full' ? '<option>' : 'plan'),
+      gate: 'prospec change direction --request',
     } as const;
     for (const [label, actions, off, on, write] of cases) {
       it(label, async () => {
@@ -72,6 +72,7 @@ describe('Plan guidance matrix', () => {
         const dir = path.join(tmpDir, relative);
         fs.cpSync(path.join(base, relative), dir, { recursive: true });
         const file = path.join(dir, 'metadata.yaml');
+        vi.stubEnv('PROSPEC_PAUSE_AT', 'none');
         for (const [index, action] of actions.entries()) {
           switch (action) {
             case 'PASS': case 'WARN': case 'FLAWS':
@@ -110,10 +111,11 @@ describe('Plan guidance matrix', () => {
           vi.stubEnv('PROSPEC_PAUSE_AT', setting);
           for (const command of [['change', 'tasks'], ['change', 'status', 'tasks']]) {
             fs.cpSync(fixture, dir, { recursive: true });
+            const expected = route === 'pause' ? { exit: 1, remedy: 'change direction' } as const : write;
             await checkTransition(tmpDir, dir, {
               status: 'plan', scale, ...(route === 'pause' ? pause : route),
-            }, command, write);
-            expect(fs.existsSync(path.join(dir, 'tasks.md'))).toBe(write.exit === 0 && command[1] === 'tasks');
+            }, command, expected);
+            expect(fs.existsSync(path.join(dir, 'tasks.md'))).toBe(expected.exit === 0 && command[1] === 'tasks');
             fs.rmSync(dir, { recursive: true });
           }
         }

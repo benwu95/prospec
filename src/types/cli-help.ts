@@ -16,6 +16,7 @@ export const HELP_ENRICHED_COMMANDS = [
   'status',
   'history paths',
   'history import',
+  'change direction',
   'change log',
   'change delegate',
   'review merge',
@@ -87,11 +88,17 @@ export const COMMAND_HELP_SPECS: Record<HelpEnrichedCommand, CommandHelpSpec> = 
       'Run at the start of a session, before any station skill: it names the in-flight change and the next station to enter. Not for reading a change\'s artifacts (read the files) and not for advancing a status (`prospec change status`).',
     example: 'prospec status --json',
     returns:
-      'One block per in-flight change — name, status, the `next:` station, then the lines that apply: `issue:` when the change registered one, an `action:` line naming the next station\'s canonical Skill to invoke (`invoke skill prospec-<name>`) when a next station exists, a `fallback:` line giving the skill file to read when the host has no skill mechanism of its own — printed whenever the project configures an agent, absent when `next` is null — a `context:` line whenever `next` is not null, saying that the next step starts from this output and the change\'s artifacts and that a new context is preferred when moving on from another station, blocking `gate:` lines and unresolved `warn:` lines. A `HALT` next line (escalation, `AWAITING_HUMAN_PLAN_SIGNOFF` for a plan sign-off pause, or `KNOWLEDGE_INPUT_INVALID` for a knowledge-sync input no station repairs) names no station: a human acts next. `PROSPEC_PAUSE_AT` decides the plan pause for this run (empty or `none` = no pause); unset, a verified `ai-proposed` Premise pauses by default and `workflow.pause_at` decides the rest; an invalid value exits 1 with no report. With `--json` the same facts are written to stdout as JSON.',
+      'One block per in-flight change — name, status, the `next:` station, then the lines that apply: `issue:` when the change registered one, an `action:` line naming the next station\'s canonical Skill to invoke (`invoke skill prospec-<name>`) when a next station exists, a `fallback:` line giving the skill file to read when the host has no skill mechanism of its own — printed whenever the project configures an agent, absent when `next` is null — a `context:` line whenever `next` is not null, saying that the next step starts from this output and the change\'s artifacts and that a new context is preferred when moving on from another station, blocking `gate:` lines and unresolved `warn:` lines. A `HALT` next line (escalation, `AWAITING_HUMAN_PLAN_SIGNOFF` to request or select a direction via `prospec change direction` before verification, or `KNOWLEDGE_INPUT_INVALID` for a knowledge-sync input no station repairs) names no station: a human acts next. `PROSPEC_PAUSE_AT` decides the plan pause for this run (empty or `none` = no pause); unset, a verified `ai-proposed` Premise pauses by default and `workflow.pause_at` decides the rest; an invalid value exits 1 with no report. With `--json` the same facts are written to stdout as JSON.',
+  },
+  'change direction': {
+    whenToUse: 'Before a paused plan audit, request a choice or record an explicit answer. Use --new-decision for a material change in scope or assumptions. Never use this command to record a verifier verdict.',
+    example: 'prospec change direction --request "Keep API v1. Choose a storage strategy."',
+    additionalExamples: ['prospec change direction --select option-b --request-id <id> --note "Use B and keep v1"'],
+    returns: 'Appends one request or answer to metadata.yaml plan_directions, leaving quality_log and decision.json unchanged. Prints the request ID, or requestId with --json. A selection authorizes work within scope. Both tasks entry points still require successful verification.',
   },
   'change log': {
     whenToUse:
-      'At a station\'s Exit Gate, to record its PASS/WARN/FAIL entry; at plan or tasks, to sink the verifier report with `--verifier-report` instead; at a paused plan, to record the human\'s sign-off with `--skill prospec-plan --signoff <option>` (only on explicit human instruction; at full scale the option must equal candidates/decision.json `recommended_option`, at other scales it is `plan`, the plan version the latest verifier report audited). Not for advancing a status (`prospec change status`) and not for review/test provenance (`prospec check --record-review` / `--record-tests`).',
+      'At a station\'s Exit Gate, to record its PASS/WARN/FAIL entry; at plan or tasks, to sink the verifier report with `--verifier-report` instead; use `change direction` for an initial choice. Use `--skill prospec-plan --signoff <option>` only on explicit human instruction to sign an audited version outside initial direction selection (the authorized candidate, otherwise the recommended_option or single plan). Not for advancing a status (`prospec change status`) and not for review/test provenance (`prospec check --record-review` / `--record-tests`).',
     example:
       'prospec change log --skill prospec-review --result WARN --warning "2 majors left open" --criticals-found 1 --criticals-fixed 1 --majors 2',
     additionalExamples: [

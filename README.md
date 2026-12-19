@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-10793%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![Tests](https://img.shields.io/badge/tests-10837%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -145,7 +145,7 @@ The agent picks up the request and runs prospec-ff:
                            → you approve the commit and archive ✓
 ```
 
-The agent pauses for required decisions, including plan sign-off when applicable, and stops when a gate fails or a circuit breaker trips. Commit, push and archive require explicit approval. See [cascade and pauses](./docs/concepts/workflow.md#cascade-and-pauses) or [run each station yourself](./docs/getting-started.md#3-run-your-first-change-inside-your-ai-agent).
+The agent pauses for required decisions, including direction approval before plan verification when applicable, and stops when a gate fails or a circuit breaker trips. Commit, push and archive require explicit approval. See [cascade and pauses](./docs/concepts/workflow.md#cascade-and-pauses) or [run each station yourself](./docs/getting-started.md#3-run-your-first-change-inside-your-ai-agent).
 
 **Direct CLI use.** Skills determine scope for you. With `prospec change story <name> --related-module <module>`, repeat the flag for each affected module. Use `prospec change story <name> --no-related-modules` only when none apply. Correct existing declarations with `prospec change related-modules`.
 

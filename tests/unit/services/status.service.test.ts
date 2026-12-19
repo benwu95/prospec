@@ -1269,7 +1269,7 @@ describe('status.service — opt-in plan sign-off pause (REQ-SERVICES-116)', () 
       [`${CWD}/.prospec/changes/add-auth/metadata.yaml`]: metadataYaml({ name: 'add-auth', status: 'plan', scale: 'full' }),
     });
     const pending = (await execute({ cwd: CWD, env: {} })).changes[0]!;
-    expect(pending.code).toBe('PLAN_VERIFIER_PENDING');
+    expect(pending.code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
     expect(pending.reasons.join(' ')).toContain('pause is assumed rather than read');
   });
 
@@ -1386,8 +1386,8 @@ describe('status.service — per-change plan pause and plan-version binding (REQ
     vol.fromJSON(change({ log: verifier(V1) + signoff('plan', V1), plan: '# Plan v2\n' }));
     const route = (await execute({ cwd: CWD, env: {} })).changes[0]!;
     expect(routedFacts[0]).toMatchObject({ planSignedOff: false, planChangedSinceVerifier: true });
-    expect(route.code).toBe('PLAN_VERIFIER_PENDING');
-    expect(route.reasons.join(' ')).toContain('changed after the plan verifier audited it');
+    expect(route.code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
+    expect(route.blockingGates.join(' ')).toContain('change direction --request');
   });
 
   it('never lets a plan-version sign-off release a full-scale pause', async () => {

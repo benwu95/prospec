@@ -1,4 +1,4 @@
-import type { ChangeScale, ChangeStatus, EscalationHistory, GateResult, VerifyGrade } from './change.js';
+import type { ChangeScale, ChangeStatus, DirectionAssessment, EscalationHistory, GateResult, VerifyGrade } from './change.js';
 import type { EscalationDecision } from './cascade.js';
 import type { PremiseAssessment } from './premise.js';
 import type { EvidenceScope } from './evidence-scope.js';
@@ -129,8 +129,7 @@ export function isHumanHaltCode(code: WorkflowReasonCode): code is HumanHaltCode
   return (HUMAN_HALT_CODES as readonly WorkflowReasonCode[]).includes(code);
 }
 
-/** The ways out of a plan sign-off pause that cannot be signed — one text for the router's
- *  AWAITING reason and the `--signoff` refusal, so the two never disagree. */
+/** Remedies for version signatures outside direction authorization. */
 export const PLAN_SIGNOFF_REMEDIES = `record the plan verifier report after candidates/decision.json is written (re-running the Phase 4 candidate selection first when there is none), add \`graded_by\` to a legacy decision.json and re-record the plan verifier, or — only on the human's instruction — skip the pause for one run with ${PAUSE_AT_ENV_VAR} set to ${PAUSE_AT_NONE} or empty`;
 
 /** The same dead-end remedy for a scale that signs the plan version instead of a candidate. */
@@ -208,9 +207,9 @@ export interface ChangeRouteFacts {
   /** Resolved maximum station retries bound. */
   maxStationRetries: number;
   /** Whether this change's resolved pause stations (`PROSPEC_PAUSE_AT`, a verified
-   *  `ai-proposed` Premise, `workflow.pause_at`) include `plan`. The router alone
-   *  decides whether the scale is eligible. */
+   *  `ai-proposed` Premise, `workflow.pause_at`) include `plan`. */
   pauseAtPlan: boolean;
+  direction?: DirectionAssessment;
   /** Whether a plan sign-off counts: positioned after the latest PASS/WARN plan verifier
    *  result, signed for the current plan version, and of a kind the scale accepts. */
   planSignedOff: boolean;
@@ -252,6 +251,7 @@ export interface StationReferenceMapRow {
 
 /** One routed in-flight change — the router's whole verdict. */
 export interface ChangeRoute {
+  direction?: DirectionAssessment;
   evidenceScope?: EvidenceScope;
   /** Current structural premise assessment, including legacy/exemption disclosure. */
   premise?: PremiseAssessment;

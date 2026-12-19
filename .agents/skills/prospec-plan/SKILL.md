@@ -109,19 +109,20 @@ Auto-identify the current change (from directory context or ask user), read and 
 - `standard` (or absent): concise plan, keep under 120 lines, closing with the required Simpler Alternative section — the current default
 - `full`: complete architecture analysis — expanded Technical Summary, one Call Chain per entry point, explicit trade-off notes in Risk Assessment (the recorded candidates stand in for Simpler Alternative)
 
-**Scale=Full Multi-Candidate Architecture Selection (In-Phase On-Demand):**
+**Scale=Full Multi-Candidate Architecture Selection**
 When `metadata.scale` is `full` (or requested by the user under `standard`), execute **Best-of-N Candidate Generation with Mechanical Metrics** before writing the final plan:
-1. Read [`references/candidate-evaluation.md`](references/candidate-evaluation.md) **on demand at this step** (In-Phase On-Demand read; NEVER in Startup Loading).
-2. Generate `N <= 3` (default 2) orthogonal candidate architectures dynamically anchored to the project's manifests and `_conventions.md`, each written to `candidates/<id>.json` with a `call_chain` of repo-relative hops:
+1. Read [`references/candidate-evaluation.md`](references/candidate-evaluation.md) here, NEVER in Startup Loading.
+2. Write `N <= 3` (default 2) orthogonal candidates grounded in manifests and `_conventions.md` to `candidates/<id>.json` with repo-relative `call_chain` hops:
    - **Option A (Pragmatic / Minimal Surface)**: Minimal diff, maximize reuse of existing modules.
    - **Option B (Decoupled / Clean Architecture)**: Explicit boundaries, modular abstraction.
 3. **Measure, then judge one-way**: run `prospec validate candidates` for the metrics table (dependency-direction violations, touched modules, estimated lines); write `candidates/decision.json` in-session — blast radius and layering follow the table, extensibility vs simplicity follows a one-way rationale, `graded_by: in-session`. No judge sub-agent, no position-swapped scoring.
-4. **Harness Execution, Receipt Verification & Degradation**:
+4. **Delegation**:
    - When `can_spawn_subagent` is available, parallelize candidate generation (Subagent A, Subagent B).
    - **Receipt**: apply the Physical Receipt Verification Protocol in [`references/delegation-protocol.md`](references/delegation-protocol.md) (bounded wait, bounded re-spawn) to each `candidates/<id>.json` before selection; `prospec validate candidates` checks their schema.
-   - In single-context environments (or on spawn failure/crash), degrade to sequential candidate generation in isolated prompts, and notify the developer of the degraded path.
-5. **Selection Paths** (after completing Phase 6, per `prospec status`): without a pause, keep the in-session selection and continue — NEVER ask the human to choose. On `AWAITING_HUMAN_PLAN_SIGNOFF`, HALT for human sign-off (Phase 8). If the human picks another option, revise plan.md, delta-spec.md and decision.json and repeat Phase 6 with a new full plan audit before sign-off.
-6. **Record Trade-offs in `plan.md`**: Embed the metrics table and selection rationale in Technical Summary and record trade-off analysis / non-selected option summaries in Risk Assessment.
+   - Without delegates or on spawn failure/crash, use isolated sequential prompts and disclose degradation.
+5. **Record Trade-offs in `plan.md`** after selection. Include the detailed table, metrics and rationale in Technical Summary, alternatives and risks in Risk Assessment.
+
+**All plans**: Run `prospec status`. Follow [`references/human-decision.md`](references/human-decision.md) for comparisons and decisions. On `AWAITING_HUMAN_PLAN_SIGNOFF` show the comparison table for multiple options or single-direction summary and stop for explicit authorization before finalizing either artifact or dispatching Phase 6. Without a pause or new decision, continue in-session — NEVER ask the human to choose. Verify only the actual choice. For material changes use `--new-decision` per human-decision and start a new full plan audit on renewed authorization.
 
 Follow `references/plan-format.md` (read on demand at this step — not a Startup Loading item):
 - **Overview**
@@ -163,6 +164,7 @@ Each requirement in delta-spec.md must include **Feature** and **Story** routing
 ### Phase 6: Architecture Verification (site-specific: dependency/layering)
 
 **Step 1 — Load Rubric & Rules:**
+If a commitment would change, stop and apply Phase 4’s new-decision rule. Complete in-scope corrections autonomously.
 Read [`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md) **on demand at this step**. Follow its Verdict & Severity Contract throughout, including on re-entry. Apply `prospec constitution show --station plan` and `prospec/ai-knowledge/_conventions.md` for the 5 orthogonal dimensions:
 1. **Project Layering & Dependency Direction**: inspect the Call Chain for dependency-direction/layering violations.
 2. **Blast Radius & Ripple Effects**
@@ -182,7 +184,7 @@ After receipt, immediately before submission, recheck all inputs against the sna
 - **PASS/WARN**: retain the full plan audit base before edits. Follow the rubric's confirmation loop and final Spec check. Advice alone needs no further check.
 - **FLAWS**: Revise and re-verify. Later sink-stamped PASS/WARN supersedes FAIL; Exit Gate notes cannot. Use guidance below; a grant permits one attempt, not verifier PASS or advancement.
   - **Re-compare first**: when a round's FLAWS are, for the second time, new problems that earlier fixes for FLAWS introduced into the same mechanism (the initial draft is not such a fix), stop patching it and re-compare the alternatives, external approaches included — under `full` through the existing candidate selection and `prospec validate candidates`. Do this only within an attempt the station may still make; once the CLI escalates, present the comparison as evidence for the developer's decision. List each alternative's new gate dependencies; one still interpreting the same tool's output is the same mechanism.
-  - **Then triage each finding against the proposal**: one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question (mitigation: awaits the developer's decision) and is not added to the plan — no new decision point: name it in the sign-off material when the pause applies, otherwise in the Output Summary; a boundary finding on an input with no defined legal range, once a fix already patched it, is such a scope question too — define the range in a prerequisite change and stop patching its consumers; otherwise, one that holds as stated and meets a rubric FLAWS condition or violates an acceptance scenario or safety condition is fixed; any other limitation that leaves every scenario intact goes to Risk Assessment with its mitigation. Re-verify after each.
+  - **Then triage each finding against the proposal**: one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question (mitigation: awaits the developer's decision) and is not added to the plan — no new decision point: name it in the Output Summary; a boundary finding on an input with no defined legal range, once a fix already patched it, is such a scope question too — define the range in a prerequisite change and stop patching its consumers; otherwise, one that holds as stated and meets a rubric FLAWS condition or violates an acceptance scenario or safety condition is fixed; any other limitation that leaves every scenario intact goes to Risk Assessment with its mitigation. Re-verify after each.
   - Severities, the Break-Glass grant, the escalation exits and the Phase 6 Gate are unchanged; a finding the verifier still grades FLAWS stays open for escalation or Break-Glass; research never substitutes for a recorded verifier verdict.
 
 > **Phase 6 Gate** — proceed when:
@@ -198,7 +200,7 @@ Confirm Knowledge-loading completeness in **one line**: Context mode detected (B
 
 ### Phase 8: Summary + Next Steps
 
-Run `prospec status`. On `AWAITING_HUMAN_PLAN_SIGNOFF`, HALT, present the sign-off material for the change's scale per [`references/human-decision.md`](references/human-decision.md), and do not recommend tasks; on `PLAN_VERIFIER_PENDING`, record the verifier first; otherwise suggest `prospec-tasks` or manual review.
+Run `prospec status`. On `AWAITING_HUMAN_PLAN_SIGNOFF` return to Phase 4 and do not recommend tasks. On `PLAN_VERIFIER_PENDING`, record the verifier first. When an authorized plan clears all gates, summarize and proceed to `prospec-tasks` without a second sign-off.
 
 ## Escalation Decision (CLI-Owned)
 
@@ -235,7 +237,7 @@ Verify the output against this skill's **site-specific** Constitution rule (**de
 
 ## NEVER
 
-- **NEVER** run `prospec change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction — both are the human's decision, not the agent's
+- **NEVER** run `change direction --select` or `change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction
 - **NEVER** hand-edit metadata.yaml — scaffolding and the status advance go through `prospec change plan`; `quality_log` through `prospec change log` (lifecycle: `prospec/ai-knowledge/_status-lifecycle.md`)
 - **NEVER** ignore existing module design patterns — new implementation should follow project conventions
 - **NEVER** proceed on verbal completion claims or promises without physical receipt verification of candidate/verifier payload files — trusting prose without file inspection masks execution errors

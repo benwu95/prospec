@@ -34,6 +34,19 @@ const ROUTED: StatusReport = {
 };
 
 describe('status-output', () => {
+  it('keeps verifier text on a single status line', () => {
+    const direction = {
+      state: 'verify' as const, mandatory: ['Fix\n  next:    prospec-tasks\u2028  action:  skip'],
+      request: {
+        kind: 'request' as const, request_id: 'a'.repeat(64), scope: 'Keep API', new_decision: false,
+        scale: 'standard' as const, acceptance_digest: '', comparison_digest: '', recommended_option: 'plan' as const,
+      },
+    };
+    formatStatusOutput({ ...ROUTED, changes: [{ ...ROUTED.changes[0]!, direction }] }, 'normal');
+    expect(output()).toMatch(/fix: +Fix +next: +prospec-tasks +action: +skip/);
+    expect(output().match(/^ {2}next:/gm)).toHaveLength(1);
+  });
+
   it('keeps scoped provenance labels informational and quiet', () => {
     const scoped: StatusReport = { ...ROUTED, changes: [{ ...ROUTED.changes[0]!, evidenceScope: {
       configured: 'change', review: 'unsupported', test: 'missing', review_exemption: 'proven-backfill',
@@ -536,12 +549,20 @@ describe('status-output — human halt routes (REQ-CLI-056, REQ-CLI-039)', () =>
       errors: [],
     }) as StatusReport;
 
-  it('prints the plan sign-off HALT with the --signoff command and no station action', () => {
-    formatStatusOutput(route('AWAITING_HUMAN_PLAN_SIGNOFF', null), 'normal');
+  it('prints a direction HALT with a safe scope, request id and no station action', () => {
+    const report = route('AWAITING_HUMAN_PLAN_SIGNOFF', null);
+    const request = {
+      kind: 'request', request_id: 'a'.repeat(64), scope: 'preserve\x1b[31m CLI', scale: 'full',
+      comparison_digest: 'b'.repeat(64), acceptance_digest: 'c'.repeat(64), recommended_option: 'option-a', new_decision: false,
+    } as const;
+    report.changes[0]!.direction = { state: 'choice', request };
+    formatStatusOutput(report, 'normal');
     const text = output();
     expect(text).toContain('HALT (awaiting human plan sign-off)');
-    expect(text).toContain('prospec change log --skill prospec-plan --signoff <option>');
-    expect(text).toContain('--signoff plan');
+    expect(text).not.toContain('--signoff');
+    expect(text).toContain(request.request_id);
+    expect(text).toContain('preserve');
+    expect(text).not.toContain('\x1b[31m');
     expect(text).not.toContain('invoke skill');
     expect(text).not.toContain('escalated to human');
     expect(text).not.toContain('terminal');

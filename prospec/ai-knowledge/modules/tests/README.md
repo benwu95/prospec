@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 385 test files, 10,793 tests (unit 7514, contract 2463, integration 366, e2e 450)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 387 test files, 10,837 tests (unit 7550, contract 2469, integration 366, e2e 452)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -19,7 +19,7 @@
 | `tests/e2e/cli-*.test.ts` | `helpers/run-cli.ts` (MCP cwd/stdout). [Methods](../../../../tests/workflow-verification.md), [diagnostics](../../../../tests/workflow-invariants.md), [TLC](../../../../tests/workflow-model/README.md), [grade drift](../../../../tests/verify-grade-guidance.md), [Review](../../../../tests/review-escalation.md), [Plan](../../../../tests/plan-guidance.md), [Tasks](../../../../tests/tasks-guidance.md) |
 | `tests/e2e/cli-subprocess-smoke.test.ts` · `startup-modules.test.ts` | Real-subprocess coverage, including retired-command refusal in compiled and bundled entries, that lives outside the JS module boundary — shebang + bundled bin, exit-code propagation, non-TTY color (setup-color), mcp stdio startup; and the startup module-graph guard (REQ-CLI-045). Spawn `dist/cli/index.js`, so need `pnpm build`. |
 | `tests/helpers/` | `mandatory-loads` / `station-references` project baselines. `git-fixture` provides `GIT_ID`, `gitIn` (identity, maintenance off), `imageOf` (bytes/modes). `no-child-process` blocks spawns in memfs. Use `private-tmpdir`’s `usePrivateTmpdir(label)` per snapshot suite to isolate tmpdir and snapshotRoot until afterAll. Ticket cleanup races workers. `routing-facts-grid` supplies status facts. See workflow diagnostics for fast-check verify-record replay and `compare-workflow.ts`. It shares `grading-mutant.ts` with the [optional Lean checks](../../../../tests/lean-grade/README.md). Keep mutations local. |
-| `tests/setup-env.ts` | vitest `setupFiles`: deletes `PROSPEC_PAUSE_AT` so a developer's or CI runner's pause override never reroutes a `status` assertion (in-process and spawned alike); a test of the override passes `env` or `vi.stubEnv` explicitly |
+| `tests/setup-env.ts` | Clears PROSPEC_PAUSE_AT. Override via env or vi.stubEnv. cli-plan-guidance exercises both writers and status. |
 | `tests/fixtures/` | `startup-loading-baseline.json` (per-skill loading items + size ceilings), `workflow-eval/`, `lessons-harvest/`, `spec-sync-corpus/` (historical replay retained). |
 
 ## Public API
@@ -37,7 +37,7 @@
 Lens changes require independent eight-lens expectations, alias/custom and threshold matrices, supplied/omitted/rejected merge identity checks, direct renderer and host-sync contracts. Mutations removing the must-run guard or a required lens/classification must fail behavior tests, independently of exact token baselines; retain both aggregate ceiling anchors.
 
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
-2. **Add a contract test** — [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, grade rows and minor batching. Mutate Phase 6 exits there and in `plan-handoff`.
+2. **Add a contract test** — [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, grade rows and minor batching. Mutate Phase 4 comparisons and Phase 6 exits in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
 4. **E2E** — Use `runCli` or `planning.checkTransition` with independent route and write expectations.
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.

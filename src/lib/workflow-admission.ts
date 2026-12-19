@@ -4,6 +4,7 @@ import {
   type ChangeScale,
   type ChangeStatus,
   type EscalationHistory,
+  type DirectionAssessment,
   type GateResult,
   type VerifyGrade,
 } from '../types/change.js';
@@ -47,7 +48,19 @@ export function nextWorkflowTarget({ status, scale }: ChangeMetadata): ChangeSta
   return undefined;
 }
 
-export function requireTransition(metadata: ChangeMetadata, target: ChangeStatus, history: EscalationHistory): void {
+export function planChoiceGate(direction?: DirectionAssessment): string {
+  const request = direction?.request;
+  if (request && !direction.stale && !direction.invalidComparison) {
+    return `After an explicit reply, run \`prospec change direction --select <option> --request-id ${request.request_id} --note <reply>\``;
+  }
+  const repair = direction?.invalidComparison ? 'Repair the comparison with `prospec validate candidates`. ' : '';
+  const renewed = request?.new_decision || direction?.selection ? ' --new-decision' : '';
+  return `${repair}Prepare the Phase 4 choice and run \`prospec change direction --request <scope>${renewed}\``;
+}
+
+export function requireTransition(
+  metadata: ChangeMetadata, target: ChangeStatus, history: EscalationHistory, direction: DirectionAssessment | undefined,
+): void {
   const { status, scale } = metadata;
   if (pendingEscalation(history)) {
     throw new PrerequisiteError('Pending escalation blocks advancement', 'Run `prospec status` and resolve the pending event');
@@ -63,7 +76,10 @@ export function requireTransition(metadata: ChangeMetadata, target: ChangeStatus
   if (status !== 'plan' && status !== 'tasks') return;
   const skill = `prospec-${status}` as const;
   const result = latestVerifierResult(metadata.quality_log, skill, history);
-  if (result === 'FAIL' || verifierPending(status, scale, result)) {
+  if (status === 'plan' && result !== 'FAIL' && (!direction || direction.state === 'choice')) {
+    throw new PrerequisiteError('Resolve the plan direction before verification', planChoiceGate(direction));
+  }
+  if (result === 'FAIL' || verifierPending(status, scale, result) || direction?.state === 'verify') {
     throw new PrerequisiteError(
       `${skill} requires a verifier PASS or WARN before advancing to ${target}`,
       `Record the verifier report with \`prospec change log --skill ${skill} --verifier-report <file>\``,

@@ -68,10 +68,10 @@ describe('status projection (REQ-SERVICES-111)', () => {
       'Phase 4: Design plan.md',
       'Phase 4: Design plan.md',
       'Phase 4: Design plan.md',
+      'Phase 4: Design plan.md',
       'Phase 5: Generate delta-spec.md',
       'Phase 6: Architecture Verification',
       'Phase 6: Architecture Verification',
-      'Phase 8: Summary + Next Steps',
     ]);
   });
 

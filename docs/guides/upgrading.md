@@ -40,6 +40,8 @@ Update the binary before running `prospec upgrade`. The synced Skills require CL
 
 For an in-progress change, run `prospec status` and follow the reported next step. If a required plan or tasks verifier report is missing, run the corresponding Skill to record a PASS or WARN before advancing. This applies even when `workflow.pause_at` omits plan sign-off.
 
+**Compatibility change.** When a plan pause applies, `change tasks` and `change status tasks` now check direction approval and verification. A valid existing version signature still counts. Otherwise follow `prospec status`, approve the direction via `change direction` and verify the selected plan. Adapt scripts that previously submitted an audit first or advanced directly.
+
 Check automation that records review or verification evidence. `prospec check --record-review` now requires the latest `prospec review merge` to have passed for the current inputs and `review.md`. If they changed, repeat review. Use `prospec verify record` to record a grade and reach `verified`. Resolve pending escalations and earn S or A after a lower grade before archiving, even with `--allow-incomplete`. Run `prospec check --strict` after upgrading.
 
 ## Upgrade to 2.12.0

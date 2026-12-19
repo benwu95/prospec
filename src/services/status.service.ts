@@ -8,7 +8,6 @@ import {
   hasPlanSignoffAfterVerifier,
   isPlanSignoffEntry,
   isProvenBackfill,
-  capturePlanVersion,
   planChangedSinceVerifier,
   isReviewRoundCountsEntry,
   latestVerifierResult,
@@ -39,6 +38,7 @@ import {
 import { projectStatusReferenceMap } from '../lib/skill-reference-map.js';
 import { parseTaskLine } from '../lib/task-markers.js';
 import { lastVerifyGrade } from '../lib/workflow-admission.js';
+import { capturePlanDirection } from './plan-direction.js';
 import {
   type ChangeRoute,
   type ChangeRouteError,
@@ -266,8 +266,10 @@ async function collectFacts(
 
   const premise = readPremiseAssessment(changeDir, cwd).assessment;
   const scale = metadata.scale ?? 'standard';
-  // The plan version is read only where a sign-off can matter; elsewhere no file is touched.
-  const planDigest = metadata.status === 'plan' ? capturePlanVersion(changeDir).digest : null;
+  const pauseAtPlan = pauseFor(isAiProposedPremise(premise)).includes('plan');
+  const direction = metadata.status === 'plan'
+    ? capturePlanDirection(changeDir, metadata, pauseAtPlan, escalationHistory)
+    : undefined;
 
   return {
     name,
@@ -286,10 +288,11 @@ async function collectFacts(
     tasksFlawsStreak: planningFlawsStreak(metadata.quality_log, 'prospec-tasks', escalationHistory),
     maxStationRetries,
     escalationHistory,
-    pauseAtPlan: pauseFor(isAiProposedPremise(premise)).includes('plan'),
-    planSignedOff: planDigest !== null &&
-      hasPlanSignoffAfterVerifier(metadata.quality_log, escalationHistory, { scale, digest: planDigest }),
-    planChangedSinceVerifier: planDigest !== null && planChangedSinceVerifier(metadata.quality_log, planDigest),
+    pauseAtPlan,
+    direction: direction?.assessment,
+    planSignedOff: direction !== undefined &&
+      hasPlanSignoffAfterVerifier(metadata.quality_log, escalationHistory, { scale, digest: direction.digest }),
+    planChangedSinceVerifier: direction !== undefined && planChangedSinceVerifier(metadata.quality_log, direction.digest),
     unresolvedWarnings: unresolvedWarnings(metadata.quality_log),
     // Read where a route depends on it: before review at `implemented`, and at `verified`.
     knowledgeSyncReasons:
@@ -309,7 +312,7 @@ function signoffReasons(
   alwaysEscalate: readonly AlwaysEscalateCategory[],
 ): string[] {
   const reasons: string[] = [];
-  if (!configuredPause.includes('plan') && isAiProposedPremise(facts.premise)) {
+  if (facts.pauseAtPlan && !configuredPause.includes('plan') && isAiProposedPremise(facts.premise)) {
     reasons.push('the Premise source is ai-proposed, so the plan pause applies by default (only an explicit PROSPEC_PAUSE_AT releases it)');
   }
   reasons.push(

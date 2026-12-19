@@ -337,6 +337,16 @@ describe('CLI Output Contract', () => {
       expect(() => expectContextLine(mutated)).toThrow();
     });
 
+    it('documents both direction operations separately from version sign-off', async () => {
+      const help = await helpOf('change direction');
+      const examples = help.slice(help.indexOf('Example:'), help.indexOf('Returns:'));
+      expect(examples).toMatch(/prospec change direction --request .+/);
+      expect(examples).toMatch(/prospec change direction --select .* --request-id .* --note .+/);
+      expect(examples).not.toContain('--signoff');
+      expect(help.slice(help.indexOf('Returns:'))).toContain('plan_directions');
+      expect(await helpOf('status')).toContain('change direction');
+    });
+
     it('status help names the pause override and the halt codes; change log help names the human sign-off (REQ-CLI-056)', async () => {
       const status = await helpOf('status');
       expect(status).toContain('PROSPEC_PAUSE_AT');
@@ -352,7 +362,7 @@ describe('CLI Output Contract', () => {
       expect(example).toMatch(/\$ prospec change log --skill prospec-plan --signoff option-a/);
       // the plan-version sign-off of a scale without candidates is runnable from the help too
       expect(example).toMatch(/\$ prospec change log --skill prospec-plan --signoff plan/);
-      expect(changeLog).toMatch(/at a paused plan, to record the human's sign-off .* at other scales it is `plan`, the plan version the latest verifier report audited/s);
+      expect(changeLog).toMatch(/use `change direction` for an initial choice.*sign an audited version/);
       const statusReturns = status.slice(status.indexOf('Returns:'));
       expect(statusReturns).toMatch(/unset, a verified `ai-proposed` Premise pauses by default and `workflow\.pause_at` decides the rest/);
     });

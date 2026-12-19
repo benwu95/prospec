@@ -8,7 +8,7 @@ import { execute as scale } from '../../../src/services/change-scale.service.js'
 import { execute as verify } from '../../../src/services/verify-record.service.js';
 import { execute as archive } from '../../../src/services/archive.service.js';
 import { renderTemplate } from '../../../src/lib/template.js';
-import { premiseProposal } from '../../helpers/premise.js';
+import { premiseProposal, verifiedPremise } from '../../helpers/premise.js';
 vi.mock('node:fs', async () => { const { fs } = await import('memfs'); return { ...fs, default: fs }; });
 vi.mock('../../../src/lib/template.js', () => ({ renderTemplate: vi.fn(() => '# Generated') }));
 vi.mock('node:child_process', async (original) => {
@@ -64,7 +64,7 @@ describe('premise lifecycle write admission', () => {
     expect((await scale({ ...base, scale: 'full' })).changed).toBe(true);
   });
   it('allows complete premise to advance through plan/tasks/status', async () => {
-    fs.writeFileSync(`${dir}/proposal.md`, premiseProposal());
+    fs.writeFileSync(`${dir}/proposal.md`, premiseProposal({ ...verifiedPremise, source: 'user-observation' }));
     expect((await plan(base)).createdFiles).toHaveLength(2);
     addPlanPass();
     expect((await tasks(base)).createdFiles).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('premise lifecycle write admission', () => {
 
 describe('premise write fence', () => {
   it.each([['plan', plan], ['tasks', tasks]] as const)('rechecks %s after rendering and before the first write', async (name, execute) => {
-    fs.writeFileSync(`${dir}/proposal.md`, premiseProposal());
+    fs.writeFileSync(`${dir}/proposal.md`, premiseProposal({ ...verifiedPremise, source: 'user-observation' }));
     if (name === 'tasks') {
       metadata('plan');
       addPlanPass();
