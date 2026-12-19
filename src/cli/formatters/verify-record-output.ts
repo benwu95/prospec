@@ -4,7 +4,7 @@ import pc from 'picocolors';
 import type { LogLevel } from '../../types/config.js';
 import type { VerifyRecordResult } from '../../services/verify-record.service.js';
 import type { VerifyContextResult } from '../../services/verify-context.service.js';
-import { sanitizeTerminal } from './sanitize.js';
+import { sanitizeTerminal, singleLine } from './sanitize.js';
 import { formatEvidenceScope, formatTestEvidenceReuse } from './test-gate-output.js';
 import { formatDelegationSettlement } from './delegation-settlement-output.js';
 
@@ -42,6 +42,10 @@ export function formatVerifyRecordOutput(
   if (result.warnings.length > 0) {
     lines.push(`Warnings (${result.warnings.length}):`);
     for (const w of result.warnings) lines.push(`  - ${sanitizeTerminal(w)}`);
+  }
+  if (result.advisories?.length) {
+    lines.push(`Advisories (${result.advisories.length}, outside the WARN budget):`);
+    for (const item of result.advisories) lines.push(`  - ${singleLine(item)}`);
   }
   // Named, never inlined: the grader's evidence went to an artifact precisely so
   // it does not travel back through a context. Telling the developer where it

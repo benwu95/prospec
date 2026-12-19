@@ -3324,11 +3324,16 @@ describe('Skill Format Contract', () => {
       expect(never).toContain('Entry Gate');
     });
 
-    it('Knowledge V4 adopts repository scope including the verified change', () => {
+    it('Knowledge V4 distinguishes repository checks from the affected union', () => {
+      const activation = sectionOf(renderVerify(), '## Activation');
+      expect(activation).toContain('1/5, 4/5 and 5/5 by `prospec verify record`');
       const v4 = sectionOf(renderVerify(), '### Verification 4/5');
       expect(v4.trim().length).toBeGreaterThan(0);
       expect(v4).toContain('repository-wide');
-      expect(v4).toContain("including this change's own lag");
+      expect(v4).toContain('`related_modules` plus modules derived from `delta-spec.md`');
+      expect(v4).toContain('Affected or uncertain findings retain WARN');
+      expect(v4).toContain('unrelated gaps are advisories');
+      expect(v4).not.toMatch(/adopt the repository-wide check|status IS this dimension/);
       expect(v4).toContain('structural.knowledge_health');
       expect(v4).toContain('not-adjudicated');
       expect(v4).not.toMatch(/pre-existing|\*\*FAIL\*\*|PASS\/WARN\/FAIL/);
@@ -3350,10 +3355,10 @@ describe('Skill Format Contract', () => {
       const gate = sectionOf(renderVerify(), '## Knowledge Quality Gate');
       expect(gate.trim().length).toBeGreaterThan(0);
       const rows = gate.split('\n').filter((line) => /^\|/.test(line));
-      expect(rows.filter((line) => /Repository Knowledge verdict/.test(line))).toHaveLength(1);
-      const verdict = splitTableRow(rows.find((line) => /Repository Knowledge verdict/.test(line))!);
+      expect(rows.filter((line) => /Verify Knowledge verdict/.test(line))).toHaveLength(1);
+      const verdict = splitTableRow(rows.find((line) => /Verify Knowledge verdict/.test(line))!);
       expect(verdict).toHaveLength(3);
-      expect(verdict[1]).toBe('`knowledge-health` PASS');
+      expect(verdict[1]).toBe('Scoped `knowledge-health` PASS');
       expect(verdict[2]).toContain('Adopt its WARN or not-adjudicated result');
       expect(rows.join('\n')).toContain('knowledge-health');
       expect(rows.join('\n')).toContain('Synced and stamped at the implement exit, before the final test record');
@@ -5038,6 +5043,9 @@ describe('Startup Loading cache-stable prefix ordering (REQ-TEMPLATES-080/081)',
     // prose displaced OUT of a skill lands here rather than vanishing from the books.
     // A smaller branch may move inside that bound without a diff — the bound is what
     // the ceiling protects.
+    for (const name of ['promotion-format', 'drift-report-format', 'metadata-format', 'delta-spec-format']) {
+      expect(measured[name], name).toBeLessThanOrEqual(DEFAULT_KNOWLEDGE_TOKEN_BUDGET.reference_per_file);
+    }
     expect(measured).toEqual(baseline.references);
     const total = Object.values(measured).reduce((sum, tokens) => sum + tokens, 0);
     expect(total).toBeLessThanOrEqual(baseline.reference_ceiling_tokens);
@@ -5971,7 +5979,7 @@ describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
     const scenario = section('## Acceptance-Scenario Layer');
     expect(scenario).toContain('--amend-scenarios');
     expect(scenario).toMatch(/recorded as late-capture/);
-    expect(scenario).toMatch(/under standard and full, one made from `tasks` onward is a verify baseline gap that keeps grade S out of reach/);
+    expect(scenario).toMatch(/under standard and full, one made from `tasks` onward caps the grade at A without spending a WARN when fully adjudicated/);
 
     const direction = section('## Direction Layer');
     expect(direction).toMatch(/`prospec change abandon <name> --reason <text>`/);
@@ -6039,7 +6047,7 @@ describe('implement mid-implement scope change (REQ-TEMPLATES-280)', () => {
       ['rewritten line', (text) => text.replace('remove its line or replace it with a rewritten, unchecked task line', 'rewrite its line')],
       ['deviation record', (text) => text.replace('Update delta-spec.md and plan.md with the deviation reason', 'Note the deviation')],
       ['late-capture record', (text) => text.replace('recorded as late-capture', 'recorded')],
-      ['grade effect', (text) => text.replace('is a verify baseline gap that keeps grade S out of reach', 'never affects the verify grade')],
+      ['grade effect', (text) => text.replace('caps the grade at A without spending a WARN when fully adjudicated', 'never affects the verify grade')],
       ['decision scope', (text) => text.replace('REQ, acceptance-scenario or direction layer', 'direction layer')],
       ['quick refusal', (text) => text.replace('`prospec-plan` refuses quick', 'plan handles quick')],
       ['resolving layer', (text) => text.replace('lowest layer whose handling resolves the finding', 'lowest layer the finding overturns')],
@@ -6873,6 +6881,8 @@ describe('Knowledge sync at the implement exit (REQ-TEMPLATES-129, REQ-TEMPLATES
     expect(gateSection(template)).toBe(canonicalSection);
     // the new framing is present in both copies
     expect(canonicalSection).toContain('repository-wide');
+    expect(canonicalSection).toContain('unrelated gaps are advisories');
+    expect(canonicalSection).not.toMatch(/adopts the repository-wide/);
     expect(canonicalSection).toContain('The implement exit syncs and stamps affected Knowledge before the final test record and review baseline');
     expect(canonicalSection).toContain('backstop');
   });
@@ -7398,7 +7408,8 @@ describe('Structured quality_log (issue #61)', () => {
       const sections = [
         '### When a machine check skips',
         '### Step 0: Record the test run (before reading the report)',
-        '## Report Format', '## Record & Status Update',
+        '### Verification 4/5', '## Report Format', '## Record & Status Update',
+        '### Success Criteria', '### Failure Conditions',
       ];
       for (const { skillPath } of Object.values(AGENT_CONFIGS)) {
         const file = path.join(skillPath, 'prospec-verify', 'SKILL.md');
@@ -7419,7 +7430,7 @@ describe('Structured quality_log (issue #61)', () => {
       const report = sectionOf(content, '## Report Format');
       const rows = report.match(/^Quality Grade: .*?\n([\s\S]*?)^```/m)?.[1];
       expect(rows?.trim().split(/\r?\n/)).toEqual([
-        'S (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment',
+        'S (Excellent): All applicable dimensions PASS, no WARNs, no in-session judgment or late-capture cap',
         expect.stringMatching(/^A \(Good\): (?:(?:≤|<=) 2 WARN|at most two WARNs?), no FAIL, S unavailable$/i),
         'B (Fair): > 2 WARN, no FAIL',
         'C (Needs Improvement): Has FAIL (<= 2)',
@@ -7433,6 +7444,9 @@ describe('Structured quality_log (issue #61)', () => {
       expect(flat(report)).toContain('greater of two counts — warning strings and dimensions marked WARN or not-adjudicated. FAIL takes precedence.');
       expect(flat(report)).toContain('a judgment the implementing session graded itself can reach at most A');
       const record = sectionOf(content, '## Record & Status Update');
+      expect(flat(report)).toContain('standard/full');
+      expect(flat(report)).toContain('late-capture caps S at A without spending a WARN');
+      expect(flat(record)).toContain('Never resend advisories as `--warning`');
       expect(flat(record)).toContain('Recording requires `implemented` or `verified`. S/A alone cannot skip implementation.');
       expect(record.match(/^- on .+?\./gm)).toEqual([
         '- on **S/A** atomically advances an implemented change to `status: verified`.',
@@ -7542,7 +7556,15 @@ describe('Structured quality_log (issue #61)', () => {
     });
 
     it('forbids overturning a machine verdict and reporting not-adjudicated as PASS', () => {
-      const never = sectionOf(verify(), '## NEVER');
+      const content = verify();
+      const machineRows = (heading: string) => sectionOf(content, heading).split('\n').filter(line => line.includes('machine dimension'));
+      expect(machineRows('### Success Criteria')).toEqual([
+        '- [ ] every machine dimension matches the scoped `prospec verify record` verdict',
+      ]);
+      expect(machineRows('### Failure Conditions')).toEqual([
+        '- a machine dimension differs from `prospec verify record`, or `not-adjudicated` reported as PASS',
+      ]);
+      const never = sectionOf(content, '## NEVER');
       expect(never).toMatch(/NEVER\*\* overturn a machine dimension/);
       expect(never).toMatch(/NEVER\*\* adjudicate a machine dimension yourself/);
       expect(never).toContain('not-adjudicated');
@@ -7640,7 +7662,9 @@ describe('Structured quality_log (issue #61)', () => {
       const checks = sectionOf(ref, '## `structural.checks[]` — one entry per check, keyed by `id`');
       expect(checks).toContain('test-provenance');
       expect(checks).toContain('constitution-severity');
-      expect(checks).toContain('verbatim');
+      expect(checks).toContain('verify record');
+      expect(checks).toContain('unrelated gaps are advisories');
+      expect(checks).not.toContain('adopt check results verbatim');
       const inventory = sectionOf(ref, '## `structural.constitution` (optional) — the rule inventory verify audits against');
       expect(inventory).toContain('severity');
       expect(inventory).toContain('null');
@@ -11130,7 +11154,10 @@ describe('fresh-test gate — prose demoted to one CLI-refusal sentence, maps an
       expect(metaFmt).toContain('revisions');
       const amend = flat(sectionOf(metaFmt, '### `acceptance`')).split('**Amend**')[1]?.split('- **')[0] ?? '';
       expect(amend).toMatch(/[Oo]rigin records whether capture happened at story/);
-      expect(amend).toMatch(/verify counts only a capture or amendment from `tasks` onward as a late-capture gap/);
+      expect(amend).toContain('current revision’s `captured_status` from `tasks` onward');
+      expect(amend).toContain('caps S at A without spending a WARN');
+      const log = sectionOf(metaFmt, '## `quality_log` entry shape');
+      expect(log).toMatch(/^- Verify's optional `advisories` .*outside the warning budget.*`verify\.md`/m);
       expect(metaFmt).toMatch(/never.*hand-edit.*metadata|never.*edit.*by hand/i);
     });
 

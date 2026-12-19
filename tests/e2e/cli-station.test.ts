@@ -1044,7 +1044,9 @@ quality_log:
       await fs.promises.writeFile(path.join(tmpDir, 'suite.cjs'), 'process.exitCode = 0;\n');
       const knowledge = path.join(tmpDir, 'prospec/ai-knowledge');
       await fs.promises.mkdir(knowledge, { recursive: true });
-      await fs.promises.writeFile(path.join(knowledge, 'module-map.yaml'), 'modules: []\n');
+      await fs.promises.writeFile(path.join(knowledge, 'module-map.yaml'), JSON.stringify({
+        modules: [{ name: 'other', paths: ['suite.cjs'], keywords: [] }],
+      }));
       await fs.promises.writeFile(
         path.join(tmpDir, '.prospec/changes/init-compat/tasks.md'),
         '- [x] T1 Fixture complete\n',
@@ -1086,6 +1088,10 @@ quality_log:
       );
       expect(metadata).toContain('status: verified');
       expect(metadata).toContain('grade: A');
+      expect(stdout).toContain('knowledge=PASS');
+      expect(stdout).toContain('Warnings (1)');
+      expect(stdout).toContain('Advisories (1, outside the WARN budget)');
+      expect(stdout).toContain('module "other"');
     });
 
     it('verify record refuses the run-level context flags alongside --dimensions (usage error)', async () => {

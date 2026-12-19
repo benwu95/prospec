@@ -46,6 +46,8 @@ import { adjudicateChangeCheck, mapCheckStatusToVerdict } from '../lib/change-ga
 import { auditConstitution, assessConstitutionApplicability, type ConstitutionMachineLedgerEntry } from '../lib/constitution-audit.js';
 import { changeEntry, type DriftCheckId } from '../types/drift-report.js';
 import {
+  GRADE_RULES,
+  VERIFY_KNOWLEDGE_SCOPE,
   computeGrade,
   resultForGrade,
   gradeAdvancesStatus,
@@ -66,7 +68,8 @@ import {
 import { iterateDeltaEntries } from '../lib/landing-fidelity.js';
 import { isPreImplementationCapture } from '../lib/acceptance-baseline.js';
 import { admitEscalation, canonicalAttemptId, canonicalDigest, escalationFailureDetails, escalationDecision, escalationTransitions, hasUnsafeEscalationEvidence, legacyEscalationRecords, reduceEscalationHistory, verifyBelowBarStreak, upsertEscalationHistory } from '../lib/escalation.js';
-import { resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
+import { scopeKnowledgeWarnings } from '../lib/knowledge-sync.js';
+import { resolveBasePaths, resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
 import { renderMarkdownTable } from '../lib/markdown-table.js';
 
 export interface VerifyRecordOptions {
@@ -99,6 +102,7 @@ export interface VerifyRecordResult {
   result: GateResult;
   dimensions: QualityDimension[];
   warnings: string[];
+  advisories?: string[];
   statusAdvanced: boolean;
   /** Whether the grade itself graduates (S/A) — lets the CLI tell "already
    *  verified" apart from "grade too low" without re-deriving the rule. */
@@ -339,7 +343,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   const premise = requirePremise(changeDir, cwd);
   const configPath = resolveConfigPath(cwd);
   const inputSnapshot = captureFileInputs({
-    proposal: path.join(changeDir, 'proposal.md'), deltaSpec: path.join(changeDir, 'delta-spec.md'),
+    proposal: path.join(changeDir, 'proposal.md'), deltaSpec: path.join(changeDir, VERIFY_KNOWLEDGE_SCOPE.derived),
     tasks: path.join(changeDir, 'tasks.md'), config: configPath,
     backfillDraft: path.join(changeDir, 'backfill-draft.md'),
     ...(options.dimensionsPath ? { dimensions: options.dimensionsPath } : {}),
@@ -650,17 +654,33 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     }
   }
 
+  const knowledgeDecision = (live: typeof report) => {
+    const verdict = adjudicateChangeCheck(live, 'knowledge-health', changeName);
+    if (verdict.status !== 'warn' || !parsedConfig) return undefined;
+    return scopeKnowledgeWarnings({
+      knowledgePath: resolveBasePaths(parsedConfig, cwd).knowledgePath,
+      related: metadata[VERIFY_KNOWLEDGE_SCOPE.declared],
+      delta: inputSnapshot.values.deltaSpec ?? '',
+      backfill: provenBackfill,
+      modules: live.structural.knowledge_health?.modules,
+      findings: verdict.findings,
+    });
+  };
+  const knowledge = knowledgeDecision(report);
+  const advisories = [...(knowledge?.advisories ?? [])];
+  if (reqAssessment?.lateCaptureAdvisory) {
+    advisories.push(`Acceptance baseline revision ${currentRevisionNumber} (late-capture) — grade capped at ${GRADE_RULES.late_capture_cap}`);
+  }
+  const disclosure = advisories.length ? { advisories } : {};
   const machineSkipReasons = new Map<string, string>();
   const machineDimensions: QualityDimension[] = MACHINE_DIMENSION_NAMES.map((name) => {
     if (notApplicableMachine.includes(name)) {
       return { name, result: 'not-applicable' as const, adjudicator: 'machine' as const };
     }
     const checkId = MACHINE_CHECK_FOR_DIMENSION[name]!;
-    // Adjudicated for THIS change: task-completion and test-provenance are
-    // change-scoped (a sibling's unchecked tasks or stale run never grade this
-    // one), knowledge-health is repository-scoped and adopted as-is. A check
-    // absent from the report, or a change the engine never enumerated, is an
-    // honest gap — `not-adjudicated`, with the reason spelled into the warning.
+    if (name === 'knowledge' && knowledge) {
+      return { name, result: mapCheckStatusToVerdict(knowledge.status), adjudicator: 'machine' as const };
+    }
     const verdict = adjudicateChangeCheck(report, checkId as DriftCheckId, changeName);
     if (name === 'tests' && verdict.status === 'pass' && backfillTestsExempt !== undefined) {
       machineSkipReasons.set(name, `no current passing test run for this proven backfill: ${backfillTestsExempt}`);
@@ -764,7 +784,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   ];
 
   const judgmentDimensions = dimensions.filter((d) => d.adjudicator === 'judgment');
-  const grade = applySelfVerifiedCap(computeGrade(dimensions, warnings), judgmentDimensions);
+  const grade = applySelfVerifiedCap(computeGrade(dimensions, warnings, reqAssessment?.lateCaptureAdvisory), judgmentDimensions);
   const gateResult = resultForGrade(grade);
   // A separate signal from the WARN ledger: naming the in-session dimensions and
   // the remedy, surfaced whenever a judgment dimension was self-verified — which
@@ -823,6 +843,13 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     if (block !== undefined) blocks.push(block);
   }
 
+  if (advisories.length) {
+    blocks.push({
+      key: 'advisories',
+      heading: 'Advisories (outside the WARN budget)',
+      body: advisories.map(item => `- ${item}`).join('\n'),
+    });
+  }
   for (const block of blocks) {
     if (hasUnsafeEscalationEvidence(block.body)) {
       throw new PrerequisiteError(
@@ -888,7 +915,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
   const replay = admission.kind === 'replay';
   const entry = {
     attempt_id: attemptId, accepted: { request_id: attemptId, artifact_digest: canonicalDigest(blocks) },
-    skill: 'prospec-verify', date, result: gateResult, warnings, grade, dimensions,
+    skill: 'prospec-verify', date, result: gateResult, warnings, ...disclosure, grade, dimensions,
     context_id: deltaInput?.context_id, baseline_revision: currentRevisionNumber, coverage_summary: coverageSummaryStr,
   };
   const trigger = verifyBelowBarStreak([...log, entry]) >= retryBound ? 'station_retry_limit_exceeded' as const : null;
@@ -986,6 +1013,9 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
         if (!isDeepStrictEqual(after.report.structural.constitution?.rules ?? [], constitutionRules)) {
           throw new Error('live Constitution rule inventory changed after metadata acceptance');
         }
+        if (!isDeepStrictEqual(knowledgeDecision(after.report), knowledge)) {
+          throw new Error('live Knowledge scope changed after metadata acceptance');
+        }
         const gradedChecks = new Set([...Object.values(MACHINE_CHECK_FOR_DIMENSION), 'review-provenance', 'constitution-severity',
           ...constitutionAudit.machineLedger.map(rule => rule.check_id)]);
         for (const checkId of gradedChecks) {
@@ -1014,6 +1044,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
     result: gateResult,
     dimensions,
     warnings,
+    ...disclosure,
     statusAdvanced,
     premise: premise.assessment,
     gradeGraduates: gradeAdvancesStatus(grade),

@@ -163,7 +163,7 @@
         "{{constitution_path}}"
       ],
       "mandatory": 0,
-      "mandatory_context_tokens": 10604
+      "mandatory_context_tokens": 10627
     }
   },
   "reference_ceiling_tokens": 52315,
@@ -176,12 +176,12 @@
     "delegated-evidence-format": 3305,
     "delegation-protocol": 2947,
     "delta-spec-format": 2061,
-    "drift-report-format": 2863,
+    "drift-report-format": 2885,
     "feature-boundary-criteria": 917,
     "feature-spec-format": 1206,
     "human-decision": 1679,
     "implementation-guide": 1021,
-    "metadata-format": 3949,
+    "metadata-format": 3950,
     "plan-format": 3048,
     "plan-verifier-rubric": 2835,
     "product-spec-format": 1189,
@@ -190,7 +190,7 @@
     "proposal-format": 1214,
     "review-format": 2611,
     "review-lenses-content": 3394,
-    "scope-change": 877,
+    "scope-change": 891,
     "spec-graduation": 840,
     "tasks-format": 1467,
     "tasks-verifier-rubric": 1948,

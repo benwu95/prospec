@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![測試](https://img.shields.io/badge/測試-11016%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![測試](https://img.shields.io/badge/測試-11036%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -60,7 +60,7 @@ Review 共用八個 lens，每輪檢查 correctness、security 與 spec-architec
 | AI 工作流不一致 | 結構化 Skills 強制執行 `story → plan → tasks → implement → knowledge-update → review → verify → archive`，條件分支也明確可見 |
 | 切換 agent | Claude Code、Codex、GitHub Copilot 與 Antigravity 共用同一份專案檔案 |
 | 設計到程式碼斷裂 | proposal 以 `## Design Source` 宣告 UI 的來源；tasks 排入視覺回歸測試，verify 評估實作與該來源的符合度 |
-| Knowledge 容易過時 | 在最終 review/tests/verify 前同步 Knowledge；verify 採 repository-wide Knowledge health，S/A prompt 確認已驗證輸入，archive 複核同步 |
+| Knowledge 容易過時 | 在最終 review/tests/verify 前同步 Knowledge。`prospec check` 檢查整個儲存庫，Verify 將確定無關的缺口列為 advisory，archive 複核受影響模組 |
 | 修正引入新缺陷 | `prospec-review` 每批修正後預設重審完整 diff。符合條件的局部修正可採 focused review。兩種模式都在首次通過且沒有未解決 critical 或 major 的那一輪停止 |
 | 教訓無法跨 session 留存 | `prospec-learn` —— 反覆出現的修正經人工核可晉升為版控的團隊規則 |
 

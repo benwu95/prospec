@@ -92,6 +92,17 @@ describe('plan confirmation provenance', () => {
 });
 
 describe('metadata preservation through existing writers', () => {
+  it('round trips verify advisories separately without adding them to old entries', () => {
+    vol.fromJSON({ [PATH]: VALID });
+    const { doc } = readChangeMetadata(PATH, 'add-widget');
+    const entry = { skill: 'prospec-verify', date: '2026-12-19', result: 'PASS' as const, warnings: ['P7'] };
+    appendQualityLogEntry(doc, entry);
+    const current = { ...entry, advisories: ['late-capture', 'unrelated module'] };
+    appendQualityLogEntry(doc, current);
+    vol.writeFileSync(PATH, doc.toString());
+    expect(readChangeMetadata(PATH, 'add-widget').metadata.quality_log).toEqual([entry, current]);
+  });
+
   const nested = (extra = '') => VALID + [
     'custom_root: { untouched: true }',
     'quality_log:',
@@ -111,6 +122,14 @@ describe('metadata preservation through existing writers', () => {
     '    escalation: { event_id: e1, station: prospec-review, kind: resolve, extension: { untouched: true } }',
     '    accepted: { request_id: r1, extension: { untouched: true } }',
   ].filter(Boolean).join('\n') + '\n';
+
+  it.each(['{ owner: ops }', '[ legacy ]'])('preserves review extensions named advisories (%s)', async value => {
+    seed(nested(`    advisories: ${value} # keep`));
+    const { doc } = readChangeMetadata(PATH, 'add-widget');
+    upsertReviewRoundEntry(doc, { skill: 'prospec-review', date: 'new', result: 'PASS', warnings: [], round: 1 });
+    await writeChangeMetadataDoc(PATH, doc, 'add-widget');
+    expect(vol.readFileSync(PATH, 'utf8')).toContain(`advisories: ${value} # keep`);
+  });
 
   it('updates modeled round fields without dropping unknown YAML nodes or reviving omitted owned fields', async () => {
     seed(nested());

@@ -64,7 +64,7 @@ If a change already marked `verified` earns C on a later run, its status stays `
 
 Each layer answers a different question.
 
-- **CLI-enforced (deterministic)** — The CLI checks task completion and test evidence for the target change. Knowledge health is repository-wide.
+- **CLI-enforced (deterministic)** — The CLI checks task completion and test evidence for the target change. `prospec check` reports repository-wide Knowledge health. Verify grades affected or uncertain findings and lists unrelated gaps separately in `verify.md`.
   A code edit for another change can invalidate this change’s evidence because the snapshot spans the working tree.
 - **Skill-directed (procedural)** — Skills specify when to ask for approval, what evidence to collect and when to stop.
   For example, Skills require a side-by-side comparison before you choose. The CLI checks the recorded authorization and audit when routing or advancing to tasks.

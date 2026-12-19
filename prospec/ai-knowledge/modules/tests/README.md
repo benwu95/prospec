@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 391 test files, 11,016 tests (unit 7656, contract 2519, integration 377, e2e 464)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 391 test files, 11,036 tests (unit 7671, contract 2521, integration 380, e2e 464)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -15,7 +15,7 @@
 | `tests/unit/{lib,services,cli,types,scripts}/*.test.ts` | Mock `node:fs` with memfs. Cover station engines, baselines, assessment, services and formatters. Pair `review-scope` admission with `review-merge.service` receipts, round upserts in `change-metadata` and mismatch audits in `change-log`. Replay boundaries in `cli-station` and real Git corrections in `evidence-validity`. Heavy suites include archive, knowledge-update, upgrade, config, module-detector and drift. |
 | `tests/contract/*.test.ts` | Format, registry, docs and trust-zone pins. [Contract Guards](./contract-guards.md) cover bare Skill names, host invocation, registry ↔ help, negative scope and triggers, README parity, release/version/social-preview readiness and deployments. |
 | `tests/unit/scripts/counts-*.test.ts` | Registry totals, stamped report reuse. On a miss, writes collect and checks queue a run. Isolate writes. Use `--from` in-suite. |
-| `tests/integration/*.test.ts` | Init, change, upgrade, archive, four-host sync, station drift mutations. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |
+| `tests/integration/*.test.ts` | Flows, four-host sync. `verification-matrix` pins WARN scope and caps. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |
 | `tests/e2e/cli-*.test.ts` | `helpers/run-cli.ts` (MCP cwd/stdout). [Methods](../../../../tests/workflow-verification.md), [diagnostics](../../../../tests/workflow-invariants.md), [TLC](../../../../tests/workflow-model/README.md), [grade drift](../../../../tests/verify-grade-guidance.md), [Review](../../../../tests/review-escalation.md), [Plan](../../../../tests/plan-guidance.md), [Tasks](../../../../tests/tasks-guidance.md) |
 | `tests/e2e/cli-subprocess-smoke.test.ts` · `startup-modules.test.ts` | Real-subprocess coverage, including retired-command refusal in compiled and bundled entries, that lives outside the JS module boundary — shebang + bundled bin, exit-code propagation, non-TTY color (setup-color), mcp stdio startup; and the startup module-graph guard (REQ-CLI-045). Spawn `dist/cli/index.js`, so need `pnpm build`. |
 | `tests/helpers/` | `mandatory-loads` / `station-references` project baselines. `git-fixture` provides `GIT_ID`, `gitIn` (identity, maintenance off), `imageOf` (bytes/modes). `no-child-process` blocks spawns in memfs. `usePrivateTmpdir(label)` returns a path at collection. Only access it between `beforeAll` and `afterAll` to isolate snapshots. `routing-facts-grid` supplies status facts. See workflow diagnostics for fast-check verify-record replay and `compare-workflow.ts`. It shares `grading-mutant.ts` with the [optional Lean checks](../../../../tests/lean-grade/README.md). Keep mutations local. |

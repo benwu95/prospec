@@ -27,6 +27,13 @@ const allPass: QualityDimension[] = [
 ];
 
 describe('computeGrade', () => {
+  it('caps complete late captures without consuming warning budget or lifting lower grades', () => {
+    expect(computeGrade(allPass, [], true)).toBe('A');
+    expect(computeGrade(allPass, ['one', 'two'], true)).toBe('A');
+    expect(computeGrade(allPass, ['one', 'two', 'three'], true)).toBe('B');
+    expect(computeGrade([dim('constitution', 'FAIL')], [], true)).toBe('C');
+  });
+
   it('counts the larger of warning narratives and warning-like dimensions, after failures', () => {
     const warnings = [dim('tests', 'not-adjudicated'), dim('knowledge', 'WARN')];
     expect(computeGrade(warnings, ['one', 'two'])).toBe('A');

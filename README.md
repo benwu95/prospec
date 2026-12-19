@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-11016%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![Tests](https://img.shields.io/badge/tests-11036%20total-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -60,7 +60,7 @@ Review uses eight lenses. Correctness, security and spec-architecture run every 
 | Inconsistent AI workflows | Structured Skills enforce `story → plan → tasks → implement → knowledge-update → review → verify → archive` with explicit conditional branches |
 | Switching agents | Claude Code, Codex, GitHub Copilot and Antigravity share the same project files |
 | No design-to-code bridge | A proposal's `## Design Source` names where the UI comes from; tasks add visual regression tests and verify grades conformance to that source |
-| Knowledge becomes stale | Sync Knowledge before final review/tests/verify; verify adopts repository-wide Knowledge health, the S/A prompt confirms validated inputs, and archive re-confirms synchronization |
+| Knowledge becomes stale | Sync Knowledge before final review/tests/verify. `prospec check` covers the repository. Verify lists unrelated gaps as advisories. Archive rechecks affected modules |
 | Fixes introduce new defects | `prospec-review` rechecks the full diff by default after each fix batch. Eligible local fixes can use focused review. Both modes stop at the first passing round with no open criticals or majors |
 | Lessons don't persist across sessions | `prospec-learn` — recurring fixes promote (human-gated) into versioned team rules |
 

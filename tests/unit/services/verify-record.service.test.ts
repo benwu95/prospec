@@ -593,6 +593,64 @@ describe('verify-record service', () => {
   });
 });
 
+describe('Verify Knowledge advisories', () => {
+  const evidence = '/repo/.prospec/changes/add-widget/verify.md';
+  const detail = 'coverage gap: module "other" has no README';
+  const options = { cwd: CWD, judgmentDimensions: judgment(), warnings: ['manual'] };
+  beforeEach(() => {
+    const current = JSON.parse(report({ kh: 'warn' }));
+    current.structural.knowledge_health = { modules: [{ name: 'other', stale: true }] };
+    current.structural.findings = [{
+      check: 'knowledge-health', severity: 'warn', source_path: 'docs/ai-knowledge/modules/other/README.md', detail,
+    }];
+    seed({ scale: 'quick', reportJson: JSON.stringify(current) });
+    vol.writeFileSync('/repo/.prospec.yaml', 'project: { name: t }\npaths: { base_dir: docs }\n');
+    vol.appendFileSync(META, 'related_modules: []\n');
+  });
+
+  it('refuses changed scope before either write', async () => {
+    const changed = String(vol.readFileSync(META, 'utf8')).replace('related_modules: []', 'related_modules: [other]');
+    const original = vi.mocked(assessCurrentDrift).getMockImplementation()!;
+    vi.mocked(assessCurrentDrift).mockImplementationOnce(async cwd => {
+      const observation = await original(cwd);
+      vol.writeFileSync(META, changed);
+      return observation;
+    });
+    await expect(execute(options)).rejects.toThrow(/inputs changed or are unprovable/);
+    expect(vol.readFileSync(META, 'utf8')).toBe(changed);
+    expect(vol.existsSync(evidence)).toBe(false);
+  });
+
+  it('refuses evidence if the same findings lose their attribution after acceptance', async () => {
+    const original = vi.mocked(assessCurrentDrift).getMockImplementation()!;
+    vi.mocked(assessCurrentDrift).mockImplementationOnce(original).mockImplementationOnce(async cwd => {
+      const observation = await original(cwd);
+      const changed = structuredClone(observation.report);
+      delete changed.structural.knowledge_health;
+      return { ...observation, report: changed };
+    });
+    await expect(execute(options)).rejects.toThrow(/live Knowledge scope changed/);
+    expect(readChangeMetadata(META, 'add-widget').metadata.quality_log?.at(-1)?.advisories).toEqual([detail]);
+    expect(vol.existsSync(evidence)).toBe(false);
+  });
+
+  it('keeps explicit warnings and repairs missing disclosure without repeating a grade', async () => {
+    const result = await execute(options);
+    expect(result).toMatchObject({ grade: 'A', warnings: ['manual'], advisories: [detail] });
+    expect(result.dimensions).toContainEqual(expect.objectContaining({ name: 'knowledge', result: 'PASS' }));
+    const original = vol.readFileSync(evidence, 'utf8');
+    expect(original).toContain(detail);
+    const accepted = vol.readFileSync(META, 'utf8');
+    expect(readChangeMetadata(META, 'add-widget').metadata.quality_log?.at(-1)?.advisories).toEqual([detail]);
+    vol.unlinkSync(evidence);
+    expect((await execute(options)).replay).toBe(true);
+    expect(vol.readFileSync(META, 'utf8')).toBe(accepted);
+    expect(vol.readFileSync(evidence, 'utf8')).toBe(original);
+    expect((await execute(options)).replay).toBe(true);
+    expect(vol.readFileSync(evidence, 'utf8')).toBe(original);
+  });
+});
+
 describe('report freshness guard', () => {
   it('refuses a changed observation receipt before any write', async () => {
     seed(); live.recheck = false;
