@@ -172,7 +172,7 @@ A structured architecture verification rubric template (`plan-verifier-rubric.md
 - WHEN the architecture rubric describes its audit, THEN it defines checks without claiming to eliminate confirmation bias
 - WHEN proposal Success Criteria or delta-spec requirements contain quantitative acceptance targets, THEN dimension 4 requires a measured baseline for each target with HEAD/version, value, the target project's measurement command, target and gap; an unmet gap requires a closing mechanism and estimated improvement distinct from measured evidence
 - WHEN a quantitative acceptance target lacks a measured baseline, or an unmet gap lacks a corresponding closing mechanism, THEN the Verdict table grades it FLAWS; met-target, non-target and unavailable-measurement treatment follows REQ-TEMPLATES-243, without extending the five-dimension report schema
-- WHEN the rubric describes confirmation, THEN it specifies the plan-only shape in REQ-TYPES-096, uses the same receipt protocol and records the file through the same verifier-report sink.
+- WHEN the rubric describes confirmation, THEN it specifies the plan confirmation shape in REQ-TYPES-096, uses the same receipt protocol and records the file through the same verifier-report sink.
 
 #### REQ-TEMPLATES-243: Quantitative target baseline authoring
 The plan-format reference guides authors to record a measured baseline for quantitative acceptance targets in proposal Success Criteria or delta-spec requirements, using the target project's own measurement method.
@@ -193,9 +193,9 @@ Phase 6 of `/prospec-plan` performs independent architecture verification agains
 - WHEN false positives occur, THEN the developer may exercise Break-Glass Override by providing a manual bypass rationale
 - WHEN `/prospec-ff` executes Plan phase verification, THEN it aligns with the same architecture verification gate and degradation policy
 - WHEN the verifier returns a report path or completion prose, THEN Phase 6 MUST apply the Physical Receipt Verification Protocol of its own `references/delegation-protocol.md` — a readable non-empty file valid against the rubric-owned report schema, a bounded wait — before progression, and NEVER fabricate a report or fresh-context PASS; terminal failure follows the disclosed degraded path
-- WHEN plan or ff runs Phase 6, THEN it completes REQ-TEMPLATES-265 before using the route for handoff, retains exact base texts before edits and associates them with the accepted full report attempt. After receiving a report and immediately before submission it compares the inputs to the audit snapshot and discards a stale report. On re-entry it checks that the base and fix history are still available and the external inputs still apply. An interim verdict alone does not authorize the station to hand off.
+- WHEN plan or ff runs Phase 6, THEN complete REQ-TEMPLATES-265 before handoff. Before edits retain exact plan and delta-spec texts associated with the accepted attempt. After receipt and immediately before submission compare inputs with the audit snapshot and discard stale reports. On re-entry check the prior snapshot, pending items and external inputs. An interim verdict cannot authorize handoff.
 - WHEN confirmation runs, THEN plan and delegation guidance require a fresh strongest-available delegate when supported, the same checks with two-phase prompt isolation on the single-context path, explicit disclosure of the actual path in either case, and the existing ticketless physical receipt, bounded retry, failure logging and degradation rules.
-- WHEN briefing the checker, THEN the station supplies the accumulated items, cumulative two-file diff, current Spec bullets, base attempt and current file hashes. It assigns the project’s artifact language to summary and evidence text, preserves identifiers and requires a file-path-only return. Shipped guidance and CLI messages remain host-neutral.
+- WHEN briefing the confirmation checker, THEN supply the preceding accepted attempt, its mandatory items, the two-file diff since that version, applicable Spec clauses and current file hashes. Assign the project’s artifact language to summary and evidence, preserve identifiers and require a file-path-only return. Keep shipped guidance and CLI messages host-neutral.
 
 #### REQ-TESTS-089: Contract Tests for Plan Verifier and Rubric
 Contract test suite asserts the invariants of the Plan Architecture Verifier and its rubric.
@@ -328,20 +328,22 @@ A structured task verification rubric template (`tasks-verifier-rubric.md`) defi
 - WHEN `tasks-verifier-rubric.md` is rendered, THEN it defines four orthogonal evaluation dimensions: Bidirectional Contract Coverage, DAG Dependency & Layering Topological Order, TDD Module Test Closure, and Task Sizing & Marker Schema Compliance
 - WHEN evaluating a project, THEN the rubric instructs dynamic inspection against the project's `CONSTITUTION.md`, `_conventions.md`, and `module-map.yaml` without hardcoding CLI-specific layers
 - WHEN measured for knowledge token budget, THEN the template size remains within the `reference_per_file` budget
-- WHEN the Task Verifier writes its report, THEN the reference owns a JSON schema with `verdict`, the exact four dimensions, evidence, and warnings; for the receipt it points at its station's own `delegation-protocol.md` — a readable non-empty schema-valid file, a bounded wait, disclosed terminal degradation — instead of restating it, and NEVER synthesizes PASS
+- WHEN the Task Verifier writes a report, THEN the reference specifies the four-dimension full report and the scoped tasks confirmation under REQ-TYPES-096. For either receipt it points to its station’s delegation-protocol.md for a readable non-empty schema-valid file, bounded wait and disclosed terminal degradation. Never synthesize PASS.
 - WHEN the task rubric describes its audit, THEN it defines checks without promising prevention of requirement gaps or treating a missing optional parallel marker as a warning
+- WHEN the tasks audit identifies a non-structural factual error requiring correction, THEN list it explicitly as mandatory and apply REQ-TEMPLATES-265 to tasks.md. Keep structural defects on the FLAWS path and allow advisory-only WARN to proceed subject to other gates.
 
 ---
 
 #### REQ-TEMPLATES-187: Shift-Left Task Contract & DAG Dependency Verifier in prospec-tasks and prospec-ff
-Phase 6 of `/prospec-tasks` performs independent task contract and DAG dependency verification against `tasks.md`, `delta-spec.md`, and `plan.md` using orthogonal criteria decomposition.
+Phase 6 of `/prospec-tasks` verifies task contracts and DAG dependencies in full audits and applies REQ-TEMPLATES-265 for confirmation.
 - WHEN Phase 6 begins, THEN `prospec-tasks` loads `references/tasks-verifier-rubric.md` on-demand in-phase without placing it in Startup Loading
-- WHEN the environment supports subagents (`can_spawn_subagent: yes`), THEN an independent fresh-context Task Verifier subagent is spawned to audit `tasks.md` against `delta-spec.md` and `plan.md`
+- WHEN the environment supports subagents, THEN use a fresh independent Task Verifier. For a full audit check tasks.md against proposal.md at quick scale, or delta-spec.md and plan.md at standard and full scales.
 - WHEN the environment does not support subagents, THEN verification degrades to a two-phase prompt isolation with clear notification to the developer
 - WHEN the verifier report passes receipt verification, THEN the station records it through change log --skill prospec-tasks --verifier-report; CLI validates the payload, maps FLAWS to FAIL and status supplies the next route or escalation decision; human overrides follow the CLI event-bound single-use policy of REQ-SERVICES-126
 - WHEN `/prospec-ff` executes Tasks phase verification, THEN it aligns with the same task verification gate and degradation policy
 - WHEN the verifier returns a report path or completion prose, THEN the station MUST apply the Physical Receipt Verification Protocol of its own `references/delegation-protocol.md` — a readable non-empty file valid against the rubric-owned report schema, a bounded wait — before progression, and NEVER fabricate a report or PASS; terminal failure follows the disclosed degraded path
 - WHEN the rubric's payload schema section renders its `verdict` and `dimensions` rows, THEN their vocabulary is projected from `PLANNING_VERDICTS` and `TASKS_VERIFIER_DIMENSIONS`, and the section states that `rationale` and each `warnings[]` item are single-line and bounded by the injected relayed `summary` ceiling
+- WHEN tasks or ff verifies a task list, THEN complete REQ-TEMPLATES-265 before handoff. Retain the accepted tasks.md snapshot before edits, check inputs for staleness before submission and apply the same receipt and degradation policy to confirmations.
 
 ---
 
@@ -465,6 +467,7 @@ The cascading protocol defines a per-station execution loop whose first step loa
 - WHEN the loop identifies the skill, THEN it uses the canonical skill identity and harness-neutral guidance; fallback paths derive from deployment metadata, never an absolute or hardcoded installation root.
 - WHEN Step 5 reads ESCALATE_TO_HUMAN, THEN halt and present the CLI escalation decision with its actual trigger. For AWAITING_HUMAN_PLAN_SIGNOFF present the outstanding direction choice and resume at Step 1 after authorization. For KNOWLEDGE_INPUT_INVALID present the named input for repair. These last two halts emit no escalation report. All three leave the Next Station column unchanged.
 - WHEN executing plan in Step 3, THEN honor the direction hold inside that station before dispatching verification. Re-enter through Step 1 after the answer and follow the current route without another routine approval.
+- WHEN the route is AWAITING_HUMAN_VERIFIER_DECISION, THEN halt for the outstanding corrections under REQ-TEMPLATES-265 without emitting an escalation report or changing the Next Station column. On explicit reply re-enter through Step 1.
 
 ---
 

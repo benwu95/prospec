@@ -299,7 +299,7 @@ tests/
 > alphabetically first.
 
 - `tests/fixtures/` — 622 files: `.md`, `.yaml`, `.json`, `.txt`
-- `prospec/` — 447 files: `.md`, `(no extension)`, `.yaml`
+- `prospec/` — 448 files: `.md`, `(no extension)`, `.yaml`
 - `.agents/` — 68 files: `.md`
 - `.claude/` — 68 files: `.md`
 - `planning/` — 10 files: `.md`
@@ -312,5 +312,5 @@ tests/
 
 | Metric | Value |
 |--------|-------|
-| Total files | 2059 |
+| Total files | 2061 |
 | Directory Tree depth | 10 |
