@@ -118,8 +118,11 @@ Ensure the resolved command runs the full suite. Undeclared inputs outside the s
 | Field | Type | Default / required | Description |
 | --- | --- | --- | --- |
 | `workflow.max_station_retries` | number | `3` | Maximum consecutive station recovery failures before human escalation; nonpositive or fractional numbers fall back to 3. |
+| `workflow.max_full_lens_rounds` | integer | `2` | Number of initial rounds in each review loop that require full review. Values outside 1–5 or non-integers are invalid. |
 | `workflow.pause_at` | string[] | `[]`, plus Premise-dependent pause | Stations requiring human sign-off; currently only `plan`, for `standard` and `full` changes. |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | Decision categories that a general delegation does not decide; `[]` disables this list. |
+
+With the default, rounds 1 and 2 require full review if reached. Round 3 is the earliest eligible for `prospec review merge --focus`. Full review remains the default throughout. A clean round can end the loop earlier. Setting this field to 5 requires full review throughout the five-round limit.
 
 The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` requires direction approval before verification. Choose a candidate or, for `standard` without formal candidates, approve the direction after reviewing any alternatives. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
 

@@ -193,8 +193,11 @@ export function loadModuleMap(knowledgePath: string, cwd: string): ModuleMap | n
       'module-map.yaml exists but cannot be read (a directory in its place, revoked permissions, or too large) — fix the file rather than letting the Constitution fallback ruleset take over',
     );
   }
-  if (!read.ok) return null;
-  const parsed = ModuleMapSchema.safeParse(parseYaml(read.text));
+  return read.ok ? parseModuleMap(read.text, cwd) : null;
+}
+
+export function parseModuleMap(text: string, cwd: string): ModuleMap {
+  const parsed = ModuleMapSchema.safeParse(parseYaml(text));
   if (!parsed.success) {
     // fail loudly — silently swapping a present-but-broken map for the
     // constitution fallback would check against the wrong ruleset

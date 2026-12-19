@@ -1,4 +1,4 @@
-import type { ChangeScale, ChangeStatus, DirectionAssessment, EscalationHistory, GateResult, VerifyGrade } from './change.js';
+import type { ChangeScale, ChangeStatus, DirectionAssessment, EscalationHistory, GateResult, ReviewScope, VerifyGrade } from './change.js';
 import type { EscalationDecision } from './cascade.js';
 import type { PremiseAssessment } from './premise.js';
 import type { EvidenceScope } from './evidence-scope.js';
@@ -251,6 +251,7 @@ export interface StationReferenceMapRow {
 
 /** One routed in-flight change — the router's whole verdict. */
 export interface ChangeRoute {
+  review?: { fullLensRounds: number; rounds: (ReviewScope & { round: number })[] };
   direction?: DirectionAssessment;
   evidenceScope?: EvidenceScope;
   /** Current structural premise assessment, including legacy/exemption disclosure. */

@@ -1,3 +1,5 @@
+import { describeReviewRound } from '../../types/change.js';
+import { REVIEW_LIMIT_GUIDANCE, REVIEW_ROUNDS_MAX } from '../../types/cascade.js';
 import { formatEscalationDecision } from './error-output.js';
 import pc from 'picocolors';
 import type { LogLevel } from '../../types/config.js';
@@ -42,6 +44,15 @@ export function formatReviewMergeOutput(
     `${pc.green('✓')} ${result.replay ? 'Accepted replay; current review is' : 'Merged review round into'} ${pc.cyan(sanitizeTerminal(result.reviewPath))} (${result.totalRows} row(s) cumulative${evidence})`,
     `  round: ${roundMetrics.join(' · ')}`,
   ];
+  const scope = result.reviewScope;
+  if (scope) {
+    lines.push(`  review: prefix=${scope.prefix} · ${describeReviewRound({ ...scope, round: round.roundNumber })} · limit=${scope.limit}`);
+    if (scope.major_stop) {
+      lines.push(scope.in_loop >= REVIEW_ROUNDS_MAX
+        ? `  Unresolved majors at the loop limit. ${REVIEW_LIMIT_GUIDANCE}`
+        : '  Unresolved majors reached --max-rounds. Stop for human direction before raising it for another round.');
+    }
+  }
   if (result.criticals.length > 0) {
     lines.push(`  ${pc.bold('criticals to verify before any fix')}:`);
     for (const c of result.criticals) {

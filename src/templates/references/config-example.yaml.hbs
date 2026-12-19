@@ -138,6 +138,9 @@ knowledge:
 
 # Workflow automation and cascade limits.
 workflow:
+  # Each review loop starts with this many full rounds (1–5). Later rounds may
+  # focus on local fixes with bounded impact and unchanged contracts.
+  max_full_lens_rounds: 2
   # Maximum consecutive failures in a station recovery loop (verify B/C/D, plan FLAWS,
   # tasks FLAWS) before escalating to human with ESCALATE_TO_HUMAN. Defaults to 3.
   max_station_retries: 3

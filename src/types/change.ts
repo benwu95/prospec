@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { RetryLinkSchema, ABANDON_MANIFEST } from './abandon.js';
-import { isNormalizedProjectPath } from './config.js';
+import { isNormalizedProjectPath, ReviewLimitSchema } from './config.js';
 
 function readMetadataObject<T extends z.ZodType>(schema: T) {
   return z.preprocess((value, ctx) => {
@@ -254,6 +254,28 @@ export const QualityDimensionSchema = readMetadataObject(z.looseObject({
   baseline_revision: z.number().int().positive().optional(),
 }));
 
+const reviewScopeFields = {
+  in_loop: z.number().int().positive(),
+  limit: ReviewLimitSchema,
+  prefix: ReviewLimitSchema,
+  major_stop: z.boolean(),
+};
+export const ReviewScopeSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...reviewScopeFields, mode: z.literal('full') }),
+  z.strictObject({
+    ...reviewScopeFields,
+    mode: z.literal('focused'), files: z.number().int().positive(),
+    companions: z.number().int().nonnegative(), focus_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+]);
+export type ReviewScope = z.infer<typeof ReviewScopeSchema>;
+
+export function describeReviewRound(scope: ReviewScope & { round: number }): string {
+  const basis = scope.mode === 'focused' ? `local, files=${scope.files}, companions=${scope.companions}`
+    : scope.in_loop <= scope.prefix ? 'required' : 'default';
+  return `#${scope.round} ${scope.mode} (in_loop=${scope.in_loop}, ${basis})`;
+}
+
 /** Field shape shared by the strict (build) and loose (read) entry views below. */
 const QualityLogEntryShape = {
   skill: z.string(),
@@ -272,6 +294,7 @@ const QualityLogEntryShape = {
   criticals_fixed: z.number().int().nonnegative().optional(),
   /** Incoming majors include resolved rows and never count toward the verify grade. */
   majors: z.number().int().nonnegative().optional(),
+  review_scope: ReviewScopeSchema.optional(),
   /** prospec-review round this counts entry records (idempotency key for upsert,
    *  and discriminator that tells a merge-written counts entry from a round-less close entry). */
   round: z.number().int().nonnegative().optional(),
@@ -593,6 +616,7 @@ export type TestAttempt = z.infer<typeof NewTestAttemptSchema>;
  *  self-declaration of the grading context (`fresh-subagent`|`in-session`),
  *  optional so every pre-existing baseline stays valid. */
 export const ReviewProvenanceSchema = readMetadataObject(z.looseObject({
+  attempt_id: z.string().regex(/^prospec-review:[0-9a-f]{64}$/).optional(),
   ...EvidenceTraceShape,
   digest: z.string(),
   date: z.string(), // ISO 8601 date

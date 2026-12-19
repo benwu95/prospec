@@ -110,7 +110,7 @@ Before scaffolding, the Agent judges scope (keywords are hints): pass the comple
 
 {{stationReferences "prospec-ff" "phase-5-cascade-list"}}
 1. **Implementation**: Follow `tasks.md` dependency order and [`references/tasks-format.md`](references/tasks-format.md) / `_conventions.md`. Close in the implement skill's order: Knowledge sync → `check --record-tests` → `status: implemented`.
-2. **Adversarial Review Loop**: Ticket and receive delegates via [`references/delegation-protocol.md`](references/delegation-protocol.md); `prospec review merge` receives `ReviewFindingsInputSchema`. Follow `prospec-review` for criticals and majors, full-lens re-review and [`references/circuit-breaker.md`](references/circuit-breaker.md).
+2. **Adversarial Review Loop**: Ticket and receive delegates via [`references/delegation-protocol.md`](references/delegation-protocol.md); `prospec review merge` receives `ReviewFindingsInputSchema`. Follow `prospec-review` for criticals and majors, full or eligible focused re-review and [`references/circuit-breaker.md`](references/circuit-breaker.md).
 3. **Verify Audit**: Apply the **Physical Receipt Verification Protocol** in [`references/delegation-protocol.md`](references/delegation-protocol.md) to graders; `prospec verify record` receives `JudgmentDimensionsInputSchema`. Complete the 5+1 audit to Grade S/A (`status: verified`).
 4. **Tastemaker Presentation**: Show Git Diff, Verify report and Delta-Spec summary. **HALT** for human sign-off; do not commit or archive automatically.
 

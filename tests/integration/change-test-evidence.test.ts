@@ -155,6 +155,10 @@ it('keeps scoped runs review-only and reuses only full runs under the change pol
   const { testGate } = await mergeCleanReview(cwd, 'x');
   expect(testGate).toMatchObject({ verdict: 'pass', tier: 'scoped' });
   expect(testGate?.reuse).toBeUndefined();
+  expect(metadata().review_provenance).toBeUndefined();
+  expect(metadata().delta_spec_provenance).toBeUndefined();
+  await expect(grade()).rejects.toThrow(/review-provenance/);
+  expect(await check({ ...target(), recordReview: true })).toMatchObject({ recorded: true });
   expect((await preview()).refused[0]?.reason).toMatch(/TESTS_STALE/);
   const graded = await grade();
   expect(graded.dimensions.find(d => d.name === 'tests')?.result).toBe('FAIL');

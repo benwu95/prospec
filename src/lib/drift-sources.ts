@@ -1832,16 +1832,28 @@ function makePathMatcher(rawPrefix: string, name: string): PathMatcher {
 }
 
 /** Map a repo-relative path to its module by longest module-map path prefix. */
-export function moduleAttributor(moduleMap: ModuleMap): (relPath: string) => string | null {
+export function moduleAttributor(
+  moduleMap: ModuleMap, policy: 'first' | 'unique' = 'first',
+): (relPath: string) => string | null {
+  const counts = new Map<string, number>();
+  if (policy === 'unique') {
+    for (const { name } of moduleMap.modules) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
   const matchers = moduleMap.modules
     .flatMap((m) => m.paths.map((p) => makePathMatcher(p, m.name)))
     .sort((a, b) => b.weight - a.weight);
   return (relPath) => {
     const normalized = relPath.replace(/\\/g, '/');
+    let owner: PathMatcher | undefined;
     for (const matcher of matchers) {
-      if (matcher.test(normalized)) return matcher.name;
+      if (owner && matcher.weight < owner.weight) break;
+      if (!matcher.test(normalized)) continue;
+      if (policy === 'first') return matcher.name;
+      if (!matcher.name.trim() || counts.get(matcher.name) !== 1) return null;
+      if (owner && owner.name !== matcher.name) return null;
+      owner = matcher;
     }
-    return null;
+    return owner?.name ?? null;
   };
 }
 

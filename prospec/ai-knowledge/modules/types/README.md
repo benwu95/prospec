@@ -37,7 +37,7 @@ Also: `test-queue.ts` (queue contracts), `auto-draft.ts` (drift-drafting options
 - `ProspecConfigSchema` / `DEFAULT_KNOWLEDGE_TOKEN_BUDGET` — `.prospec.yaml` validation + size thresholds; `ConfigDiagnostic` carries CLI advisory observations without changing root-loose/nested-strip schema policy
 - `DriftReportSchema` — drift report schema; `Pricing` / `TokenUsage` — numeric contracts for shared token/cost accounting
 - `InvocationProfile` / `mergeGroupInvocationGuidance` / `SKILL_DEFINITIONS` / `AGENT_CONFIGS` — closed host invocation metadata and stable, deduplicated guidance for generated entry configs; `prospec-<name>` remains host-neutral
-- `ReviewFindingSchema` / `JudgmentDimensionsInputSchema` / `LessonInputSchema` / `LensYieldReportSchema` / `normalizeReviewStatus` / `hasReviewStatus` — station I/O: reviewer findings, judgment verdicts + their evidence, lesson upsert, lens yield report, and status normalization
+- `ReviewFindingSchema`, `ReviewFocusSchema`, `ReviewScopeSchema`, `FullLensRoundsSchema` (config), `JudgmentDimensionsInputSchema`, `LessonInputSchema`, `LensYieldReportSchema`, `normalizeReviewStatus`, `hasReviewStatus` — station contracts.
 - `INDEX_TABLE_COLUMNS` — the canonical `index.md` column schema every emitter and parser derives from
 - `ProspecError` — base error (code + suggestion, optional `cause`)
 

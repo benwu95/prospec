@@ -2391,6 +2391,18 @@ describe('collectMetadataCompleteness', () => {
 });
 
 describe('moduleAttributor', () => {
+  it('keeps first-match ties by default and requires a unique strongest owner on request', () => {
+    const map = { modules: [
+      { name: 'a', paths: ['src'], keywords: [] },
+      { name: 'b', paths: ['src/**', 'src/deep', 'src/deep/**'], keywords: [] },
+    ] };
+    expect(moduleAttributor(map)('src/file.ts')).toBe('a');
+    const strict = moduleAttributor(map, 'unique');
+    expect(strict('src/file.ts')).toBeNull();
+    expect(strict('src/deep/file.ts')).toBe('b');
+    expect(strict('other/file.ts')).toBeNull();
+  });
+
   it('attributes by longest path prefix and returns null outside all modules', () => {
     const attribute = moduleAttributor({
       modules: [

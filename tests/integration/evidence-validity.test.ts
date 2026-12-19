@@ -10,10 +10,10 @@ import { execute as status } from '../../src/services/status.service.js';
 import { execute as archive } from '../../src/services/archive.service.js';
 import { execute as changeStatus } from '../../src/services/change-status.service.js';
 import { execute as reviewMerge } from '../../src/services/review-merge.service.js';
-import { TestGateError } from '../../src/types/errors.js';
+import { PrerequisiteError, TestGateError } from '../../src/types/errors.js';
 import { INDEX_INPUTS_HINT } from '../../src/lib/drift-checker.js';
 import { readChangeMetadata } from '../../src/lib/change-metadata.js';
-import { parseReviewDocument } from '../../src/lib/review-merge.js';
+import { parseReviewDocument, parseReviewMetricsStrict } from '../../src/lib/review-merge.js';
 import type { QualityDimension } from '../../src/types/change.js';
 import type { ReviewFinding } from '../../src/types/station.js';
 vi.setConfig({ testTimeout: 30_000 });
@@ -140,6 +140,126 @@ describe('fresh-test lifecycle gates over real Git evidence (REQ-LIB-080, REQ-LI
   const review = () => readFileSync(path.join(root, '.prospec/changes/x/review.md'), 'utf8');
   const counts = (round: number) => readChangeMetadata(metadataPath(), 'x').metadata.quality_log
     ?.find(entry => entry.skill === 'prospec-review' && entry.round === round);
+
+  describe('review scope over real Git inputs', () => {
+    const certify = () => check({ cwd: root, change: 'x', recordReview: true });
+
+    it.each(['identical inputs', 'a delta-only edit and revert'])('restarts at one after each certification with %s', async (scenario) => {
+      const delta = '.prospec/changes/x/delta-spec.md';
+      const original = readFileSync(path.join(root, delta), 'utf8');
+      const certifications = [];
+      const attempts = [];
+      for (const round of [1, 2, 3]) {
+        if (scenario !== 'identical inputs') write(delta, round === 2 ? original + '\nNew requirement.\n' : original);
+        await recordCleanReview(root, 'x');
+        const metrics = parseReviewMetricsStrict(review());
+        const { review_provenance: certification } = readChangeMetadata(metadataPath(), 'x').metadata;
+        expect(metrics.round).toBe(round);
+        certifications.push(certification);
+        attempts.push(metrics.receipt!.attempt_id);
+      }
+      expect(new Set(attempts).size).toBe(3);
+      expect(certifications.map(c => c?.attempt_id)).toEqual(attempts);
+      expect(new Set(certifications.map(c => c?.digest)).size).toBe(1);
+      for (const round of [1, 2, 3]) {
+        expect(counts(round)?.review_scope).toMatchObject({ mode: 'full', in_loop: 1 });
+      }
+    });
+
+    it.each(['code', 'delta-spec'])('refuses a same-round correction after changing %s with fresh tests', async (input) => {
+      await merge();
+      if (input === 'code') {
+        write('src/feature.ts', 'export const value = 1;\n');
+        git('add', 'src/feature.ts');
+        await check({ cwd: root, change: 'x', recordTests: true });
+      } else {
+        write('.prospec/changes/x/delta-spec.md', '# Changed delta\n');
+      }
+      const fixed = [{ ...major, status: 'fixed' }];
+      const before = [review(), readFileSync(metadataPath())];
+      await expect(merge(fixed, 1)).rejects.toBeInstanceOf(PrerequisiteError);
+      expect([review(), readFileSync(metadataPath())]).toEqual(before);
+      await expect(certify()).rejects.toThrow(/review merge/);
+      expect((await merge(fixed, 2)).round.roundNumber).toBe(2);
+      expect(await certify()).toMatchObject({ recorded: true });
+    });
+
+    it('requires new certification after reopening identical inputs with a major', async () => {
+      await recordCleanReview(root, 'x');
+      write('.prospec/round.json', JSON.stringify([major]));
+      const result = await reviewMerge({ cwd: root, change: 'x', quiet: true, round: 1, maxRounds: 1,
+        findingsPath: path.join(root, '.prospec/round.json') });
+      expect(result.reviewScope?.major_stop).toBe(true);
+      await expect(certify()).rejects.toThrow(/review merge/);
+      expect.soft((await status({ cwd: root })).changes[0]?.next).toBe('review');
+      await expect(record()).rejects.toThrow(/review-provenance/);
+      expect(readChangeMetadata(metadataPath(), 'x').metadata.status).toBe('implemented');
+      await merge([{ ...major, status: 'fixed' }], 1);
+      expect((await status({ cwd: root })).changes[0]?.next).toBe('review');
+      expect(await certify()).toMatchObject({ recorded: true });
+      expect((await status({ cwd: root })).changes[0]?.next).toBe('verify');
+    });
+
+    it('keeps a carried deferred major at WARN and refuses certification at the limit', async () => {
+      await merge([{ ...major, status: 'deferred' }]);
+      await merge([], 2);
+      await merge([], 3);
+      expect(counts(3)).toMatchObject({ result: 'WARN', majors: 0 });
+      const before = bytes();
+      await expect(certify()).rejects.toThrow(/review merge/);
+      expect(bytes()).toEqual(before);
+      expect(counts(3)?.review_scope).toMatchObject({ major_stop: true, limit: 3 });
+    });
+
+    it('narrows a three-file review to the fix and its unchanged caller in round three', async () => {
+      write('prospec/ai-knowledge/module-map.yaml', 'modules: [{ name: lib, paths: [src/lib], keywords: [] }]\n');
+      git('add', 'prospec/ai-knowledge/module-map.yaml');
+      git('commit', '-qm', 'map');
+      write('src/lib/fixed.ts', 'export const parse = (s: string) => s;');
+      write('src/lib/caller.ts', "import { parse } from './fixed.js'; export const call = () => parse(' a ');");
+      write('src/lib/unrelated.ts', 'export const enabled = true;');
+      git('add', 'src');
+      const full = () => git('diff', '--cached', '--name-only').toString().trim().split('\n');
+      const paths = full();
+      expect(paths).toHaveLength(3);
+      const finding = { ...major, location: 'src/lib/fixed.ts:1', summary: 'untrimmed input' };
+      await check({ cwd: root, change: 'x', recordTests: true });
+      for (const round of [1, 2]) expect((await merge([finding], round)).reviewScope?.mode).toBe('full');
+      write('src/lib/fixed.ts', 'export const parse = (s: string) => s.trim();');
+      git('add', 'src');
+      await check({ cwd: root, change: 'x', recordTests: true });
+      expect(full()).toEqual(paths);
+      const ripple = git('grep', '-l', 'parse(', '--', 'src').toString().trim();
+      const focused = ['src/lib/fixed.ts', ripple];
+      expect(focused).toEqual(['src/lib/fixed.ts', 'src/lib/caller.ts']);
+      write('.prospec/focus.json', JSON.stringify({
+        changes: [{ path: focused[0], functions: ['parse'] }], bounded: true, contract_changed: false,
+        predicate: 'returned strings with boundary whitespace', ripple,
+      }));
+      write('.prospec/round.json', JSON.stringify([{ ...finding, status: 'fixed' }]));
+      const result = await reviewMerge({ cwd: root, change: 'x', round: 3,
+        findingsPath: path.join(root, '.prospec/round.json'), focusPath: path.join(root, '.prospec/focus.json') });
+      expect(result.reviewScope).toMatchObject({ mode: 'focused', in_loop: 3, files: 1 });
+      expect(await certify()).toMatchObject({ recorded: true });
+      expect((await record()).grade).toBe('A');
+      expect(readFileSync(path.join(root, '.prospec/changes/x/verify.md'), 'utf8')).toContain('#3 focused (in_loop=3, local, files=1, companions=0)');
+    });
+
+    it('includes round modes and their basis in verify evidence without changing grade or duplicating a replay', async () => {
+      await merge();
+      await merge([], 2);
+      await merge([{ ...major, status: 'fixed' }], 3);
+      expect(await certify()).toMatchObject({ recorded: true });
+      expect((await record()).grade).toBe('A');
+      const evidence = () => readFileSync(path.join(root, '.prospec/changes/x/verify.md'), 'utf8');
+      const first = evidence();
+      expect((await record()).grade).toBe('A');
+      expect(evidence()).toBe(first);
+      expect(first.match(/#\d+ full \(in_loop=\d+, \w+\)/g)).toEqual([
+        '#1 full (in_loop=1, required)', '#2 full (in_loop=2, required)', '#3 full (in_loop=3, default)',
+      ]);
+    });
+  });
 
   it('records an empty first review as a clean table', async () => {
     expect(await merge([])).toMatchObject({ totalRows: 0, round: { roundNumber: 1, majors: 0 } });

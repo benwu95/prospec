@@ -1,3 +1,4 @@
+import { resolveFullLensRounds, reviewHistory } from '../lib/review-scope.js';
 import { isAiProposedPremise, readPremiseAssessment } from '../lib/premise.js';
 import { readAbandonHistory } from '../lib/abandon-history.js';
 import { planningFlawsStreak, verifyBelowBarStreak, reduceEscalationHistory } from '../lib/escalation.js';
@@ -91,6 +92,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
   const env = options.env ?? process.env;
   const fallback = config === null ? await readWorkflowFallback(cwd) : null;
   const pauseSetting = config ?? fallback?.setting;
+  const fullLensRounds = resolveFullLensRounds(config);
   const configuredPause = resolvePauseAt(pauseSetting, env);
   // An unreadable config cannot narrow the categories, so it keeps every one.
   const alwaysEscalate = resolveAlwaysEscalate(pauseSetting);
@@ -129,6 +131,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
         }
         const facts = await collectFacts(changeDir, name, metadata, cwd, config, pauseFor);
         const route = routeChange(facts);
+        route.review = { fullLensRounds, rounds: reviewHistory(metadata.quality_log) };
         if (config?.test_evidence?.scope === 'change') {
           route.evidenceScope = describeEvidenceScope('change', metadata, {
             provenBackfill: isProvenBackfill(changeDir, metadata.scale),

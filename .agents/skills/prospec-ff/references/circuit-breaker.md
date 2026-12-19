@@ -10,7 +10,7 @@ Breakers for every `prospec review merge` and autonomous `prospec-ff`.
 - **Review / Fix Loop Limit**: `--max-rounds` (default 3) applies to this merge. A grant covers one accepted attempt within the loop limit. At in-loop round 5, use only same-round corrections under normal gates, even with a grant. If another round is needed there, re-scope or abandon.
 - **Rule**: At or above the effective threshold, unresolved `CRITICAL` findings stop automation.
 - **Action**: Stop for the CLI decision. From the second lifetime escalation, a new attempt requires an unused grant for the pending event and station.
-- **Skill limit**: If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip.
+- **Skill limit**: If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip. The CLI blocks a new round until an explicit `--max-rounds` covers it. A same-round correction retaining unresolved majors preserves that stop.
 
 ### 2. Oscillation Breaker (Flip-Flop Defect Detection)
 - **Mechanism**: `prospec review merge` stores each finding `id`'s per-round resolved/unresolved history in `review.md` metrics. Report test-identifier oscillation (`test_file:test_name`) from suite output as a finding; it is not independently machine-tracked.

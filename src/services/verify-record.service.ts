@@ -1,3 +1,5 @@
+import { reviewHistory } from '../lib/review-scope.js';
+import { describeReviewRound } from '../types/change.js';
 import { requireReviewableStatus } from '../lib/workflow-admission.js';
 import { requirePremise } from '../lib/premise.js';
 import type { EscalationDecision } from '../types/cascade.js';
@@ -22,7 +24,7 @@ import {
   type JudgmentDimensionInput,
 } from '../types/station.js';
 import {
-  readChangeMetadata,
+  parseChangeMetadata,
   writeChangeMetadataDoc,
   appendQualityLogEntry,
   isProvenBackfill,
@@ -401,7 +403,7 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
 
   const metadataPath = path.join(cwd, '.prospec', 'changes', changeName, 'metadata.yaml');
   const metadataInput = fs.readFileSync(metadataPath, 'utf8');
-  const { doc, metadata } = readChangeMetadata(metadataPath, changeName);
+  const { doc, metadata } = parseChangeMetadata(metadataInput, metadataPath, changeName);
   requireReviewableStatus(metadata.status);
   const provenBackfill = isProvenBackfill(path.dirname(metadataPath), metadata.scale);
   const evidenceScope = describeEvidenceScope(parsedConfig?.test_evidence?.scope, metadata, { provenBackfill });
@@ -788,6 +790,10 @@ export async function execute(options: VerifyRecordOptions): Promise<VerifyRecor
 
 
   const blocks: EvidenceBlock[] = [];
+  const rounds = reviewHistory(metadata.quality_log);
+  if (rounds.length > 0) {
+    blocks.push({ key: 'review-rounds', heading: 'Review rounds', body: rounds.map(describeReviewRound).join(' · ') });
+  }
   if (evidenceScope) {
     blocks.push({ key: 'evidence-scope', heading: 'Evidence scope', body: evidenceScopeLabel(evidenceScope) });
   }

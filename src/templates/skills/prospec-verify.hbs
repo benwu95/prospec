@@ -308,6 +308,8 @@ Merge rules executed by `prospec verify record`:
 
 ## Record & Status Update (CLI-executed)
 
+The CLI cites each recorded review scope (full or focused) and basis in `verify.md` without changing the grade. Leave missing history unknown.
+
 Before executing the record command with delegated payloads:
 - **Delegation & receipt**: `--dimensions <file>` combines the `JudgmentDimensionsInputSchema` payloads of the 2/5 and 6 graders, each ticketed before its spawn and received when it returns per [`references/delegation-protocol.md`](references/delegation-protocol.md); a terminal failure takes 2/5's degraded path, disclosing `--graded-by in-session` when it grades in-session.
 

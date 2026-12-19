@@ -118,8 +118,11 @@ test_evidence:
 | 欄位 | 型別 | 預設／必填 | 說明 |
 | --- | --- | --- | --- |
 | `workflow.max_station_retries` | number | `3` | 站點連續 recovery failures 達上限時升級至人工處理；非正數或非整數回退為 3。 |
+| `workflow.max_full_lens_rounds` | integer | `2` | 每個 review 迴圈從第一輪起必須採 full review 的輪數。僅接受 1–5 的整數。 |
 | `workflow.pause_at` | string[] | `[]`，另依 Premise 加入暫停 | 需要人工 sign-off 的站點；目前只有 `plan`，適用 `standard` 與 `full` 變更。 |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | 一般性委派不代為決定的決策類別；`[]` 停用此清單。 |
+
+依預設設定，若流程進入第 1、2 輪，都必須採 full review，最早第 3 輪才可使用 `prospec review merge --focus`。後續輪次仍預設採 full review。通過審查可提前結束。設為 5 時，五輪上限內一律採 full review。
 
 Retry 上限適用於 verify 未達門檻，以及 plan/tasks verifier 發現 flaws。設定 `pause_at: [plan]` 後，流程會在驗證前暫停，等候開發者選定候選方案。若 `standard` 沒有正式候選方案，則在檢視既有作法後核准方向。沒有環境變數覆寫時，verified Premise 為 `ai-proposed` 的變更即使未設定 `pause_at` 或設為空陣列，仍在 plan 暫停。
 

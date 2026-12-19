@@ -30,7 +30,7 @@ import { parseConstitutionRules } from '../../src/lib/constitution-parser.js';
 import { sliceConstitution } from '../../src/lib/constitution-slice.js';
 import { formatVerifyHint } from '../../src/types/constitution.js';
 import { parsePlaybookEntries, selectPlaybookEntries, PLAYBOOK_ENTRY_TOKEN_LIMIT } from '../../src/lib/lessons-ledger.js';
-import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, ProspecConfigSchema, isShippedBudgetField } from '../../src/types/config.js';
+import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, FullLensRoundsSchema, ProspecConfigSchema, isShippedBudgetField } from '../../src/types/config.js';
 import {
   DELEGATION_AWAIT,
   DELEGATION_DIR,
@@ -47,6 +47,7 @@ import {
   JudgmentDimensionsInputSchema,
   JudgmentDimensionInputSchema,
   JudgmentItemSchema,
+  ReviewFocusSchema,
   ScenarioFindingSchema,
   TASKS_VERIFIER_DIMENSIONS,
   VALIDATE_KINDS,
@@ -3451,10 +3452,17 @@ describe('Skill Format Contract', () => {
       expect(degraded).toContain(DEGRADE_FLOOR);
     });
 
+    it('ships a valid focused declaration and the CLI default prefix', () => {
+      const scope = sectionOf(renderTemplate('skills/references/review-format.hbs', TEMPLATE_CONTEXT), '## Review Scope');
+      expect(scope).toContain(`default ${FullLensRoundsSchema.parse(undefined)}`);
+      const sample = JSON.parse(scope.split('```json')[1]!.split('```')[0]!);
+      expect(ReviewFocusSchema.parse(sample)).toEqual(sample);
+    });
+
     it('keeps deployed review limits in sync with the current rules on every host', () => {
       const skill = 'skills/prospec-review.hbs';
       const reference = 'skills/references/circuit-breaker.hbs';
-      for (const key of [skill, reference]) {
+      for (const key of [skill, reference, 'skills/references/review-format.hbs']) {
         expect(BUNDLED_TEMPLATES[key], key).toBe(fs.readFileSync(path.join('src/templates', key), 'utf8'));
       }
       const loop = sectionOf(render(), '### The Loop');
@@ -3464,6 +3472,9 @@ describe('Skill Format Contract', () => {
       for (const { skillPath } of Object.values(AGENT_CONFIGS)) {
         const file = path.join(skillPath, 'prospec-review', 'SKILL.md');
         expect(sectionOf(fs.readFileSync(file, 'utf8'), '### The Loop'), file).toBe(loop);
+        const formatFile = path.join(skillPath, 'prospec-review', 'references/review-format.md');
+        const format = renderTemplate('skills/references/review-format.hbs', TEMPLATE_CONTEXT);
+        expect(sectionOf(fs.readFileSync(formatFile, 'utf8'), '## Review Scope'), formatFile).toBe(sectionOf(format, '## Review Scope'));
         for (const consumer of ['prospec-review', 'prospec-ff']) {
           const target = path.join(skillPath, consumer, 'references/circuit-breaker.md');
           const deployed = fs.readFileSync(target, 'utf8');
@@ -10542,6 +10553,7 @@ describe('verified input evidence guidance', () => {
       zh: fs.readFileSync(path.resolve('docs/reference/cli-reference.zh-TW.md'), 'utf8'),
     };
     const example = parseYaml(renderTemplate('references/config-example.yaml.hbs', {}));
+    expect(example).toMatchObject({ workflow: { max_full_lens_rounds: FullLensRoundsSchema.parse(undefined) } });
     const fieldPaths = (value: unknown, prefix = ''): string[] => {
       // The change-only fields are commented in the repository example.
       if (prefix === 'test_evidence') {
@@ -11961,7 +11973,7 @@ describe('review stopping rule', () => {
   const rules: SectionRule[] = [
     {
       name: 'review announcement', template: review, heading: '## Activation', item: /^Announce/,
-      clauses: ['Announce the actual path', `Stop at the first full-lens round with ${clean}`],
+      clauses: ['Announce the actual path', `Stop at the first full or focused round with ${clean}`],
     },
     {
       name: 'mandatory fixes', template: review, heading: '### Severity Routing', item: /^Resolve/,
@@ -11971,7 +11983,7 @@ describe('review stopping rule', () => {
       name: 'reviewed inputs', template: review, heading: loop, item: /^1\. /,
       clauses: [
         'merge before fixing and apply steps 5–6 first on every merge',
-        `On the first full-lens round with ${clean}, close clean, list remaining minors without edits and stop.`,
+        `On the first full or focused round with ${clean}, close clean, list remaining minors without edits and stop.`,
       ],
     },
     {
@@ -12006,9 +12018,11 @@ describe('review stopping rule', () => {
       ],
     },
     {
-      name: 'full re-review', template: review, heading: loop, item: /^4\. /,
+      name: 're-review scope', template: review, heading: loop, item: /^4\. /,
       clauses: [
-        'After every fix batch start a new round of **full-lens re-review** over the cumulative diff',
+        'After every fix batch start a new round.', 'Default to **full-lens re-review** over the cumulative diff',
+        'After the CLI-reported full prefix', 'unresolved findings', 'whole affected functions',
+        'defect classes and ripple including unchanged callers', 'same mandatory lenses and gates',
         'Report explicit status updates under the same ids.', 'Same-round corrections cannot certify edits.',
       ],
     },
@@ -12016,7 +12030,7 @@ describe('review stopping rule', () => {
       name: 'review escalation', template: review, heading: loop, item: /^6\. /,
       clauses: [
         'Stop on any CLI trip', 'For skill stops, unverifiable required fixes or majors alone at cap, halt with unresolved items for the human.',
-        'Never invent a CLI report.',
+        'Never invent a CLI report.', 'Only with human approval raise `--max-rounds` for the next round',
       ],
     },
     {
@@ -12028,7 +12042,21 @@ describe('review stopping rule', () => {
     },
     {
       name: 'empty findings', template: review, heading: '### Persistence', item: /^Emit a /,
-      clauses: ['`[]` only for genuine zero findings'],
+      clauses: ['`[]` only for genuine zero findings', '[--focus <file>]', 'reuse the same scope and declaration'],
+    },
+    {
+      name: 'focus eligibility', template: 'references/review-format', heading: '## Review Scope', item: /^Focused /,
+      clauses: ['`prospec status`', '`workflow.max_full_lens_rounds`', 'reconstruct the entire fix batch',
+        'one known module', 'contracts are unchanged', 'inspect every companion', 'Record its basis individually', 'If uncertain, run full'],
+    },
+    {
+      name: 'focus judgment', template: 'references/review-format', heading: '## Review Scope', item: /^Pass /,
+      clauses: ['`--focus <file>`', 'orchestrator declares each batch path once', 'List all affected functions',
+        'No separate delegate', 'CLI checks', 'receipt', 'all unresolved IDs', 'module map', 'run a full review', 'Never relabel'],
+    },
+    {
+      name: 'verify scope evidence', template: 'prospec-verify', heading: '## Record & Status Update', item: /^The CLI cites/,
+      clauses: ['full or focused', 'basis', '`verify.md`', 'without changing the grade'],
     },
     {
       name: 'accepted close', template: review, heading: '### Review Provenance', item: /^1\. /,
@@ -12091,7 +12119,7 @@ describe('review stopping rule', () => {
       name: 'minor batching', template: 'references/review-format', heading: '### minor — required in a critical or major fix batch', item: /^- Style/,
       clauses: [
         'Filed minors are recorded, never block review on their own and never affect the verify grade.',
-        'If a critical or major requires a fix, you must fix every unresolved minor in that batch before full-lens re-review.',
+        'If a critical or major requires a fix, you must fix every unresolved minor in that batch before re-review.',
         'When only minors remain, list them and stop without edits.',
       ],
     },
@@ -12108,7 +12136,7 @@ describe('review stopping rule', () => {
     },
     {
       name: 'cascade execution', template: 'prospec-ff', heading: ff, item: /^2\. /,
-      clauses: ['Follow `prospec-review` for criticals and majors, full-lens re-review'],
+      clauses: ['Follow `prospec-review` for criticals and majors, full or eligible focused re-review'],
     },
     {
       name: 'cascade gate', template: 'prospec-ff', heading: ff, item: /^> - \[ \] review/,
@@ -12121,7 +12149,7 @@ describe('review stopping rule', () => {
     {
       name: 'review transition', template: 'references/cascade-protocol', heading: '## Station Transition Gates',
       item: /^\| \*\*review\*\*/, clauses: [
-        `\`verify\` | \`prospec-review\` completes at the first full-lens round with ${clean}.`,
+        `\`verify\` | \`prospec-review\` completes at the first full or focused round with ${clean}.`,
         'No trips, tests pass and review baseline stamped via `prospec check --record-review` against the latest accepted PASS merge for the same code, delta and review.md.',
       ],
     },
@@ -12139,7 +12167,7 @@ describe('review stopping rule', () => {
       for (const rule of rules) {
         if (rule.template === review) assertSectionRule(text, rule);
       }
-      expect(path).toContain('One pass is one round. All paths use the same severity, full-lens re-review and stopping rules.');
+      expect(path).toContain('One pass is one round. All paths use the same severity, scope and stopping rules.');
       expect(path).toContain('Without independent confirmation escalate the unresolved critical');
       const routes = path.split('\n').filter((line) => line.includes(DEGRADE_FLOOR));
       expect(routes).toHaveLength(1);

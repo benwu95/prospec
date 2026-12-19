@@ -75,7 +75,12 @@ describe('real recorded Knowledge evidence', () => {
     write(`${knowledgeRoot}/modules/example/README.md`, '# Changed Knowledge\n');
     await expect(check({ cwd: root, change, recordReview: true })).rejects.toThrow(/review merge/);
     expect(read(metadataFile)).toBe(original);
-    expect((await mergeCleanReview(root, change)).replay).toBeUndefined();
+    await expect(mergeCleanReview(root, change)).rejects.toThrow(/Same-round correction/);
+    expect(read(metadataFile)).toBe(original);
+    const next = await reviewMerge({ cwd: root, change, round: 2, quiet: true,
+      findingsPath: path.join(root, '.prospec/changes', change, 'findings.json') });
+    expect(next.replay).toBeUndefined();
+    expect(next.reviewScope).toMatchObject({ mode: 'full', in_loop: 2 });
     expect(await check({ cwd: root, change, recordReview: true })).toMatchObject({ recorded: true });
     expect(count()).toBe(1);
   });
