@@ -299,6 +299,7 @@ async function recordReviewProvenance(
   doc.set(
     'review_provenance',
     doc.createNode({
+      attempt_id: log.findLast(entry => entry.skill === 'prospec-review' && entry.accepted)?.attempt_id,
       digest, date, fingerprint_version: scoped?.fingerprintVersion ?? FINGERPRINT_VERSION,
       scope: scoped?.scope ?? EVIDENCE_SCOPE, ...(scoped && { scope_digest: scoped.scopeDigest }),
       ...(gradedBy !== undefined ? { graded_by: gradedBy } : {}),

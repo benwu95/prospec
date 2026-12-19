@@ -88,7 +88,7 @@ Implementation - Execute tasks from the task list, implementing features one by 
 
 ### prospec-review
 
-Adversarial Code Review → Fix Loop - Audit the cumulative diff against the spec, resolve criticals and majors, and stop at the first clean full-lens round — between implement and verify, not ad-hoc PR review.
+Adversarial Code Review → Fix Loop - Audit the cumulative diff against the spec, resolve criticals and majors, and stop at the first clean full or focused round — between implement and verify, not ad-hoc PR review.
 
 **Type**: Execution
 **Triggers**: code review, adversarial review, find bugs, 審查, 程式碼審查, 對抗式審查, 找 bug, 找問題

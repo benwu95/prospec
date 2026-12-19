@@ -159,7 +159,7 @@
     </div>
 
     <div class="hero__facts">
-      <span data-i18n="hero.facts.tests"><b>10,868</b> total tests</span><span class="sep" aria-hidden="true">·</span>
+      <span data-i18n="hero.facts.tests"><b>10,958</b> total tests</span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.skills"><b>16</b> skills</span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.principles">configurable <b>Constitution</b></span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.mcp">read-only <b>MCP</b> server</span><span class="sep" aria-hidden="true">·</span>
@@ -247,7 +247,7 @@
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r5.c">Verify passes, but subtle bugs still ship.</p></div>
-        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r5.a"><code>prospec-review</code> checks the cumulative diff before verification and repeats the full review after each fix batch.</p></div>
+        <div class="ledger__s"><span class="k" data-i18n="why.k.answer">How Prospec answers</span><p data-i18n="why.r5.a"><code>prospec-review</code> reviews each fix batch before verification. It checks the full diff by default and allows focused review for eligible local fixes.</p></div>
       </div>
       <div class="ledger__row">
         <div class="ledger__p"><span class="k" data-i18n="why.k.challenge">Challenge</span><p data-i18n="why.r6.c">Knowledge goes stale the moment it's written.</p></div>
@@ -489,7 +489,7 @@
         <div class="dim">
           <div class="dim__h"><span class="di">A</span><h3 data-i18n="verify.dimA.h">Adversarial review, then verify</h3></div>
           <p class="dim-lead" data-i18n="verify.dimA.lead">Review checks for defects. Verify grades the change against its requirements and project rules.</p>
-          <p data-i18n="verify.dimA.p"><code>prospec-review</code> reviews the full diff after each fix batch. Resolve criticals and majors, with independent confirmation and a regression test for criticals. Each critical or major fix batch must include all unresolved minors. Escalate broad or ambiguous fixes. Stop at the first passing round and list remaining minors. Complete Knowledge Update and validate the resulting inputs before the grade S/A commit handoff. Prospec prompts; it never auto-commits.</p>
+          <p data-i18n="verify.dimA.p"><code>prospec-review</code> starts each loop with full review. Later rounds can focus on bounded fixes in one module if contracts stay unchanged. Resolve criticals and majors, with independent confirmation and a regression test for criticals. Each critical or major fix batch must include all unresolved minors. Escalate broad or ambiguous fixes. In either mode, stop at the first passing round with no open criticals or majors and list remaining minors. Complete Knowledge Update and validate the resulting inputs before the grade S/A commit handoff. Prospec prompts; it never auto-commits.</p>
         </div>
         <div class="dim">
           <div class="dim__h"><span class="di">B</span><h3 data-i18n="verify.dimB.h">Constitution-guided audits</h3></div>

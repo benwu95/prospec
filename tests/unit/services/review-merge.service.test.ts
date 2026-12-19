@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { vol } from 'memfs';
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { renderReviewDocument, parseReviewDocument, parseReviewMetricsStrict } from '../../../src/lib/review-merge.js';
+import { renderReviewDocument, parseReviewDocument, parseReviewMetricsStrict, withReviewReceipt } from '../../../src/lib/review-merge.js';
 import { admitEscalation, reduceEscalationHistory } from '../../../src/lib/escalation.js';
 import { execute } from '../../../src/services/review-merge.service.js';
 import { readChangeMetadata, writeChangeMetadataDoc } from '../../../src/lib/change-metadata.js';
@@ -626,10 +626,9 @@ ${FRESH_GREEN}`,
   it('advances the round without --round once quality_log records the current round', async () => {
     seed(round1);
     await execute({ cwd: CWD, findingsPath: FINDINGS });
-    vol.writeFileSync(
-      '/repo/.prospec/changes/add-widget/metadata.yaml',
-      META_HEAD + "quality_log:\n  - skill: prospec-review\n    date: '2026-08-28'\n    round: 1\n    result: WARN\n  - skill: prospec-review\n    date: '2026-08-28'\n    result: WARN\n" + FRESH_GREEN,
-    );
+    const { doc } = readChangeMetadata(METADATA, 'add-widget');
+    doc.addIn(['quality_log'], doc.createNode({ skill: 'prospec-review', date: '2026-08-28', result: 'WARN', warnings: [] }));
+    await writeChangeMetadataDoc(METADATA, doc, 'add-widget');
     const r2 = await execute({ cwd: CWD, findingsPath: FINDINGS });
     expect(r2.round.roundNumber).toBe(2);
   });
@@ -804,7 +803,7 @@ describe('review-merge test gate — fresh green before any merge (REQ-CLI-028, 
     await execute({ cwd: CWD, findingsPath: FINDINGS, round: 1, lenses: ['correctness'] });
     const annotated = readReview() + '\nhuman note below the evidence\n';
     vol.writeFileSync(REVIEW, annotated);
-    vol.writeFileSync(METADATA, META_HEAD + FAILED('a2'));
+    vol.writeFileSync(METADATA, readMeta().replace(FRESH_GREEN, FAILED('a2')));
     vol.writeFileSync(FINDINGS, JSON.stringify([{ ...critical, status: 'fixed' }, { id: 'F-9', location: 'z', severity: 'major', lens: 'x', summary: 'new' }]));
     await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 2 })).rejects.toBeInstanceOf(TestGateError);
     const after = readReview();
@@ -1116,6 +1115,7 @@ describe('review-merge exemption WARN-first path — failure injection (REQ-SERV
       expect(vol.readFileSync(REVIEW, 'utf-8')).toBe(reviewZh);
 
       // 2. English
+      vol.reset();
       const EN_CONFIG = 'version: "1.0"\nproject:\n  name: t\nartifact_language: "English"\ntech_stack:\n  test_command: node -e 0\n';
       seed([], undefined, FRESH_GREEN, EN_CONFIG);
       await execute({ cwd: CWD, findingsPath: FINDINGS });
@@ -1294,6 +1294,245 @@ describe('a delegation failure entry is not a review round (REQ-SERVICES-120, T-
     seed(round1, undefined, FRESH_GREEN + 'quality_log:\n  - skill: prospec-delegation\n    date: "2026-09-25"\n    result: WARN\n    warnings:\n      - "review/reviewer round 1 attempt 1 (review-reviewer-1-1): delegate failed — x"\n');
     const result = await execute({ cwd: CWD, findingsPath: FINDINGS });
     expect(result.round.roundNumber).toBe(1);
+  });
+});
+
+describe('review round admission and focused receipts', () => {
+  const base = { cwd: CWD, findingsPath: FINDINGS };
+  const focusPath = '/repo/focus.json';
+  const map = '/repo/prospec/ai-knowledge/module-map.yaml';
+  const focused = { ...base, focusPath, round: 3 };
+  const local = { path: 'src/b.ts', functions: ['guard'] };
+  const focus = {
+    changes: [local], bounded: true, contract_changed: false,
+    predicate: 'Missing guard', ripple: 'Checked the unchanged caller',
+    companions: [{ path: 'README.md', kind: 'count', evidence: 'Only the generated total changed' }],
+  };
+  const fixed = [{ ...round1[1], status: 'fixed' }];
+  const metrics = () => parseReviewMetricsStrict(String(vol.readFileSync(REVIEW, 'utf8')));
+  const log = () => readChangeMetadata(METADATA, 'add-widget').metadata.quality_log!;
+
+  async function prefix(rounds = [1, 2]) {
+    seed(round1);
+    vol.fromJSON({
+      [map]: 'modules:\n  - { name: lib, paths: [src], keywords: [lib] }\n  - { name: tests, paths: [tests], keywords: [tests] }\n',
+      [focusPath]: JSON.stringify(focus),
+    });
+    for (const round of rounds) await execute({ ...base, round, maxRounds: 5 });
+    vol.writeFileSync(FINDINGS, JSON.stringify(fixed));
+  }
+
+  async function refuse(options: Parameters<typeof execute>[0]) {
+    const before = vol.toJSON();
+    await expect(execute(options)).rejects.toBeInstanceOf(PrerequisiteError);
+    expect(vol.toJSON()).toEqual(before);
+  }
+
+  it('rejects new rounds above five before counting a failed test attempt, even without a recorded round', async () => {
+    seed([], undefined, FAILED('red'));
+    await refuse({ ...base, round: 6 });
+    seed([], renderReviewDocument('', [], 'add-widget', { round: 5 }), FAILED('red'));
+    await refuse({ ...base, round: 6 });
+  });
+
+  it.each(['replay', 'correction', 'repair'])('preserves unknown pre-scope coverage on %s', async mode => {
+    // Captured from the pre-scope service (4c03f79e) with seed(round1).
+    const receipt = {
+      request_id: 'eeaa377affb829f7a22efb6f17ba94ab819179795fff2f7d635232f819a370f5',
+      attempt_id: 'prospec-review:80da2ab88a3638e7f48168bf5fd27e3b4ba79d87e1c0e81c02bc913e384e7d0c',
+      base_digest: '12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126',
+      artifact_digest: '42d7013260c04774db888a445edefe5d596369d03dc9603933aba7cf93818d0b',
+    };
+    const artifact = withReviewReceipt(`<!-- prospec:review-metrics round="1" round_activity="true" signatures="F-1:P,F-2:F" -->
+# Review Findings: add-widget
+
+| ID | Location | Severity | Lens | Status | Origin | Summary | Repro (JSON) |
+|---|---|---|---|---|---|---|---|
+| F-1 | src/a.ts:10 | critical | correctness | fixed | 1 | off-by-one | "pnpm vitest run tests/unit/a.test.ts" |
+| F-2 | src/b.ts:5 | major | security | open | 1 | missing guard |  |
+`, receipt);
+    seed(round1, artifact, FRESH_GREEN + `quality_log:
+  - { skill: prospec-review, date: '2026-12-19', result: WARN, round: 1, criticals_found: 1, criticals_fixed: 1, majors: 1 }
+  - skill: prospec-review
+    date: '2026-12-19'
+    result: WARN
+    attempt_id: ${receipt.attempt_id}
+    accepted:
+      request_id: ${receipt.request_id}
+      artifact_digest: ${receipt.artifact_digest}
+      base_digest: ${receipt.base_digest}
+      review_input_digest: cbf42916a2dea556d0121b7371aa6598754d4f9597fbe6aafcd5b884dd90b757
+`);
+    if (mode === 'correction') {
+      vol.writeFileSync(FINDINGS, JSON.stringify(fixed));
+      await refuse({ ...base, round: 1 });
+      return;
+    }
+    if (mode === 'repair') {
+      vol.writeFileSync(METADATA, META_HEAD + FRESH_GREEN);
+      const repaired = await execute({ ...base, round: 1 });
+      expect(repaired.reviewScope).toBeUndefined();
+      expect(log().find(e => e.round === 1)?.review_scope).toBeUndefined();
+      expect(metrics().scopes).toBeUndefined();
+      expect((await execute({ ...base, round: 2 })).round.roundNumber).toBe(2);
+      return;
+    }
+    const before = vol.toJSON();
+    const replay = await execute({ ...base, round: 1 });
+    expect(replay.replay).toBe(true);
+    expect(replay.reviewScope).toBeUndefined();
+    expect(vol.toJSON()).toEqual(before);
+  });
+
+  it('requires artifact-only repair before another full round', async () => {
+    await prefix([1]);
+    writes.failOn = file => file === METADATA;
+    await expect(execute({ ...base, round: 2 })).rejects.toThrow(/disk full/);
+    await refuse({ ...base, round: 3 });
+    await execute({ ...base, round: 2 });
+    await execute({ ...base, round: 3 });
+    expect(metrics().scopes?.map(s => s.round)).toEqual([1, 2, 3]);
+  });
+
+  it('retains the major stop when a correction reopens a critical', async () => {
+    seed(round1);
+    await execute({ ...base, round: 1, maxRounds: 1 });
+    vol.writeFileSync(FINDINGS, JSON.stringify([{ ...round1[0], status: 'open' }]));
+    const correction = await execute({ ...base, round: 1, maxRounds: 3 });
+    expect(correction.reviewScope).toMatchObject({ major_stop: true, limit: 1 });
+    await refuse({ ...base, round: 2 });
+  });
+
+  it('cannot open a sixth round through a transient second metadata read', async () => {
+    await prefix([5]);
+    const original = fs.readFileSync;
+    let reads = 0;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, options) => {
+      const bytes = original(file, options);
+      if (file === METADATA && ++reads === 2) return bytes + 'review_provenance: { digest: transient, date: today }\n';
+      return bytes;
+    });
+    try { await refuse({ ...base, round: 1 }); } finally { spy.mockRestore(); }
+  });
+
+  it.each([
+    ['lib', 'src', 'tests', 'src/**'],
+    ['tests', 'src/**', 'lib', 'src'],
+    ['lib', 'src', 'lib', 'tests'],
+    ['  ', 'src', 'tests', 'tests'],
+  ])('refuses an ambiguous focused owner without writes (%s %s, %s %s)', async (a, pathA, b, pathB) => {
+    await prefix();
+    vol.writeFileSync(map, JSON.stringify({ modules: [
+      { name: a, paths: [pathA], keywords: [] },
+      { name: b, paths: [pathB], keywords: [] },
+    ] }));
+    await refuse(focused);
+  });
+
+  it('attributes focused paths using the captured map even if the second read differs', async () => {
+    await prefix();
+    vol.writeFileSync(focusPath, JSON.stringify({ ...focus, changes: [local, { ...local, path: 'tests/b.ts' }] }));
+    const original = fs.readFileSync;
+    let reads = 0;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, options) => {
+      if (file === map && ++reads === 2) return 'modules: [{ name: lib, paths: [src, tests], keywords: [lib] }]';
+      return original(file, options);
+    });
+    try { await refuse(focused); } finally { spy.mockRestore(); }
+    expect(reads).toBeGreaterThan(0);
+  });
+
+  it('refuses a correction when both the original and current review inputs are unprovable', async () => {
+    seed(round1, undefined, '', NO_COMMAND);
+    snapshot.digest = null;
+    await execute(base);
+    expect(log().find(e => e.accepted)?.accepted).toBeDefined();
+    expect(log().find(e => e.accepted)?.accepted?.review_input_digest).toBeUndefined();
+    vol.writeFileSync(FINDINGS, JSON.stringify(fixed));
+    await refuse({ ...base, round: 1 });
+  });
+
+  it('advances a skipped start after one close without granting its missing full prefix', async () => {
+    await prefix([3]);
+    const { doc } = readChangeMetadata(METADATA, 'add-widget');
+    doc.addIn(['quality_log'], doc.createNode({ skill: 'prospec-review', date: '2026-12-19', result: 'WARN', warnings: [] }));
+    await writeChangeMetadataDoc(METADATA, doc, 'add-widget');
+    await refuse({ ...base, focusPath });
+    const next = await execute(base);
+    expect(next.round.roundNumber).toBe(4);
+    expect(metrics().scopes?.map(r => [r.round, r.mode])).toEqual([[3, 'full'], [4, 'full']]);
+  });
+
+  it.each(['missing ID', 'unknown path', 'cross-module', 'missing map', 'unknown impact', 'edited artifact', 'missing acceptance'])(
+    'refuses a focused round on %s without publishing either file', async reason => {
+      await prefix();
+      if (reason === 'missing ID') vol.writeFileSync(FINDINGS, JSON.stringify([{ ...fixed[0], id: 'different' }]));
+      if (reason === 'unknown path' || reason === 'cross-module') {
+        const path = reason === 'unknown path' ? 'other/b.ts' : 'tests/b.ts';
+        vol.writeFileSync(focusPath, JSON.stringify({ ...focus, changes: [local, { ...local, path }] }));
+      }
+      if (reason === 'missing map') vol.unlinkSync(map);
+      if (reason === 'unknown impact') vol.writeFileSync(focusPath, JSON.stringify({ ...focus, bounded: false }));
+      if (reason === 'edited artifact') vol.appendFileSync(REVIEW, '\nEdited after acceptance.\n');
+      if (reason === 'missing acceptance') {
+        const { doc } = readChangeMetadata(METADATA, 'add-widget');
+        doc.deleteIn(['quality_log', log().findLastIndex(e => e.accepted)]);
+        await writeChangeMetadataDoc(METADATA, doc, 'add-widget');
+      }
+      await refuse(focused);
+    },
+  );
+
+  it.each(['remove scope', 'edit scope', 'reset loop'])('refuses an altered round history before advancing past a major stop (%s)', async edit => {
+    seed([round1[1]]);
+    await execute({ ...base, round: 1 });
+    await execute({ ...base, round: 2, maxRounds: 2 });
+    expect(metrics().scopes?.at(-1)?.major_stop).toBe(true);
+    const text = String(vol.readFileSync(REVIEW, 'utf8'));
+    vol.writeFileSync(REVIEW, edit === 'remove scope' ? text.replace(/ scopes="[^"]+"/, '')
+      : edit === 'edit scope' ? text.replace('major_stop%22%3Atrue', 'major_stop%22%3Afalse')
+      : text.replace('round="2"', 'round="2" loop_base="1"'));
+    await refuse({ ...base, round: edit === 'reset loop' ? 2 : 3 });
+  });
+
+  it('keeps a focused correction bound to the original mode and judgment, replacing one scope in both histories', async () => {
+    await prefix();
+    const result = await execute(focused);
+    expect(result.reviewScope).toMatchObject({ mode: 'focused', files: 1, companions: 1 });
+    vol.writeFileSync(FINDINGS, JSON.stringify([{ ...fixed[0], summary: 'corrected' }]));
+    await refuse({ ...base, round: 3 });
+    vol.writeFileSync(focusPath, JSON.stringify({ ...focus, ripple: 'Different callers' }));
+    await refuse(focused);
+    vol.writeFileSync(focusPath, JSON.stringify(focus));
+    const corrected = await execute(focused);
+    expect(corrected.replay).not.toBe(true);
+    expect(corrected.reviewScope).toEqual(result.reviewScope);
+    expect(metrics().scopes).toHaveLength(3);
+    expect(log().filter(e => e.round === 3)).toMatchObject([{ review_scope: result.reviewScope }]);
+    expect(vol.readFileSync(REVIEW, 'utf8')).toContain('corrected');
+  });
+
+  it.each([map, focusPath])('rechecks %s before accepting a focused artifact and repairs only the matching request', async input => {
+    await prefix();
+    const before = vol.readFileSync(METADATA, 'utf8');
+    const original = String(vol.readFileSync(input, 'utf8'));
+    const changed = input === map ? original.replace('name: lib', 'name: renamed')
+      : JSON.stringify({ ...focus, predicate: 'Different predicate' });
+    writes.afterWrite = file => { if (file === REVIEW) vol.writeFileSync(input, changed); };
+    await expect(execute(focused)).rejects.toMatchObject({
+      details: { persistence: { artifact_persisted: true, accepted_persisted: false } },
+    });
+    expect(vol.readFileSync(input, 'utf8')).toBe(changed);
+    expect(vol.readFileSync(METADATA, 'utf8')).toBe(before);
+    const artifact = vol.readFileSync(REVIEW, 'utf8');
+    await refuse(focused);
+    vol.writeFileSync(input, original);
+    writes.failOn = p => p === REVIEW;
+    const repaired = await execute(focused);
+    expect(repaired.reviewScope).toMatchObject({ mode: 'focused', in_loop: 3 });
+    expect(vol.readFileSync(REVIEW, 'utf8')).toBe(artifact);
+    expect(log().filter(e => e.accepted)).toHaveLength(3);
+    expect(log().find(e => e.round === 3)?.review_scope).toEqual(repaired.reviewScope);
   });
 });
 
@@ -1538,7 +1777,7 @@ describe('declaration canonicalization boundary', () => {
     ];
     seed(findings, legacy);
     const input = vol.readFileSync(FINDINGS, 'utf8');
-    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 1, lenses });
+    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 2, lenses });
     const written = String(vol.readFileSync(REVIEW, 'utf8'));
     expect(parseReviewMetricsStrict(written).lenses).toEqual(['correctness', 'security', 'Custom', 'custom', ...(lenses.length ? ['security/correctness'] : [])]);
     expect(parseReviewDocument(written).rows.map(row => [row.id, row.lens, row.summary])).toEqual([
@@ -1546,13 +1785,13 @@ describe('declaration canonicalization boundary', () => {
     ]);
     expect(written).toContain(findings[0]!.evidence);
     expect(vol.readFileSync(FINDINGS, 'utf8')).toBe(input);
-    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 1, lenses });
+    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 2, lenses });
     expect(vol.readFileSync(REVIEW, 'utf8')).toBe(written);
   });
 
   it('leaves omitted declarations as authored', async () => {
     seed([], legacy);
-    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 1 });
+    await execute({ cwd: CWD, findingsPath: FINDINGS, round: 2 });
     expect(parseReviewMetricsStrict(String(vol.readFileSync(REVIEW, 'utf8'))).lenses).toEqual(['Correctness & Edge Cases', 'SECURITY', 'Custom', 'custom']);
   });
 
@@ -1572,7 +1811,7 @@ describe('declaration canonicalization boundary', () => {
     await expect(execute({ cwd: CWD, findingsPath: FINDINGS, lenses: ['security'] })).rejects.toThrow();
     expect(vol.readFileSync(REVIEW, 'utf8')).toBe(legacy);
     seed([], legacy, FAILED('red'));
-    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, lenses: [] })).rejects.toBeInstanceOf(TestGateError);
+    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 2, lenses: [] })).rejects.toBeInstanceOf(TestGateError);
     expect(parseReviewMetricsStrict(String(vol.readFileSync(REVIEW, 'utf8'))).lenses).toEqual(['Correctness & Edge Cases', 'SECURITY', 'Custom', 'custom']);
   });
 
@@ -1580,7 +1819,7 @@ describe('declaration canonicalization boundary', () => {
     seed([], legacy);
     const before = vol.readFileSync(METADATA, 'utf8');
     snapshot.sequence = ['D', 'MOVED'];
-    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 1, lenses: [] })).rejects.toThrow(/changed before the write/);
+    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 2, lenses: [] })).rejects.toThrow(/changed before the write/);
     expect(vol.readFileSync(REVIEW, 'utf8')).toBe(legacy);
     expect(vol.readFileSync(METADATA, 'utf8')).toBe(before);
   });
@@ -1589,7 +1828,7 @@ describe('declaration canonicalization boundary', () => {
     seed([], legacy);
     const before = String(vol.readFileSync(METADATA, 'utf8'));
     writes.afterWrite = file => { if (file === REVIEW) vol.appendFileSync(METADATA, '# concurrent edit\n'); };
-    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 1, lenses: [] })).rejects.toThrow();
+    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 2, lenses: [] })).rejects.toThrow();
     expect(vol.readFileSync(METADATA, 'utf8')).toBe(before + '# concurrent edit\n');
     expect(parseReviewMetricsStrict(String(vol.readFileSync(REVIEW, 'utf8'))).lenses).toEqual(['correctness', 'security', 'Custom', 'custom']);
   });
@@ -1624,8 +1863,9 @@ describe('review convergence activity and event recovery', () => {
 
   it('keeps legacy same-round activity unknown until a fresh confirmation round', async () => {
     seed([], renderReviewDocument('', carried(), 'add-widget', { round: 2 }));
-    const same = await execute({ cwd: CWD, findingsPath: FINDINGS, round: 2 });
-    expect(same.circuitBreaker?.tripped).toBe(true);
+    const before = vol.toJSON();
+    await expect(execute({ cwd: CWD, findingsPath: FINDINGS, round: 2 })).rejects.toBeInstanceOf(PrerequisiteError);
+    expect(vol.toJSON()).toEqual(before);
     expect(metrics().roundActivity).toBeUndefined();
     const next = await execute({ cwd: CWD, findingsPath: FINDINGS, round: 3 });
     expect(next.circuitBreaker?.tripped).toBe(false);
@@ -1680,7 +1920,7 @@ describe('review convergence activity and event recovery', () => {
   it('resolves the current event with an all-resolved snapshot while retaining history', async () => {
     await setup();
     put(carried().map(row => ({ ...row, status: 'fixed' })));
-    const result = await execute({ cwd: CWD, findingsPath: FINDINGS, round: 2 });
+    const result = await execute({ cwd: CWD, findingsPath: FINDINGS, round: 3 });
     expect(result.circuitBreaker).toMatchObject({ tripped: false, fixInducedRatio: 1 });
     expect(reduceEscalationHistory(log(), 3)).toMatchObject({ pending: null });
     expect(reduceEscalationHistory(log(), 3).events).toHaveLength(2);
@@ -1690,7 +1930,7 @@ describe('review convergence activity and event recovery', () => {
     const artifact = renderReviewDocument('', carried('major'), 'add-widget', { round: 2 });
     seed([], artifact.replace('| major |', `| ${severity} |`));
     for (const round of [3, 4]) {
-      const result = await execute({ cwd: CWD, findingsPath: FINDINGS, round });
+      const result = await execute({ cwd: CWD, findingsPath: FINDINGS, round, maxRounds: 4 });
       expect(result.circuitBreaker).toMatchObject({ tripped: true, fixInducedRatio: 1 });
       expect(metrics().roundActivity).toBe(false);
       expect(reduceEscalationHistory(log(), 3).pending).not.toBeNull();

@@ -21,7 +21,9 @@ import {
 import { trimTrailingNewlines } from './markdown-fences.js';
 import { EMPTY_TEST_FAILURE_STREAK, type TestFailureStreak } from '../types/cascade.js';
 import { recognizedEvidenceScope } from '../types/evidence-scope.js';
-import { CHANGE_EVIDENCE_SCOPE, EVIDENCE_SCOPE, FINGERPRINT_VERSION, type TestEvidenceIdentity, type QualityLogEntry } from '../types/change.js';
+import type { ScopedRound } from './review-scope.js';
+import { z } from 'zod';
+import { ReviewScopeSchema, CHANGE_EVIDENCE_SCOPE, EVIDENCE_SCOPE, FINGERPRINT_VERSION, type TestEvidenceIdentity, type QualityLogEntry } from '../types/change.js';
 import { canonicalDigest } from './escalation.js';
 import { PrerequisiteError } from '../types/errors.js';
 
@@ -417,6 +419,7 @@ export interface ReviewAttemptReceipt {
 }
 
 export interface ReviewMetrics {
+  scopes?: ScopedRound[];
   receipt?: ReviewAttemptReceipt;
   round?: number;
   roundActivity?: boolean;
@@ -469,6 +472,24 @@ function receiptFromAttributes(attrs: Record<string, string>): ReviewAttemptRece
   return Object.fromEntries(keys.map(key => [key, attrs[key]])) as unknown as ReviewAttemptReceipt;
 }
 
+const scopeHistory = z.array(z.tuple([z.number().int().positive(), ReviewScopeSchema])).min(1);
+
+function readScopes(attrs: Record<string, string>): ScopedRound[] | undefined {
+  if (attrs.scopes === undefined) return undefined;
+  let decoded: unknown;
+  try { decoded = JSON.parse(decodeToken(attrs.scopes)); } catch { return undefined; }
+  const parsed = scopeHistory.safeParse(decoded);
+  if (!parsed.success) return undefined;
+  const last = parsed.data.at(-1);
+  if (!last || String(last[0]) !== attrs.round || last[0] - last[1].in_loop !== Number(attrs.loop_base ?? 0)) return undefined;
+  let previous = 0;
+  for (const [round, scope] of parsed.data) {
+    if (round <= previous || scope.in_loop > round) return undefined;
+    previous = round;
+  }
+  return parsed.data.map(([round, scope]) => ({ round, ...scope }));
+}
+
 function metricsFromAttributes(attrs: Record<string, string>): ReviewMetrics {
   let trials: Record<string, (boolean | undefined)[]> | undefined;
   if (attrs.signatures) {
@@ -501,6 +522,7 @@ function metricsFromAttributes(attrs: Record<string, string>): ReviewMetrics {
     round: !isNaN(round as number) ? round : undefined,
     loopBase: loopBase !== undefined && !isNaN(loopBase) ? loopBase : undefined,
     provenanceDigest,
+    scopes: readScopes(attrs),
     lenses,
     trials,
     // Lenient: a malformed test field reads as absent here; the strict parser
@@ -551,7 +573,12 @@ export function parseReviewMetricsStrict(content: string): ReviewMetrics {
       'Restore the last CLI-written review.md before retrying',
     );
   }
-  return { ...metricsFromAttributes(attrs), receipt: receiptFromAttributes(attrs) };
+  const metrics = metricsFromAttributes(attrs);
+  if (attrs.scopes !== undefined && metrics.scopes === undefined) {
+    throw new PrerequisiteError('review.md carries malformed review scopes',
+      'Restore the last CLI-written review.md before retrying');
+  }
+  return { ...metrics, receipt: receiptFromAttributes(attrs) };
 }
 
 /** The bounded streak a metrics record carries; legacy records read as empty. */
@@ -602,6 +629,10 @@ export function renderReviewMetricsComment(metrics: ReviewMetrics): string {
   }
   if (metrics.loopBase !== undefined && metrics.loopBase > 0) {
     attrs.push(`loop_base="${metrics.loopBase}"`);
+  }
+  if (metrics.scopes?.length) {
+    const history = metrics.scopes.map(({ round, ...scope }) => [round, scope]);
+    attrs.push(`scopes="${encodeToken(JSON.stringify(history))}"`);
   }
   if (metrics.provenanceDigest) {
     attrs.push(`provenance="${metrics.provenanceDigest}"`);
@@ -717,6 +748,7 @@ export function renderReviewDocument(
           metrics.round === undefined || metrics.round === existingMetrics.round
             ? existingMetrics.roundActivity : undefined
         ),
+        scopes: metrics.scopes ?? existingMetrics.scopes,
         loopBase: metrics.loopBase ?? existingMetrics.loopBase,
         provenanceDigest: metrics.provenanceDigest ?? existingMetrics.provenanceDigest,
         lenses: metrics.lenses ?? existingMetrics.lenses,

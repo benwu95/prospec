@@ -79,7 +79,7 @@ export function captureChangeMetadata(metadataPath: string, changeName: string) 
   return { ...parseChangeMetadata(values.metadata, metadataPath, changeName), recheck };
 }
 
-function parseChangeMetadata(source: string, metadataPath: string, changeName: string) {
+export function parseChangeMetadata(source: string, metadataPath: string, changeName: string) {
   const doc = parseYamlDocument(source, metadataPath);
   const metadata = assertValidChangeMetadata(doc.toJS(), changeName);
   const bindings = new Map<Alias, Node | undefined>();
@@ -237,6 +237,7 @@ export function buildOrderedQualityLogEntry(entry: NewQualityLogEntry): Record<s
   if (parsed.criticals_fixed !== undefined) ordered.criticals_fixed = parsed.criticals_fixed;
   if (parsed.majors !== undefined) ordered.majors = parsed.majors;
   if (parsed.round !== undefined) ordered.round = parsed.round;
+  if (parsed.review_scope !== undefined) ordered.review_scope = parsed.review_scope;
   if (parsed.verifier_verdict !== undefined) ordered.verifier_verdict = parsed.verifier_verdict;
   if (parsed.audited_option !== undefined) ordered.audited_option = parsed.audited_option;
   if (parsed.audited_plan_digest !== undefined) ordered.audited_plan_digest = parsed.audited_plan_digest;

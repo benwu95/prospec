@@ -31,6 +31,22 @@ describe('verify-record metadata publication milestones', () => {
     } finally { release.mockRestore(); }
   });
 
+  it('never publishes metadata from a transient parse-only read', async () => {
+    seed();
+    const original = fs.readFileSync;
+    let reads = 0;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, options) => {
+      const bytes = original(file, options);
+      if (file === META && ++reads === 5) return bytes + 'transient: true\n';
+      return bytes;
+    });
+    try {
+      const result = await execute({ cwd: CWD, judgmentDimensions: judgment(), warnings: [] }).catch(e => e);
+      expect(String(vol.readFileSync(META, 'utf8'))).not.toContain('transient: true');
+      if (result instanceof Error) expect(result.message).toMatch(/changed|moved/);
+    } finally { spy.mockRestore(); }
+  });
+
   it('retains acceptance when claim cleanup fails after metadata publication without claiming evidence I/O', async () => {
     seed();
     const release = vi.spyOn(fs.promises, 'rmdir').mockRejectedValueOnce(new Error('controlled claim release failure'));

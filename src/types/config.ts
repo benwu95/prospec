@@ -246,8 +246,14 @@ const KnowledgeSchema = z.object({
   size_ratchet: z.unknown().optional(),
 }).optional();
 
+export const REVIEW_ROUNDS_MIN = 1;
+export const REVIEW_ROUNDS_MAX = 5;
+export const ReviewLimitSchema = z.number().int().min(REVIEW_ROUNDS_MIN).max(REVIEW_ROUNDS_MAX);
+export const FullLensRoundsSchema = ReviewLimitSchema.default(2);
+
 const WorkflowSchema = z
   .object({
+    max_full_lens_rounds: z.unknown().optional(),
     max_station_retries: z.number().optional(),
     // Shape-agnostic on purpose: a mistyped value (a bare scalar, a map) must not
     // fail the whole config; `resolvePauseAt` validates it and names the bad value.

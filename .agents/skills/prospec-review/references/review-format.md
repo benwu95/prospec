@@ -25,7 +25,7 @@ A critical must be one of:
 
 ### minor — required in a critical or major fix batch
 
-- Style, naming, formatting, speculative risk or already-handled concerns stay **unfiled**. Filed minors are recorded, never block review on their own and never affect the verify grade. If a critical or major requires a fix, you must fix every unresolved minor in that batch before full-lens re-review. When only minors remain, list them and stop without edits.
+- Style, naming, formatting, speculative risk or already-handled concerns stay **unfiled**. Filed minors are recorded, never block review on their own and never affect the verify grade. If a critical or major requires a fix, you must fix every unresolved minor in that batch before re-review. When only minors remain, list them and stop without edits.
 
 ---
 
@@ -33,17 +33,36 @@ A critical must be one of:
 
 A class predicate describes the failure mode's structure rather than a list of quoted instance strings.
 
-Only statuses fixed, verified, not-found, dropped, invalid resolve a row (trim and lowercase, otherwise unresolved). Escalate unknown unresolved severity.
+Only statuses fixed, verified, not-found, dropped, invalid resolve a row (trim and lowercase, otherwise unresolved). Deferred majors still block. Escalate unknown unresolved severity.
 
 Apply only concrete local drop-in fixes, minors included. Escalate architectural, broad or ambiguous required fixes. Check majors against source. Only criticals require independent confirmation (run `repro`, read cited code) and a fail-then-pass mutation-verified regression test (pin) before fixing. With no mutation tool show red before and green after. Run the full suite after each fix and roll back failing fixes.
 
 ---
 
+## Review Scope
+
+Default to full review of the cumulative diff. In either scope prefer fresh minimal context, apply every mandatory lens and let regression tests guard pinned findings.
+
+Focused review requires this loop's full prefix from `prospec status` (`workflow.max_full_lens_rounds`, default 2). First reconstruct the entire fix batch. Require bounded impact in one known module. Verify contracts are unchanged and inspect every companion for purely mechanical stamps or generated counts. Record its basis individually. If uncertain, run full.
+
+Pass `--focus <file>` for focused review only. The orchestrator declares each batch path once (project-relative), apart from findings. List all affected functions. Reuse the class predicates and ripple checks from the fix step. No separate delegate is needed for this declaration. The CLI checks the prior receipt, full prefix, updates for all unresolved IDs, paths and module map. If ineligible, run a full review without the flag. Never relabel findings.
+
+```json
+{
+  "changes": [{"path":"src/parser.ts","functions":["parse"]}],
+  "companions": [{"path":"README.md","kind":"count","evidence":"Only generated test total changed"}],
+  "bounded": true, "contract_changed": false,
+  "predicate": "Check every unescaped delimiter",
+  "ripple": "Checked tokenize caller"
+}
+```
+
+---
+
 ## review.md Format
 
-Persisted at `.prospec/changes/{name}/review.md`, cumulative across rounds. The table is
-**CLI-written**: emit each round's findings as JSON and run `prospec review merge --findings <file> --lenses <lens,lens,…> [--round <n>]`
-— never hand-edit the table. Canonical shape the CLI renders:
+Cumulative `.prospec/changes/{name}/review.md` is **CLI-written**. Run `prospec review merge --findings <file> --lenses <lens,lens,…> [--round <n>] [--focus <file>]`
+and never hand-edit the table.
 
 ```markdown
 # Review Findings: {change-name}
@@ -64,35 +83,28 @@ read foo.ts:38-46 — the `<=` bound overruns when n === len.
 <!-- prospec:evidence-section-end -->
 ```
 
-- **`Repro` uses the project's own test command** — the one
-  [`project-test-runner.md`](project-test-runner.md) resolves; `<project test command>` in the
-  example above is a placeholder, never literal text; `<pin selector>` stands for that runner's own
-  test-selection syntax (a name filter, a path, a marker) — the example commits to no framework's flags.
+- **`Repro` uses the project's own test command** per [`project-test-runner.md`](project-test-runner.md). Replace `<project test command>` and `<pin selector>` with that runner and its test-selection syntax.
 - **Storage**: Findings carry the original `repro`; `Repro (JSON)` stores its JSON string with table pipe escaping. The CLI digest uses the decoded command; terminal sanitization still applies. An empty cell means absent; boundary whitespace and backslashes survive carry-forward. Legacy `Repro` retains prior parsing. Invalid/non-string/empty/multiline JSON values and duplicate/mixed repro headers refuse. Readers and writers need CLI builds supporting this header; historical trimmed data cannot be recovered.
 - **Two surfaces carry the finding's evidence half.** Prose lives in marker-anchored `## Evidence`, keyed by `id`. Both are cumulative: a round that re-reports a finding without them keeps what the artifact holds. A round with no evidence writes no section at all. Optional author notes go below the closing marker; artifact generation follows `prospec review merge`. [`delegated-evidence-format.md`](delegated-evidence-format.md) owns payload, `repro` forms and relayed-field ceilings.
 
-- **Origin column** stores the first detection's integer `origin_round`; updates and carry-forward preserve it. In later rounds, origins after the loop's first round feed fix-induced defect density.
-- **Full-Lens Re-Review Default**: always cover the cumulative diff, normally in fresh minimal context (diff, lenses, pinned findings). Regression tests mechanically guard pinned findings.
+- **Origin column** retains the first detection round (`origin_round`) for fix-induced density.
 
 - **Summary and evidence prose follow the artifact language** for `.prospec/changes/**`. Paths, identifiers, APIs, `Repro` commands and Severity/Lens/Status enums stay English. The CLI preserves payload language.
 - **A claim of mutation verification must name the mutations.** Its Summary names each mutation and whether it turned the test red; an unnamed set is indistinguishable from none. This governs the reviewer's output, not the change.
 - **Refuting a claim takes a counterexample inside its subject's existing definition** in the project's documents and Feature Specs. This governs the reviewer's output, not the change.
 - **Identity is the reviewer-supplied `id`**: reuse it for the same finding despite shifted lines; the CLI never infers identity from the Location string. An id no existing row carries **opens a new row**, the one exception is a row carrying no id at all, which it adopts. Id-less input keys by location+lens against rows that **predate this round**, each claimable once in table order, excluding rows named by another input id. **two id-less findings you file at one Location in one round stay two rows**; withholding an id loses cross-round tracking, not the row.
-- CLI bookkeeping merges by identity, preserves **origin round tracking**, takes **severity as the maximum**, and keeps rows **carried forward** as anchors (resolved items are not re-raised), preserving surrounding prose.
-- Round counting and circuit breakers are CLI-owned; [`circuit-breaker.md`](circuit-breaker.md) owns stopping rules. Reports carry `round`, `criticals_found` / `criticals_fixed` / `majors` and `fix_induced_ratio`.
+- CLI merges by identity with **origin round tracking**, **severity as the maximum**, rows **carried forward** and surrounding prose preserved. Do not re-raise resolved items.
+- CLI owns rounds and stops per [`circuit-breaker.md`](circuit-breaker.md). Reports carry `round`, `criticals_found` / `criticals_fixed` / `majors` and `fix_induced_ratio`.
 
-- **Test-failure metrics** (CLI-owned, same comment): `test_failures` + bounded `test_failure_ids` —
-  distinct failed attempts observed by `prospec review merge` in a row (absent = zero; a replayed id
-  never counts twice; a fresh certified green clears both; exemptions and loop rollover do not). Only
-  observed attempts count. The CLI persists escalation events before rechecking and splicing metrics; failed event writes change no metrics. Follow `prospec review merge` for refusal outcomes, including any persisted exemption WARN.
+- **Test-failure metrics**: `test_failures` + bounded `test_failure_ids` count only distinct consecutive failures observed by `prospec review merge` (absent = zero). Only fresh green resets both, even across loops and exemptions. The CLI saves escalation events before rechecking and splicing metrics. Failed event writes leave metrics intact. Follow `prospec review merge` for refusal outcomes, including any persisted exemption WARN.
 
 ---
 
 ## Round Activity
 
-- **Meaning**: CLI-owned `round_activity="true|false"` accompanies a valid positive safe integer `round`. A new row, a resolved→unresolved transition or a severity increase sets activity, using the same identity merge loop. Later updates in the same payload or round cannot erase it. Unchanged re-reports and location/prose edits alone are inactive.
-- **Persistence**: new rounds initialize from merge activity; same-round true is sticky, false changes only on activity, and absent legacy activity stays unknown, never false by omission. A later round can establish false. Strict reads reject invalid values or missing rounds; lenient reads never convert invalid values to false.
-- **Receipt integrity**: metrics rendering, failure-only splices, receipt normalization and artifact digests preserve activity. Matching artifact-only repair and current accepted replay reuse the saved value; new same-round requests accumulate activity. An older accepted replay never replaces newer artifacts or metadata. Activity covers observed updates only; full review remains required.
+- **Meaning**: CLI-owned `round_activity="true|false"` accompanies a valid positive safe integer `round`. Merge records any new row, resolved→unresolved transition or severity increase. Later updates in the same payload or round cannot erase activity. Repeats or location/prose edits alone are inactive.
+- **Persistence**: Each round starts from merge activity. Within it true is sticky, false changes only on activity and absent legacy activity stays unknown, never false by omission. Strict reads reject invalid values or missing rounds. Lenient reads never infer false from errors.
+- **Receipt integrity**: metrics rendering, failure-only splices, receipt normalization and artifact digests preserve activity. Matching artifact-only repair and current accepted replay reuse saved activity. Same-round requests accumulate it. An older accepted replay never replaces newer artifacts or metadata. Observed activity cannot authorize focused review.
 
 ---
 

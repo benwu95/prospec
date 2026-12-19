@@ -72,12 +72,14 @@ describe('review convergence guidance', () => {
       const [cap, , , stop] = text.split(/^### \d+\. /m).slice(1);
       expect(cap).toContain('At or above the effective threshold, unresolved `CRITICAL` findings stop automation.');
       expect(cap).toContain('If an unresolved major alone blocks review at the cap, the skill stops for human action without inventing a CLI trip.');
+      expect(cap).toContain('The CLI blocks a new round until an explicit `--max-rounds` covers it.');
+      expect(cap).toContain('A same-round correction retaining unresolved majors preserves that stop.');
       expect(stop).toContain('**Zero Delta**: Stop when the prior round required critical fixes and the fix round leaves none resolved, never a major-only batch.');
       expect(stop).toContain('**Suite Regression**: Any fix turns previously passing unrelated tests red (immediately reverted).');
       expect(stop).toContain('Confirmed criticals require a fail-then-pass mutation-verified test pin before fix application');
     };
     check(dimensions);
-    for (const clause of ['at the cap', 'without inventing a CLI trip', 'Stop when', 'never a major-only batch', 'Any fix']) {
+    for (const clause of ['at the cap', 'without inventing a CLI trip', 'explicit `--max-rounds`', 'preserves that stop', 'Stop when', 'never a major-only batch', 'Any fix']) {
       const changed = dimensions.replace(clause, 'always');
       expect(changed).not.toBe(dimensions);
       expect(() => check(changed)).toThrow();

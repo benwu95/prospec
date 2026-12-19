@@ -1,3 +1,4 @@
+import { describeReviewRound } from '../../types/change.js';
 import { formatPremiseNotice } from './premise-output.js';
 import { formatEscalationDecision, formatEscalationHistoryLines } from './error-output.js';
 import pc from 'picocolors';
@@ -88,6 +89,10 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
       `${pc.green('●')} ${sanitizeTerminal(change.name)}  ${pc.dim(`[${change.scale}]`)}`,
     );
     console.log(`  status:  ${pc.cyan(change.status)} (completed station: ${change.current})`);
+    if (change.review) {
+      const history = change.review.rounds.map(describeReviewRound);
+      console.log(`  review:  prefix=${change.review.fullLensRounds}${history.length ? ' · ' + history.join(' · ') : ''}`);
+    }
     if (change.evidenceScope) console.log(`  ${formatEvidenceScope(change.evidenceScope)}`);
     if (change.issue !== undefined) {
       console.log(`  issue:   ${sanitizeTerminal(change.issue)}`);

@@ -459,12 +459,155 @@ describe('CLI E2E — station commands', () => {
       fs.writeFileSync(file, JSON.stringify([{ ...finding, status: 'not-found' }]));
       expect((await runCli(merge(5))).exitCode).toBe(1);
       expect((await grant('prospec-review')).exitCode).toBe(0);
+      const before = imageOf(dir);
+      for (const args of [merge(6), ['review', 'merge', '--findings', file]]) {
+        const sixth = await runCli([...args, '--json']);
+        expect(sixth.exitCode, args.join(' ')).toBe(1);
+        expect(JSON.parse(sixth.stderr).error.suggestion).toContain('only same-round corrections');
+        expect(imageOf(dir)).toEqual(before);
+        expect((await status()).escalationHistory.grants.at(-1)).toMatchObject({
+          event_id: 'review:6', consumed_by: null,
+        });
+      }
       const corrected = await runCli([...merge(5), '--json']);
       expect(corrected.exitCode, corrected.stderr).toBe(0);
       expect(JSON.parse(corrected.stdout).circuitBreaker).toMatchObject({ reviewRounds: 5, tripped: false });
       const resolved = (await status()).escalationHistory;
       expect(resolved.pending).toBeNull();
       expect(resolved.grants.at(-1)).toMatchObject({ event_id: 'review:6', consumed_by: expect.any(String) });
+    });
+
+    it.each(['explicit', 'inferred'])('refuses an %s sixth round with only a carried major', async mode => {
+      const dir = await initChange();
+      const file = path.join(dir, 'findings.json');
+      const merge = ['review', 'merge', '--findings', file, '--max-rounds', '5'];
+      fs.writeFileSync(file, JSON.stringify([{ id: 'M', severity: 'major', location: 'm:1', lens: 'correctness', summary: 'major' }]));
+      for (let round = 1; round <= 5; round++) {
+        const result = await runCli([...merge, '--json', ...(mode === 'explicit' ? ['--round', String(round)] : [])]);
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(JSON.parse(result.stdout)).toMatchObject({ round: { roundNumber: round }, circuitBreaker: { tripped: false } });
+        expect((await runCli(['change', 'log', '--skill', 'prospec-review', '--result', 'WARN'])).exitCode).toBe(0);
+        fs.writeFileSync(file, '[]');
+      }
+      const before = imageOf(dir);
+      const sixth = await runCli([...merge, ...(mode === 'explicit' ? ['--round', '6'] : [])]);
+      expect(sixth.exitCode).toBe(1);
+      expect(sixth.stderr).toContain('only same-round corrections');
+      expect(imageOf(dir)).toEqual(before);
+    });
+
+    it('keeps the major-only stop through corrections until the next round explicitly raises the limit', async () => {
+      const dir = await initChange();
+      const file = path.join(dir, 'findings.json');
+      const merge = ['review', 'merge', '--findings', file];
+      const finding = { id: 'M', severity: 'major', location: 'm:1', lens: 'correctness', summary: 'major' };
+      fs.writeFileSync(file, JSON.stringify([finding]));
+      const initial = await runCli([...merge, '--max-rounds', '1']);
+      expect(initial.exitCode, initial.stderr).toBe(0);
+      expect.soft(initial.stdout).toContain('--max-rounds');
+      fs.writeFileSync(file, '[]');
+      for (const flags of [[], ['--max-rounds', '3']]) {
+        const correction = await runCli([...merge, '--round', '1', ...flags, '--json']);
+        expect(correction.exitCode, correction.stderr).toBe(0);
+        expect.soft(JSON.parse(correction.stdout)).toMatchObject({
+          round: { majors: 0 }, reviewScope: { in_loop: 1, limit: 1, major_stop: true },
+        });
+      }
+      expect((await runCli(['change', 'log', '--skill', 'prospec-review', '--result', 'WARN'])).exitCode).toBe(0);
+      fs.writeFileSync(file, JSON.stringify([{ ...finding, status: 'fixed' }]));
+      const before = imageOf(dir);
+      for (const flags of [[], ['--round', '2', '--max-rounds', '1']]) {
+        const refused = await runCli([...merge, ...flags]);
+        expect(refused.exitCode).toBe(1);
+        expect(refused.stderr).toContain('--max-rounds');
+        expect(imageOf(dir)).toEqual(before);
+      }
+      const raised = await runCli([...merge, '--max-rounds', '2', '--json']);
+      expect(raised.exitCode, raised.stderr).toBe(0);
+      expect(JSON.parse(raised.stdout).reviewScope).toMatchObject({ in_loop: 2, limit: 2, major_stop: false });
+    });
+
+    function setReviewPrefix(rounds: number) {
+      const file = path.join(tmpDir, '.prospec.yaml');
+      const config = parseDocument(fs.readFileSync(file, 'utf8'));
+      config.setIn(['workflow', 'max_full_lens_rounds'], rounds);
+      fs.writeFileSync(file, config.toString());
+    }
+
+    it.each([2, 1])('admits focused review after a full-review prefix of %i and exposes the history in status', async prefix => {
+      const dir = await initChange();
+      if (prefix === 1) setReviewPrefix(prefix);
+      fs.writeFileSync(path.join(tmpDir, 'prospec/ai-knowledge/module-map.yaml'),
+        'modules:\n  - name: lib\n    paths: [src/lib]\n    keywords: [lib]\n');
+      const file = path.join(dir, 'findings.json');
+      const focus = path.join(dir, 'focus.json');
+      const merge = ['review', 'merge', '--findings', file];
+      const finding = { id: 'M', severity: 'major', location: 'src/lib/parse.ts:1', lens: 'correctness', summary: 'missing trim' };
+      const judgment = {
+        changes: [{ path: 'src/lib/parse.ts', functions: ['parse'] }],
+        companions: [{ path: 'prospec/ai-knowledge/module-map.yaml', kind: 'stamp', evidence: 'Only last_verified changed' }],
+        bounded: true, contract_changed: false, predicate: 'Untrimmed fields', ripple: 'Checked the unchanged importer',
+      };
+      fs.writeFileSync(file, JSON.stringify([finding]));
+      fs.writeFileSync(focus, JSON.stringify(judgment));
+      const history = [];
+      for (let round = 1; round <= prefix; round++) {
+        const args = [...merge, '--round', String(round)];
+        const before = imageOf(dir);
+        const early = await runCli([...args, '--focus', focus, '--json']);
+        expect(early.exitCode).toBe(1);
+        expect(early.stderr).not.toContain('unknown option');
+        expect(JSON.parse(early.stderr).error.suggestion).toMatch(/full/i);
+        expect(imageOf(dir)).toEqual(before);
+        const full = await runCli([...args, '--json']);
+        expect(full.exitCode, full.stderr).toBe(0);
+        const scope = { mode: 'full', prefix, in_loop: round, limit: 3, major_stop: false };
+        expect(JSON.parse(full.stdout).reviewScope).toEqual(scope);
+        history.push({ round, ...scope });
+      }
+      fs.writeFileSync(file, JSON.stringify([{ ...finding, status: 'fixed' }]));
+      const next = [...merge, '--round', String(prefix + 1), '--focus', focus];
+      fs.writeFileSync(focus, JSON.stringify({ ...judgment, contract_changed: true }));
+      const before = imageOf(dir);
+      const unsafe = await runCli(next);
+      expect(unsafe.exitCode).toBe(1);
+      expect(unsafe.stderr).toMatch(/full/i);
+      expect(imageOf(dir)).toEqual(before);
+      fs.writeFileSync(focus, JSON.stringify(judgment));
+      const focused = await runCli(next);
+      expect(focused.exitCode, focused.stderr).toBe(0);
+      expect(focused.stdout).toContain('focused');
+      const accepted = imageOf(dir);
+      const replay = await runCli([...next, '--json']);
+      expect(replay.exitCode, replay.stderr).toBe(0);
+      const scope = {
+        mode: 'focused', prefix, in_loop: prefix + 1, limit: 3, major_stop: false,
+        files: 1, companions: 1, focus_digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      };
+      expect(JSON.parse(replay.stdout)).toMatchObject({ replay: true, reviewScope: scope });
+      const status = await runCli(['status', '--json']);
+      expect(JSON.parse(status.stdout).changes[0].review).toEqual({
+        fullLensRounds: prefix, rounds: [...history, { round: prefix + 1, ...scope }],
+      });
+      const text = await runCli(['status']);
+      expect(text.stdout).toContain(`prefix=${prefix}`);
+      expect(text.stdout).toContain('#1 full');
+      expect(text.stdout).toContain(`#${prefix + 1} focused`);
+      expect(imageOf(dir)).toEqual(accepted);
+    });
+
+    it('diagnoses an invalid full-review prefix in status and merge without writing', async () => {
+      const dir = await initChange();
+      const file = path.join(dir, 'findings.json');
+      fs.writeFileSync(file, '[]');
+      setReviewPrefix(6);
+      const before = imageOf(dir);
+      for (const args of [['status'], ['review', 'merge', '--findings', file]]) {
+        const result = await runCli(args);
+        expect.soft(result.exitCode).toBe(1);
+        expect.soft(result.stderr).toContain('workflow.max_full_lens_rounds');
+        expect(imageOf(dir)).toEqual(before);
+      }
     });
 
     it('keeps a major-only cap out of CLI trips and clean certification', async () => {

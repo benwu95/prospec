@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REVIEW_ROUNDS_MAX, ReviewLimitSchema } from './config.js';
 import {
   ESCALATION_STATIONS, ESCALATION_TRIGGERS, type ChangeScale,
   type EscalationHistory, type EscalationStation, type EscalationTrigger,
@@ -25,8 +26,7 @@ export type OscillationRecord = z.infer<typeof OscillationRecordSchema>;
  * The inclusive bound on review/fix rounds. Single source shared by the config
  * schema, the CLI `--max-rounds` parser, and the rendered review guidance.
  */
-export const REVIEW_ROUNDS_MIN = 1;
-export const REVIEW_ROUNDS_MAX = 5;
+export { REVIEW_ROUNDS_MIN, REVIEW_ROUNDS_MAX } from './config.js';
 export const REVIEW_LIMIT_GUIDANCE = `A grant covers one accepted attempt within the loop limit. At in-loop round ${REVIEW_ROUNDS_MAX}, use only same-round corrections under normal gates, even with a grant. If another round is needed there, re-scope or abandon.`;
 
 /**
@@ -34,7 +34,7 @@ export const REVIEW_LIMIT_GUIDANCE = `A grant covers one accepted attempt within
  */
 export const CircuitBreakerConfigSchema = z.object({
   /** Maximum review/fix rounds allowed before tripping (default 3, max REVIEW_ROUNDS_MAX). */
-  maxReviewRounds: z.number().int().min(REVIEW_ROUNDS_MIN).max(REVIEW_ROUNDS_MAX).default(3),
+  maxReviewRounds: ReviewLimitSchema.default(3),
   /** Maximum allowed alternating flips before tripping (default 2, e.g. fail -> pass -> fail). */
   maxOscillationFlips: z.number().int().min(1).default(2),
   /** Maximum allowed fix-induced ratio before tripping in rounds > 1 (default 0.5). */

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { EscalationError, MetadataWriteError, PrerequisiteError, TestGateError } from '../types/errors.js';
 import {
   ReviewFindingsInputSchema,
+  ReviewFocusSchema,
   REVIEW_RESOLVED_STATUSES,
   REVIEW_MERGE_TEST_EVIDENCE_POLICY,
   hasReviewStatus,
@@ -38,22 +39,23 @@ import {
 import {
   appendQualityLogEntry,
   appendTestGateWarning,
-  readChangeMetadata,
+  parseChangeMetadata,
   writeChangeMetadataDoc,
   upsertReviewRoundEntry,
-  isReviewCloseEntry,
 } from '../lib/change-metadata.js';
-import { readConfig, resolveConfigPath, resolveMaxStationRetries, resolveScopedTestCommand, validateConfig } from '../lib/config.js';
+import { parseModuleMap, readModuleMapRaw } from '../lib/knowledge-reader.js';
+import { refuseFocus, resolveFullLensRounds, resolveReviewRound, reviewHistory, validateFocus } from '../lib/review-scope.js';
+import { resolveBasePaths, readConfig, resolveConfigPath, resolveMaxStationRetries, resolveScopedTestCommand, validateConfig } from '../lib/config.js';
 import { resolveLanguageScope } from '../lib/language-policy.js';
 import { stringifyYamlDocument } from '../lib/yaml-utils.js';
 import { todayIso } from '../lib/date-utils.js';
 import { assessCurrentTestEvidence } from '../lib/drift-assessment.js';
-import { computeChangeDigest, computeDeltaSpecDigest, selectionTier } from '../lib/drift-sources.js';
+import { moduleAttributor, computeChangeDigest, computeDeltaSpecDigest, selectionTier } from '../lib/drift-sources.js';
 import { ReviewCircuitBreaker } from '../lib/review-circuit-breaker.js';
 import type { Document } from 'yaml';
-import { REVIEW_LIMIT_GUIDANCE, REVIEW_ROUNDS_MAX, type CircuitBreakerState } from '../types/cascade.js';
+import { DEFAULT_CIRCUIT_BREAKER_CONFIG, type CircuitBreakerState } from '../types/cascade.js';
 import { admitEscalation, canonicalAttemptId, canonicalDigest, escalationFailureDetails, escalationTransitions, legacyEscalationRecords, projectEscalationReport, reduceEscalationHistory } from '../lib/escalation.js';
-import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type ReviewAttemptInputs, type ChangeMetadata, type GateResult } from '../types/change.js';
+import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, type ReviewAttemptInputs, type ChangeMetadata, type ReviewScope, type GateResult } from '../types/change.js';
 import { canonicalizeDeclaredLenses } from '../lib/lens-yield.js';
 import { resolveChange } from './change-resolver.js';
 
@@ -72,13 +74,14 @@ export interface ReviewMergeOptions {
   quiet?: boolean;
   /** Path to this round's findings JSON (an array of findings). */
   findingsPath: string;
-  /** In-loop review round (starts at 1 on every entry into review). Omitted: the
-   *  merge re-runs the round review.md records until `prospec change log` has
-   *  closed it, then opens the next one. Explicit: that round or the next one. */
+  focusPath?: string;
+  /** Certified re-entry starts at 1. With no recorded round, an explicit start
+   *  may use any in-loop round within the limit. Otherwise specify the current
+   *  or next round, or omit to rerun the current round until it closes. */
   round?: number;
   /** Maximum allowed fix-induced ratio in round > 1 before tripping (default 0.5). */
   maxFixInducedRatio?: number;
-  /** In-loop round threshold for unresolved criticals. */
+  /** In-loop round threshold for unresolved criticals or majors. */
   maxRounds?: number;
   /** Maximum allowed oscillation flips before tripping (default 2). */
   maxFlips?: number;
@@ -107,6 +110,7 @@ export interface ReviewRoundStats extends ReviewRoundCounts {
 
 export interface ReviewMergeResult {
   replay?: boolean;
+  reviewScope?: ReviewScope;
   changeName: string;
   reviewPath: string;
   /** Cumulative table size after the merge. */
@@ -160,10 +164,12 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const configPath = resolveConfigPath(cwd);
   const inputSnapshot = captureFileInputs({
     findings: options.findingsPath, config: configPath,
+    ...(options.focusPath !== undefined && { focus: options.focusPath }),
     proposal: path.join(changeDir, 'proposal.md'), deltaSpec: path.join(changeDir, 'delta-spec.md'),
   });
   const configBytes = inputSnapshot.values.config;
   const parsedConfig = configBytes == null ? null : validateConfig(configBytes, configPath);
+  const prefix = resolveFullLensRounds(parsedConfig);
   const retryBound = resolveMaxStationRetries(parsedConfig);
   // Review merge alone accepts scoped evidence (REQ-LIB-118); a refusal then
   // names the scoped re-record beside the full one.
@@ -171,7 +177,27 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   // Consuming a ticket changes its lifecycle fields, not the delegated input.
   const delegationInputs = () => canonicalDigest(delegationAttemptInputs(readTickets(changeDir, 'settle'), 'review'));
   const delegationDigest = delegationInputs();
-  const inputsStable = () => inputSnapshot.recheck() && delegationInputs() === delegationDigest;
+  const focus = options.focusPath === undefined ? undefined : (() => {
+    let raw: unknown;
+    try { raw = JSON.parse(inputSnapshot.values.focus ?? ''); }
+    catch { return refuseFocus('missing or invalid --focus JSON'); }
+    const parsed = ReviewFocusSchema.safeParse(raw);
+    if (!parsed.success) refuseFocus(`invalid --focus declaration (${parsed.error.issues.map(i => i.path.join('.')).join(', ')})`);
+    if (!parsedConfig) refuseFocus('missing project configuration');
+    const { knowledgePath } = resolveBasePaths(parsedConfig, cwd);
+    const map = readModuleMapRaw(knowledgePath);
+    if (map === null) refuseFocus('missing module-map.yaml');
+    let modules;
+    try { modules = parseModuleMap(map, cwd); }
+    catch { return refuseFocus('invalid module-map.yaml'); }
+    return {
+      data: parsed.data, attribute: moduleAttributor(modules, 'unique'),
+      digest: canonicalDigest({ focus: parsed.data, map }),
+      recheck: () => readModuleMapRaw(knowledgePath) === map,
+    };
+  })();
+  const inputsStable = () => inputSnapshot.recheck() && delegationInputs() === delegationDigest &&
+    (!focus || focus.recheck());
 
   if (!fs.existsSync(options.findingsPath)) {
     throw new PrerequisiteError(
@@ -181,7 +207,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   }
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(fs.readFileSync(options.findingsPath, 'utf-8'));
+    parsedJson = JSON.parse(inputSnapshot.values.findings ?? '');
   } catch {
     throw new PrerequisiteError(
       `Findings file is not valid JSON: ${options.findingsPath}`,
@@ -220,25 +246,15 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
 
   const reviewPath = path.join(cwd, '.prospec', 'changes', changeName, 'review.md');
   const metadataPath = path.join(cwd, '.prospec', 'changes', changeName, 'metadata.yaml');
-  let priorReviewRounds = 0;
   let metadata: ChangeMetadata | undefined;
   let metadataDoc: Document | undefined;
   let metadataBytes: Buffer | undefined;
   if (fs.existsSync(metadataPath)) {
     try {
       metadataBytes = fs.readFileSync(metadataPath);
-      const read = readChangeMetadata(metadataPath, changeName);
+      const read = parseChangeMetadata(metadataBytes.toString('utf8'), metadataPath, changeName);
       metadata = read.metadata;
       metadataDoc = read.doc;
-
-      // Only completed review rounds count — the test gate's exemption WARN is
-      // written under its own producer label precisely so it never lands here.
-      // Merge-written round counts carry `round` and are ignored so a re-merge stays on this round;
-      // only round-less close entries count as closed rounds (shared predicate, single source).
-      const reviewEntries = (metadata.quality_log ?? []).filter(
-        isReviewCloseEntry,
-      );
-      priorReviewRounds = reviewEntries.length;
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw err;
@@ -252,27 +268,24 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const docMetrics = parseReviewMetricsStrict(existingContent);
   const { rows } = parseReviewDocument(existingContent);
 
-  const provenanceDigest = metadata?.review_provenance?.digest;
-  const loopClosedSinceLastMerge =
-    provenanceDigest !== undefined && provenanceDigest !== docMetrics.provenanceDigest;
-  const loopBase = loopClosedSinceLastMerge
-    ? (docMetrics.round ?? priorReviewRounds)
-    : (docMetrics.loopBase ?? 0);
-
-  const loggedRounds = priorReviewRounds;
-  if (options.round !== undefined && docMetrics.round !== undefined) {
-    const recordedInLoop = loopClosedSinceLastMerge ? 0 : docMetrics.round - loopBase;
-    if (options.round < recordedInLoop || options.round > recordedInLoop + 1) {
-      throw new PrerequisiteError(
-        `--round ${options.round} is out of sequence: review.md records in-loop round ${recordedInLoop}`,
-        recordedInLoop === 0
-          ? 'A new review loop starts at --round 1'
-          : recordedInLoop >= REVIEW_ROUNDS_MAX
-            ? REVIEW_LIMIT_GUIDANCE
-            : `Pass --round ${recordedInLoop} to re-run the current round or --round ${recordedInLoop + 1} to open the next one`,
-      );
-    }
+  const log = metadata?.quality_log ?? [];
+  const latest = log.findLast(entry => entry.skill === 'prospec-review' && entry.accepted);
+  const receipt = docMetrics.receipt;
+  const accepted = receipt && latest?.attempt_id === receipt.attempt_id ? latest.accepted : undefined;
+  const recordedScopes = reviewHistory(log);
+  // A pending artifact can be ahead of metadata until its matching request repairs it.
+  if ((accepted || !receipt) && canonicalDigest(recordedScopes) !== canonicalDigest(docMetrics.scopes ?? [])) {
+    throw new PrerequisiteError('Review scope history differs from the recorded rounds',
+      'Restore the last CLI-written review.md and metadata.yaml before retrying');
   }
+  const provenanceDigest = metadata?.review_provenance?.attempt_id ?? metadata?.review_provenance?.digest;
+  const { loopBase, loopClosedSinceLastMerge, finalRoundNumber, inLoopRound, sameRound, previous } =
+    resolveReviewRound(docMetrics, rows, log, provenanceDigest, options.round, options.maxRounds);
+  if (receipt && !accepted && !sameRound) {
+    throw new PrerequisiteError('Review receipt has no matching latest acceptance',
+      'Repair the pending merge with its original request before opening another full round');
+  }
+  const baseRound = loopBase + 1;
   // Test gate (REQ-LIB-080 / REQ-CLI-028) — after every pre-existing input and
   // round refusal (those write nothing), before any merge. The TARGET's live
   // facts decide; a refusal's only permitted write is the bounded test-failure
@@ -300,7 +313,6 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
       warningRecorded,
     });
 
-  const log = metadata?.quality_log ?? [];
   const history = reduceEscalationHistory(log, retryBound);
   if (decision.verdict === 'refuse') {
     if (!inputsStable() || !assessment.recheck() || !reviewBytesStable() || !metadataBytesStable()) throw unstable(false);
@@ -364,28 +376,6 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     throw refusal(decision.reason);
   }
 
-  let roundNumber: number;
-  if (options.round !== undefined) {
-    roundNumber = loopBase + options.round;
-  } else if (loopClosedSinceLastMerge) {
-    roundNumber = loopBase + 1;
-  } else if (docMetrics.round !== undefined) {
-    // A round is closed by `prospec change log`, never by the merge itself, so a
-    // merge re-run before the log stays on the recorded round (byte-idempotent).
-    roundNumber = loggedRounds >= docMetrics.round ? docMetrics.round + 1 : docMetrics.round;
-  } else if (loggedRounds > 0) {
-    roundNumber = loggedRounds + 1;
-  } else if (rows.length > 0) {
-    const maxOrigin = Math.max(...rows.map((r) => r.origin_round ?? 1), 1);
-    roundNumber = maxOrigin + 1;
-  } else {
-    roundNumber = 1;
-  }
-
-  const finalRoundNumber = roundNumber;
-  const inLoopRound = Math.max(1, finalRoundNumber - loopBase);
-  const baseRound = loopBase + 1;
-
   // Only the repository policy shares a digest across review and tests.
   const identity = assessment.facts.currentIdentity;
   const fullScope = identity?.scope === EVIDENCE_SCOPE && identity.fingerprintVersion === FINGERPRINT_VERSION;
@@ -402,7 +392,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   }
   const causalInputs: ReviewAttemptInputs = {
     station: 'prospec-review', round: finalRoundNumber, baseRound,
-    findings: canonicalDigest({ findings, lenses: options.lenses ?? null }),
+    findings: canonicalDigest({ findings, lenses: options.lenses ?? null, ...(focus && { focusDigest: focus.digest }) }),
     specs: { proposal: inputSnapshot.values.proposal ?? null, deltaSpec: inputSnapshot.values.deltaSpec ?? null, acceptance: metadata?.acceptance ?? null },
     breakerConfig: canonicalDigest({ config: parsedConfig, maxRounds: options.maxRounds ?? null, maxFlips: options.maxFlips ?? null, maxFixInducedRatio: options.maxFixInducedRatio ?? null, retryBound }),
     testEvidence: canonicalDigest(assessment.facts), reviewInputDigest: reviewDigest(),
@@ -411,7 +401,6 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   const requestId = canonicalDigest(causalInputs);
   const priorAccepted = log.find(entry => entry.skill === 'prospec-review' && entry.accepted?.request_id === requestId);
   const artifactDigest = reviewArtifactDigest(existingContent);
-  const receipt = docMetrics.receipt;
   const artifactMatches = receipt?.request_id === requestId && receipt.artifact_digest === artifactDigest;
   // A matching artifact receipt owns the causal base, even when an older
   // acceptance shares this request. Only a different request may replay that
@@ -426,6 +415,24 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     escalationFailureDetails(history, 'prospec-review'),
   );
   const replay = admission.kind === 'replay';
+  const repair = artifactMatches && receipt.attempt_id === attemptId && !replay;
+  if (!replay && !repair) {
+    if (sameRound) {
+      if (!previous || !accepted?.review_input_digest || accepted.review_input_digest !== causalInputs.reviewInputDigest) {
+        throw new PrerequisiteError('Same-round correction requires the original accepted review inputs and scope',
+          'Open a new full round for changed or unknown inputs within the loop limit');
+      }
+      if ((previous?.mode === 'focused' ? previous.focus_digest : undefined) !== focus?.digest) {
+        refuseFocus('a same-round correction must keep the original scope and declaration');
+      }
+    } else if (focus) {
+      if (!accepted || accepted.artifact_digest !== artifactDigest ||
+          accepted.request_id !== receipt?.request_id || accepted.base_digest !== receipt.base_digest || receipt.artifact_digest !== artifactDigest) {
+        refuseFocus('the preceding review must match its accepted receipt and scope history');
+      }
+      validateFocus(focus.data, docMetrics.scopes ?? [], loopBase, prefix, rows, findings, focus.attribute);
+    }
+  }
   const mergeInputsStable = () => inputsStable() && assessment.recheck() && metadataBytesStable() &&
     reviewDigest() === causalInputs.reviewInputDigest;
   const requireStableInputs = (warning: boolean) => {
@@ -515,6 +522,24 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     baseRound,
   });
 
+  const hasUnresolvedCritical = merged.some(
+    (f) => f.severity === 'critical' && !hasReviewStatus(REVIEW_RESOLVED_STATUSES, f.status),
+  );
+  const hasCarriedMajor = merged.some(
+    (f) => f.severity === 'major' && !hasReviewStatus(REVIEW_RESOLVED_STATUSES, f.status),
+  );
+  const preserveStop = sameRound && previous?.major_stop && hasCarriedMajor;
+  const limit = preserveStop ? previous.limit : options.maxRounds ?? DEFAULT_CIRCUIT_BREAKER_CONFIG.maxReviewRounds;
+  const basis = {
+    in_loop: inLoopRound, limit, prefix: sameRound && previous ? previous.prefix : prefix,
+    major_stop: preserveStop || (hasCarriedMajor && !hasUnresolvedCritical && inLoopRound >= limit),
+  };
+  const scope: ReviewScope | undefined = sameRound && !previous ? undefined : focus ? {
+    ...basis, mode: 'focused', files: focus.data.changes.length,
+    companions: focus.data.companions.length, focus_digest: focus.digest,
+  } : { ...basis, mode: 'full' };
+  const scopes = scope === undefined ? undefined : [...(docMetrics.scopes ?? []).filter(r => r.round !== finalRoundNumber),
+    { round: finalRoundNumber, ...scope }];
   const trigger = circuitBreaker.escalationReport?.type;
   const writeFailure = (cause: unknown, artifactPersisted: boolean, metadataPublished = false): Error => {
     const message = cause instanceof Error ? cause.message : String(cause);
@@ -544,6 +569,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
   // round's sentence would otherwise persist into this round when it has findings.
   let rendered = renderReviewDocument(stripCleanReviewBlock(existingContent), merged, changeName, {
       round: finalRoundNumber,
+      scopes,
       roundActivity,
       loopBase,
       provenanceDigest: provenanceDigest ?? docMetrics.provenanceDigest,
@@ -576,12 +602,6 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     }
 
     // Counts entry persistence: round-keyed quality_log entry written by the CLI at merge time.
-    const hasUnresolvedCritical = merged.some(
-      (f) => f.severity === 'critical' && !hasReviewStatus(REVIEW_RESOLVED_STATUSES, f.status),
-    );
-    const hasCarriedMajor = merged.some(
-      (f) => f.severity === 'major' && !hasReviewStatus(REVIEW_RESOLVED_STATUSES, f.status),
-    );
     const roundResult: GateResult =
       hasUnresolvedCritical || hasCarriedMajor || circuitBreaker?.tripped ? 'WARN' : 'PASS';
 
@@ -590,14 +610,16 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
     if (!acceptanceStable()) throw writeFailure(unstable(warningRecorded), true);
 
     if (metadataDoc === undefined) {
-      if (!fs.existsSync(metadataPath)) {
-        throw new PrerequisiteError(
-          `metadata.yaml for change "${changeName}" is unavailable`,
-          `Restore .prospec/changes/${changeName}/metadata.yaml — a review round requires metadata.yaml`,
-        );
-      }
-      const read = readChangeMetadata(metadataPath, changeName);
-      metadataDoc = read.doc;
+      throw new PrerequisiteError(
+        `metadata.yaml for change "${changeName}" is unavailable`,
+        `Restore .prospec/changes/${changeName}/metadata.yaml — a review round requires metadata.yaml`,
+      );
+    }
+    // A newer accepted judgment supersedes the paired certification even on identical inputs.
+    // The metrics retain the loop anchor, including on artifact-only repair.
+    if (metadata?.review_provenance) {
+      metadataDoc.delete('review_provenance');
+      metadataDoc.delete('delta_spec_provenance');
     }
 
     const counts = roundCounts(findings);
@@ -608,6 +630,7 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
         result: roundResult,
         warnings: [],
         round: finalRoundNumber,
+        review_scope: scope,
         criticals_found: counts.criticals_found,
         criticals_fixed: counts.criticals_fixed,
         majors: counts.majors,
@@ -657,6 +680,8 @@ export async function execute(options: ReviewMergeOptions): Promise<ReviewMergeR
 
   return {
     ...(replay ? { replay: true } : {}),
+    reviewScope: replay ? log.findLast(entry => entry.skill === 'prospec-review' &&
+      entry.round === finalRoundNumber)?.review_scope : scope,
     changeName,
     reviewPath: path.join('.prospec', 'changes', changeName, 'review.md'),
     totalRows: replay ? rows.length : merged.length,

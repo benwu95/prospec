@@ -68,7 +68,7 @@
 
 - `validate proposal <change> [--json]` addresses a change name, not an arbitrary file. `premise-output.ts` renders shared structural-limit and legacy/exemption notices; validation policy stays in lib/services. Status may route to `prospec-explore` while preserving the recorded lifecycle status.
 
-- `review merge`, `verify record`, `change log` with `--json` emit success on stdout, action errors on stderr (exit 1). Config/Git preAction and Commander errors stay plain. Preserve decisions, partial writes, events and replay after PASS. Review shows cumulative and in-loop rounds, effective threshold and incoming criticals. See the table for carried rows and majors.
+- `review merge`, `verify record`, `change log` JSON uses stdout for success and stderr for action errors (exit 1). Commander/preAction errors stay plain. Preserve grants, partial writes and replay. Merge accepts `--focus <file>` and reports `reviewScope`. Status projects prefix and rounds.
 
 - Ordinary status routing excludes Handlebars and stays under 250 dependency modules; recognized saved-report assessment runs canonical rendering with a separate 300-module ceiling. Both paths retain the four unrelated-heavy-dependency exclusions.
 - Archive target-fence refusals print the sanitized source path and instruct the user to close the fence before retrying; `empty-spec` refusals print the sanitized line that ended the block, or that the entry ended.

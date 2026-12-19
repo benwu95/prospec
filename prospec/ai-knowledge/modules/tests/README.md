@@ -1,6 +1,6 @@
 # Verification Suite
 
-> 4-layer Vitest suite (fast-glob/git bypass memfs — 389 test files, 10,868 tests (unit 7581, contract 2469, integration 366, e2e 452)).
+> 4-layer Vitest suite (fast-glob/git bypass memfs — 390 test files, 10,958 tests (unit 7619, contract 2507, integration 374, e2e 458)).
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -12,7 +12,7 @@
 | `history-paths.test.ts` / `terminal-transfer.test.ts` / `history-import.service.test.ts` / `cli-history.test.ts` | Real-Git topology, no-clobber publication/failure boundaries, retained source copies, modern lineage and read-only dry-run/paths contracts |
 | `change-abandon.service.test.ts` / `abandon-consumers.test.ts` / `change-abandon.test.ts` | Real Git preservation/publication faults, retry writer admission, archive/yield exclusion and in-process CLI flow |
 | `config-diagnostics.test.ts` / `config-diagnostics.service.test.ts` / `config-diagnostics-output.test.ts` / `init-guidance.test.ts` | Raw finite-shape/opaque boundaries plus a schema-derived object-level guard, bounded unique/tied suggestions, silent readers and advisory read/parse skips; real-template init actual-host groups, empty onboarding, sync parity, preserved user/curated bytes and created/skipped/merged outcomes |
-| `tests/unit/{lib,services,cli,types,scripts}/*.test.ts` | Isolated units — mock `node:fs` with memfs; one suite per station engine (`markdown-table`, `delegated-evidence`, `verify-grade`, `review-merge`, `lessons-ledger`, `artifact-validators`, `review-circuit-breaker`, `lens-yield`), baseline/assessment engines (`acceptance-baseline`, `requirement-assessment`, `verification-context`), service and formatter (incl. `change-acceptance`, `verify-context`, `learn-yield.service` / `learn-yield-output`, and CLI-owned review round counts: `change-metadata` round-keyed upsert, `review-merge` idempotency, `change-log` mismatch audit); heaviest are `services/archive`, `knowledge-update`, `upgrade`, `lib/config`, `module-detector`, `drift-*`. |
+| `tests/unit/{lib,services,cli,types,scripts}/*.test.ts` | Mock `node:fs` with memfs. Cover station engines, baselines, assessment, services and formatters. Pair `review-scope` admission with `review-merge.service` receipts, round upserts in `change-metadata` and mismatch audits in `change-log`. Replay boundaries in `cli-station` and real Git corrections in `evidence-validity`. Heavy suites include archive, knowledge-update, upgrade, config, module-detector and drift. |
 | `tests/contract/*.test.ts` | Format, registry, docs and trust-zone pins. [Contract Guards](./contract-guards.md) cover bare Skill names, host invocation, registry ↔ help, negative scope and triggers, README parity, release/version/social-preview readiness and deployments. |
 | `tests/unit/scripts/counts-*.test.ts` | Registry totals, stamped report reuse. On a miss, writes collect and checks queue a run. Isolate writes. Use `--from` in-suite. |
 | `tests/integration/*.test.ts` | Init, change, upgrade, archive, four-host sync, station drift mutations. `evidence-validity` tests carried majors, counts and stale review. `knowledge-size-ratchet` pins saved FAIL, status count and both drafts in a real shallow clone. |

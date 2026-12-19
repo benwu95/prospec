@@ -403,7 +403,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **極限**：它偵測並保存，不防止任何事，也不還原任何事；它防範的是意外或行為出錯的委派代理，而非惡意代理。它看不到 ignored 檔案（被 ignore 的 `prospec-report.json` 也在內）；`.prospec/` 內的工件，包括票據與 checkpoint（委派代理若竄改自己的票據或其他 CLI 紀錄，可使收件通過）；repository 的 `.git/config`、hooks 與 `info/exclude`（委派代理在那裡設定的 hook 或命令，如 `core.fsmonitor` 或 reference-transaction hook，會在 CLI 自己收件時的 git 呼叫與之後每一次 git 呼叫中執行）；沒有任何面向讀取的 `.git` metadata（`.git/shallow`、`info/grafts`、`info/attributes`）；比委派代理存活更久的程序（`--spawn-failed` 或被新 attempt 取代後仍在跑的代理，或它啟動的背景程序），可能在收件後改動工作樹；委派代理在返回前自行復原的改動；專案以外的內容；以及推送到任何遠端（remote-tracking refs 不是面向）——但 `git fetch` 自動跟隨的 tags 會改變 refs 面向。同一 repository 中同時進行的多個 change 的委派彼此不隔離。
   - **Submodule**：含 git submodule 的 repository 不會發票，因為 snapshot 不會 checkout submodule 的檔案：review 與 verify 改在 session 內評定，verify 最高只能拿到 A。
 
-- **`prospec review merge --findings <file> [--round <n>] [--max-fix-induced-ratio <r>] [--max-rounds <n>] [--max-flips <n>] [--lenses <list>] [--json] [--change <name>]`**
+- **`prospec review merge --findings <file> [--focus <file>] [--round <n>] [--max-fix-induced-ratio <r>] [--max-rounds <n>] [--max-flips <n>] [--lenses <list>] [--json] [--change <name>]`**
   - **核心用途**：將單輪審查的 JSON 發現合併至累積的 `review.md` 表格中。
   - **跳脫規則**：表格 cell 內的 `|` 寫成 `\|`、換行摺成一個空白；同一性以 finding `id` 判定，不比對 location 文字；至少一個 cell 被跳脫時，成功輸出多印一行提示。
   - **命令儲存**：findings JSON 提供原始 `repro` command。工件的 `Repro (JSON)` 欄先以 JSON string 儲存，再做表格 pipe escaping；空 cell 代表 absent。Carry-forward 保留邊界空白、tab、反斜線與 pipe，Structured CLI digest 回傳解碼後的原 command，terminal output 仍採既有 sanitization。legacy `Repro` 欄維持原有解析，包括看似 JSON 的 command。格式錯誤、非字串、空字串或解碼後含換行的 JSON，以及重複／混用的 repro 欄，在 merge 前拒收且 artifact／metadata 不變。Reader 與 writer 必須使用支援此欄名的 CLI builds；舊 build 不識別新欄名，歷史已被 trim 的 command 無法復原。
@@ -412,8 +412,26 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
   - **測試閘門**：在輸入與輪次順序的拒絕（不寫任何檔案）之後，每次合併都要求該變更的 fresh green `test_attempt`，或兩種明確豁免之一（無可解析的測試命令、已證明的 backfill），豁免時以 `tests: not-adjudicated` WARN 合併。初始測試拒絕以 exit 1 結束並印出 `prospec check --record-tests --change <name>`；可寫入 `review.md` metrics 註解內有界的測試失敗 metrics（`test_failures`、`test_failure_ids`）——絕不合併 findings 或推進輪次。計數的是 review merge 自身觀測到的不同失敗 attempt（同一 attempt id 重放不重複計數、fresh green 會重設、豁免或迴圈換代不會）；達預設門檻 3 時拒絕同時回報 `persistent_test_failure` 與 `ESCALATE_TO_HUMAN`。沒有門檻旗標。metrics 註解格式錯誤或重複時在任何寫入前拒絕。 豁免 WARN 已寫入後，若後續操作拒收，該 WARN 仍會留存並回報 warning-only 結果。依拒收原因確認已完成的寫入；已寫入的 artifact 會留在磁碟上。
   - **Lens 宣告**：成功 merge 且提供 `--lenses` 時，累積的已知別名改用 canonical ID，未知名稱保留字串與順序；省略時不改既有宣告，拒絕的要求不進行正規化。Finding labels、identity、evidence 與 receipt digest 保留原始語意。
 
-  - **審查交接** — 摘要只詳列本輪送入的 critical，計數包含重列的 fixed 項目。空陣列會保留先前的發現。合併成功後，若 `review.md` 合併表還有未解決的 critical 或 major，或觸發熔斷，結果為 WARN。先處理熔斷。CLI 的輪數上限針對未解決的 critical。到達上限時若只有 major 阻擋交接，`prospec-review` 也會停止並交由人處理。若有 critical 或 major 需要修正，Skill 會在同一批修完所有未解決的 minor。首次完整審查通過時，列出剩餘 minor、記錄 baseline 並停止。直接執行 `check --record-review` 須符合最新一次 PASS merge 的輸入且沒有待處理的升級事件。
-  - **輪數限制** — `round` 是累積編號。以 `in_loop` 對照 `critical_threshold`（JSON 的 `circuitBreaker.reviewRounds` 和 `maxReviewRounds`）。每次 merge 適用 `--max-rounds`（預設 3，範圍 1–5）、`--max-flips`（預設達 2 次觸發）、`--max-fix-induced-ratio`（預設嚴格大於 0.5 觸發）。觸發時停止並交由人處理。自累計第二個事件起，若仍有待處理的升級事件，每次新嘗試須有該事件及站別尚未使用的授權。重播不消耗授權。即使已取得授權，迴圈內達第 5 輪仍須停止。同輪更正以 `--round` 指定當前輪次，遵守既有閘門。若此時修正需要再開一輪，請重新規劃或結束。
+  - **審查範圍** — 省略 `--focus` 表示對累積 diff 執行 full review。要開啟新的 focused 輪次，這個迴圈的前 N 輪都必須有已接受的 full review 紀錄（`workflow.max_full_lens_rounds`，預設 2），且 `review.md` 必須符合上次接受的收據。須有未解決的 critical 或 major，並在 findings 陣列中逐一回報所有未解決的 ID，包含 minor。
+  - **`--focus <file>`** — 修正範圍明確且契約不變時，另用一份 JSON 物件申報。須檢查完整的受影響函式、掃描同類缺陷並確認下游影響，包含未改動的呼叫端。必查 lens 和回歸測試仍適用。可將下例存成 `focus.json`，執行 `prospec review merge --findings findings.json --focus focus.json`。
+
+    ```json
+    {
+      "changes": [{"path": "src/lib/parse.ts", "functions": ["parse"]}],
+      "companions": [{"path": "prospec/ai-knowledge/module-map.yaml", "kind": "stamp", "evidence": "Only last_verified changed"}],
+      "bounded": true,
+      "contract_changed": false,
+      "predicate": "Find fields parsed before trimming whitespace",
+      "ripple": "Checked the unchanged importer and its empty-field handling"
+    }
+    ```
+
+    使用不重複、已正規化的專案相對路徑。CLI 要求至少一個行為變更檔案，並檢查所有這類檔案是否歸屬同一個已知模組。若相同優先順序的路徑對應不同模組，或命中模組的名稱空白或重複，須執行 full review。若有純機械同步的附帶檔，另列為 `stamp` 或自動產生的 `count`，逐檔提供依據。Reviewer 負責確認申報完整性與實際影響。若跨模組、契約改變、範圍不明或申報遭拒，須先執行 full review 再提交完整結果。
+  - **範圍歷史** — `review merge --json` 的 `reviewScope` 包含 `mode`、`in_loop`、`prefix`、`limit` 和 `major_stop`。focused 輪次另有 `files`、`companions` 與 `focus_digest`。`status --json` 中各變更的 `review.fullLensRounds` 表示目前要求的 full 輪數，`review.rounds` 在各筆可用摘要加上累積輪號 `round`。文字輸出顯示門檻與各輪模式的依據，例如 `prefix=2` 與 `#3 focused (in_loop=3, local, files=1, companions=1)`。Verify 引用可用摘要，評分不變。缺少範圍紀錄的舊輪次維持未知。
+  - **審查交接** — 摘要只詳列本輪送入的 critical，計數包含重列的 fixed 項目。空陣列會保留先前的發現。若觸發熔斷，或合併表仍有未解決的 critical 或 major（含 deferred major），結果為 WARN。先處理熔斷。若有 critical 或 major 需要修正，須同批修完所有未解決的 minor。兩種模式都在首次審查通過且沒有未解決 critical 或 major 時，列出剩餘 minor、記錄 baseline 並停止。`check --record-review` 須符合最新一次 PASS merge 的輸入且沒有待處理的升級事件。它會記錄已接受的 attempt ID，即使內容相同，新迴圈也從第 1 輪開始。CLI 接受新的 merge 後，會移除舊的 review 和 delta-spec baseline，直到重新認證。
+  - **輪數限制** — `--round` 指定迴圈內的當輪或下一輪。省略時，CLI 重跑當輪，直到 `change log` 關閉該輪。首次執行或舊資料缺少輪號時可從第 1–5 輪開始。跳過的輪次不列入必要的 full 輪數。無論明示或由 CLI 推算，即使已取得授權，CLI 仍拒絕開啟第 6 輪。若第 5 輪後需要再開一輪，請重新界定範圍或放棄變更。
+  - **停止與更正** — 以 `in_loop` 對照 `critical_threshold`（JSON 的 `circuitBreaker.reviewRounds` 與 `circuitBreaker.maxReviewRounds`）。達到 `--max-rounds`（預設 3，範圍 1–5）時，未解決的 critical 會觸發熔斷。若達上限時只有 major 阻擋交接，停止並交由人決定。要繼續，須明示提高 `--max-rounds` 至可涵蓋下一輪的值。同輪更正時用 `--round` 指定當輪，維持原審查輸入、模式與 focus 申報。若輸入已變更或無法驗證，須在上限內另開一輪 full review。若仍有 major 阻擋交接，即使更正時省略或提高上限，原停點及上限仍然有效。
+  - **其他熔斷條件與授權** — 依預設，`--max-flips` 達 2 次觸發，`--max-fix-induced-ratio` 嚴格大於 0.5 觸發。觸發時停止並交由人處理。自累計第二個事件起，若仍有待處理的升級事件，每次新嘗試須有該事件及站別尚未使用的授權。重播不消耗授權。
   - **收斂**：歷史 ratio（所有非 dismissed findings，包含已 resolved）與 oscillation trials 均保留。完整合併 snapshot 為 all resolved（含空表），或 unresolved rows 全為已知 `minor`／`major` 且明確 `round_activity=false` 時，僅抑制這兩類觸發。未知 unresolved severity 或缺少 activity 不足以判定為 inactive；缺省／未知 status 仍視為 unresolved。新增、重新開啟或 severity 提升會使整輪保持 active。這不豁免 `persistent_test_failure`、fresh-test gate 或 current-event admission：需要 review grant 時，必須先取得授權，接受且未觸發 breaker 的 attempt 才解除 pending review event；review grant 不授權 verify，verify 仍執行自身 gates。
   - **當輪活動**：CLI 擁有的 `round_activity="true|false"` 必須搭配有效正安全整數 `round`；不合法的顯式值在寫入前拒收。新輪依 merge activity 初始化；同輪 true 不可清除，false 遇到活動變 true，legacy 缺值保持 unknown，除非活動使其變 true；duplicate-id 後續更新不能抹除中間活動。未改變的 advisory 重報與純文字／位置更新不算活動。相符的 artifact-only repair 與 current accepted replay 沿用保存值；metrics splice 與 receipt digest 保留活動，較舊的 accepted replay 不覆蓋較新 artifact 或 metadata。
 

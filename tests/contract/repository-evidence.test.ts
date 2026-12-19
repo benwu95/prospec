@@ -17,6 +17,7 @@ const statusLines = [
   '',
   '● x  [full]',
   '  status:  implemented (completed station: implement)',
+  '  review:  prefix=2 · #1 full (in_loop=1, required)',
   '  Premise: legacy — Structural validation only: source identity and evidence truth are not independently verified; reproduction steps are not executed.',
   '  legacy change: no premise_version; Premise readiness was not verified',
   '  next:    prospec-verify',

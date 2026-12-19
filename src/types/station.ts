@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isNormalizedProjectPath } from './config.js';
 import { EvidenceScopeSchema, type TestEvidenceExemption } from './evidence-scope.js';
 import type { TestInputState } from './drift-report.js';
 import {
@@ -176,6 +177,25 @@ export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
 
 /** The `--findings` payload: one review round's findings. */
 export const ReviewFindingsInputSchema = z.array(ReviewFindingSchema);
+
+const focusText = z.string().trim().min(1);
+const focusPath = z.string().refine(p => p.trim() === p && isNormalizedProjectPath(p) &&
+  !p.split('/').includes('.git') && !/[\r\n]/.test(p));
+
+export const ReviewFocusSchema = z.strictObject({
+  changes: z.array(z.strictObject({ path: focusPath, functions: z.array(focusText).min(1) })).min(1),
+  companions: z.array(z.strictObject({
+    path: focusPath, kind: z.enum(['stamp', 'count']), evidence: focusText,
+  })).default([]),
+  bounded: z.literal(true),
+  contract_changed: z.literal(false),
+  predicate: focusText,
+  ripple: focusText,
+}).refine(({ changes, companions }) => {
+  const paths = [...changes, ...companions].map(file => file.path);
+  return new Set(paths).size === paths.length;
+}, 'Each review path must appear exactly once');
+export type ReviewFocus = z.infer<typeof ReviewFocusSchema>;
 
 // --- test gate (`change status implemented`, `review merge`) ---
 
