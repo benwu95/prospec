@@ -10,6 +10,7 @@ import {
   PLANNING_VERDICTS,
   PLAN_DECISION_OPTIONS,
   AcceptanceScenarioSchema,
+  DirectionEvidenceSchema,
   type DimensionResult,
   type GateResult,
   type TestEvidenceIdentity,
@@ -615,11 +616,14 @@ function verifierReportSchema<const D extends readonly [string, ...string[]]>(di
   });
 }
 
-export const PlanVerifierReportSchema = verifierReportSchema(PLAN_VERIFIER_DIMENSIONS);
+export const PlanVerifierReportSchema = verifierReportSchema(PLAN_VERIFIER_DIMENSIONS).extend({
+  direction: DirectionEvidenceSchema.optional(),
+});
 const nonBlank = z.string().regex(/\S/);
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
 const PlanConfirmationSchema = z.strictObject({
   kind: z.literal('confirmation'),
+  direction: DirectionEvidenceSchema.optional(),
   base_attempt_id: nonBlank,
   plan_sha256: sha256Hex,
   delta_sha256: sha256Hex,

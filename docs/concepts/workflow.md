@@ -99,7 +99,7 @@ Run `prospec status` and read the next station and its gates together. The metad
 | What you see | What to do |
 |---|---|
 | `PLAN_VERIFIER_PENDING` or `TASKS_VERIFIER_PENDING` | Run `prospec-plan` or `prospec-tasks` respectively. Each required station needs a recorded verifier PASS or WARN even without a human pause. A paused plan edited after the audit needs a new report. |
-| `AWAITING_HUMAN_PLAN_SIGNOFF` | Review the current plan and delta-spec. Approve the direction or request changes. Waiting for approval consumes no retry. |
+| `AWAITING_HUMAN_PLAN_SIGNOFF` | Choose a direction before verification or resolve a new decision. Waiting consumes no retry. |
 | Status `tasks`, next `implement` | Start work on the unchecked code tasks. To finish, sync Knowledge and generated files, record tests with `prospec check --record-tests --change <name>`, then run `prospec change status implemented --change <name>`. |
 | Review evidence is missing or stale | Run `prospec-review` on the current inputs. `prospec check --record-review` needs a PASS from the latest accepted review merge matching the code, delta-spec and `review.md`. |
 | `VERIFY_GRADE_BELOW_BAR` | The latest grade of B, C or D blocks archive even if the status remains `verified`. Address the findings and run `prospec-verify` again to earn S or A. |
@@ -117,9 +117,11 @@ Keep the current status. If only a task is wrong, rewrite or remove it in `tasks
 
 In cascading mode, `prospec-ff` advances as gates pass. It stops for unresolved questions, blocked gates, circuit breakers and the final Tastemaker sign-off. Individual station Skills outside the cascade end with a handoff based on `prospec status`.
 
-For `standard` and `full`, set `workflow.pause_at: [plan]` to review the plan before tasks. A verified Premise with `source: ai-proposed` triggers this pause by default. For one run, `PROSPEC_PAUSE_AT` takes precedence. An empty value or `none` disables only the plan pause. Use `none` on Windows.
+For `standard` and `full`, set `workflow.pause_at: [plan]` to choose a direction before plan verification. A verified Premise with `source: ai-proposed` triggers this pause by default. For one run, `PROSPEC_PAUSE_AT` takes precedence. An empty value or `none` disables the routine pause. Use `none` on Windows.
 
-At the pause, review the proposed direction, assumptions, alternative and cost of reversal for `standard`. For `full`, review the measured candidates. Selecting another candidate requires a revised plan, delta-spec and candidate decision followed by a new full audit. Sign-off covers both audited files. Editing either before tasks requires fresh verification and sign-off.
+In plan Phase 4, review the scope and assumptions. For multiple options, compare design, interface, state, advantages, risks, fit, estimates and reversal costs side by side. The agent shows the measured metrics separately. A single standard direction needs only a summary.
+
+If the agent recommends A and you choose B, the agent records your choice in `plan_directions`, finishes plan.md and delta-spec.md for B and verifies only B. It handles in-scope fixes and confirmations, then continues to tasks without asking twice. Edits require current verification. A material change, such as dropping promised compatibility, requires a new decision. Changing direction starts a fresh full audit.
 
 A general delegation leaves `workflow.always_escalate` decisions to you. The defaults cover re-scoping, Break-Glass overrides and breaking changes to existing requirements. At the final S/A handoff the agent presents the diff and evidence and needs explicit approval to commit, push or archive.
 

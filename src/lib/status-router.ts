@@ -5,12 +5,12 @@ import type {
   RouteTarget,
   WorkflowReasonCode,
 } from '../types/status.js';
-import { formatWorkflowReason, PLAN_SIGNOFF_REMEDIES, PLAN_VERSION_SIGNOFF_REMEDIES, ROUTE_TARGET_SKILLS } from '../types/status.js';
+import { formatWorkflowReason, ROUTE_TARGET_SKILLS } from '../types/status.js';
 import { forbiddenArtifacts, isStatusBefore, type ChangeStatus } from '../types/change.js';
 import { AGENT_CONFIGS } from '../types/skill.js';
 import { RELATED_MODULE_HALT_CONDITION } from './knowledge-sync.js';
 import type { ValidAgent } from '../types/config.js';
-import { gradeBelowBar, pendingEscalation, verifierPending } from './workflow-admission.js';
+import { gradeBelowBar, pendingEscalation, planChoiceGate, verifierPending } from './workflow-admission.js';
 import { applicableGrant, escalationDecision } from './escalation.js';
 
 /**
@@ -45,10 +45,8 @@ import { applicableGrant, escalationDecision } from './escalation.js';
  * - plan / tasks: the station's latest recorded verifier result (the
  *   `change log --verifier-report` sink) — a FAIL routes back to that station
  *   until an effective PASS/WARN supersedes it. Missing results hold applicable stations.
- * - plan, sign-off pause: a change whose scale has a plan and whose resolved pause
- *   stations include `plan` waits for a verifier result of the current plan
- *   version, then for a human sign-off that counts, before any forward edge. The
- *   waiting code is not a failure.
+ * - plan: resolve any required direction before auditing, then advance on the
+ *   current verified selection without a second routine sign-off.
  * - archive accepts only `verified` and re-confirms Knowledge sync; at `verified`,
  *   a `KNOWLEDGE_INPUT_INVALID` knowledge-sync reason (an input no station repairs)
  *   halts for a human, and only `KNOWLEDGE_UNSYNCED` reasons route to knowledge-update.
@@ -72,8 +70,7 @@ export interface RouteContext {
   facts: ChangeRouteFacts;
   forbidden: readonly string[];
   history: ChangeRouteFacts['escalationHistory'];
-  /** The plan sign-off pause applies: enabled, and the scale's contract has a plan. */
-  pauseApplies: boolean;
+  needsDirection: boolean;
 }
 
 /** One routing decision. `label` is its human reading of `when`, drawn on the routing diagram. */
@@ -152,7 +149,10 @@ const GLOBAL_RULES: readonly RouteRule[] = [
       label: 'pending station',
       resolve: (c) => c.history!.pending!.station.slice('prospec-'.length) as 'plan' | 'tasks' | 'review' | 'verify',
     },
-    gates: () => ['One new accepted attempt is authorized; existing test and live-evidence gates still apply'],
+    gates: (c) => [
+      ...(c.needsDirection && c.history!.pending!.station === 'prospec-plan' ? [planChoiceGate(c.facts.direction)] : []),
+      'One new accepted attempt is authorized; existing test and live-evidence gates still apply',
+    ],
     reasons: (c) => [pendingReason(c)],
     extra: (c) => ({ escalation: pendingDecision(c) }),
   },
@@ -225,64 +225,42 @@ const PLAN_BRANCH: RouteBranch = {
       when: (c) => c.facts.lastPlanVerifierResult === 'FAIL',
       code: 'PLAN_VERIFIER_FAILED',
       next: 'plan',
-      gates: () => [PLAN_VERIFIER_GATE],
+      gates: (c) => c.needsDirection ? [planChoiceGate(c.facts.direction), PLAN_VERIFIER_GATE] : [PLAN_VERIFIER_GATE],
       reasons: () => [
         'the latest recorded prospec-plan verifier result is FAIL — revise plan.md/delta-spec.md and re-run the Architecture Verifier; the status stays `plan`',
       ],
     },
-    // The pause rules sit after the FAIL rules, so a plan that failed its own
-    // audit is revised before a human is asked to sign it.
+    {
+      id: 'pause-awaiting-signoff',
+      label: 'plan direction required?',
+      when: (c) => c.needsDirection,
+      code: 'AWAITING_HUMAN_PLAN_SIGNOFF',
+      next: null,
+      gates: (c) => [planChoiceGate(c.facts.direction)],
+      reasons: (c) => [
+        ...(c.facts.direction?.stale ? ['The recorded direction no longer matches its inputs. Renew the request.'] : []),
+        'Present the scope and recommendation, including a detailed comparison table for alternatives. Wait for an explicit choice before verification.',
+      ],
+    },
     {
       id: 'plan-no-verifier',
-      label: 'scale has a plan,<br>no verifier result?',
-      when: (c) => verifierPending('plan', c.facts.scale, c.facts.lastPlanVerifierResult),
+      label: 'plan verification missing,<br>stale or incomplete?',
+      when: (c) => c.facts.direction?.state === 'verify' || verifierPending('plan', c.facts.scale, c.facts.lastPlanVerifierResult),
       code: 'PLAN_VERIFIER_PENDING',
       next: 'plan',
       gates: () => [PLAN_VERIFIER_GATE],
       reasons: (c) => [
-        c.pauseApplies
-          ? `scale: ${c.facts.scale} with the plan sign-off pause enabled — no plan verifier result is recorded yet, so there is nothing for a human to sign off`
-          : 'No plan verifier result is recorded yet. Run the Architecture Verifier and record its report before creating tasks.',
+        c.facts.direction?.mandatory?.length
+          ? 'Complete mandatory corrections and record a scoped confirmation for the authorized direction.'
+          : 'Run the Architecture Verifier and record its report for the current plan and delta-spec before creating tasks.',
       ],
-    },
-    {
-      id: 'pause-plan-changed',
-      label: 'pause applies, not signed off,<br>plan changed since verifier?',
-      when: (c) => c.pauseApplies && !c.facts.planSignedOff && c.facts.planChangedSinceVerifier,
-      code: 'PLAN_VERIFIER_PENDING',
-      next: 'plan',
-      gates: () => ['Architecture Verifier PASS/WARN for the current plan.md and delta-spec.md recorded via `prospec change log --skill prospec-plan --verifier-report <file>`'],
-      reasons: (c) => [
-        `scale: ${c.facts.scale} with the plan sign-off pause enabled — plan.md or delta-spec.md changed after the plan verifier audited it, so a sign-off would cover an unaudited version; record a new verifier report first`,
-      ],
-    },
-    {
-      id: 'pause-awaiting-signoff',
-      label: 'pause applies, not signed off?',
-      when: (c) => c.pauseApplies && !c.facts.planSignedOff,
-      code: 'AWAITING_HUMAN_PLAN_SIGNOFF',
-      next: null,
-      gates: (c) => [
-        c.facts.scale === 'full'
-          ? 'human plan sign-off newer than the latest plan verifier result, recorded via `prospec change log --skill prospec-plan --signoff <option>` (the option must equal candidates/decision.json `recommended_option`)'
-          : 'human sign-off of the audited plan version, newer than the latest plan verifier result, recorded via `prospec change log --skill prospec-plan --signoff plan`',
-      ],
-      reasons: (c) => c.facts.scale === 'full'
-        ? [
-            'scale: full with the plan sign-off pause enabled — HALT and present the candidate summary, metrics table, in-session rationale and plan verifier report for a human decision',
-            `no decision.json or plan verifier report to sign (e.g. after \`change scale full\`, or only a Break-Glass override)? ${PLAN_SIGNOFF_REMEDIES}`,
-          ]
-        : [
-            `scale: ${c.facts.scale} with the plan sign-off pause enabled — HALT and present the direction summary of the audited plan for a human decision`,
-            `no plan verifier report to sign (only a Break-Glass override)? ${PLAN_VERSION_SIGNOFF_REMEDIES}`,
-          ],
     },
     {
       id: 'plan-next', label: 'otherwise', when: OTHERWISE, code: 'LIFECYCLE_NEXT', next: 'tasks',
       gates: () => ['tasks.md created'],
       reasons: (c) => [
         'status `plan` — next station per lifecycle order',
-        ...(c.pauseApplies ? ['plan sign-off recorded — the pause is released'] : []),
+        ...(c.facts.planSignedOff && c.facts.pauseAtPlan ? ['plan sign-off recorded — the pause is released'] : []),
       ],
     },
   ],
@@ -508,12 +486,14 @@ export function routeWith(table: RoutingTable, facts: ChangeRouteFacts): ChangeR
     facts,
     forbidden,
     history: facts.escalationHistory,
-    pauseApplies: facts.pauseAtPlan && !forbidden.includes('plan.md'),
+    needsDirection: facts.status === 'plan' && !forbidden.includes('plan.md') &&
+      (facts.direction ? facts.direction.state === 'choice' : facts.pauseAtPlan && !facts.planSignedOff),
   };
 
   const base = {
     name: facts.name,
     ...(facts.premise === undefined ? {} : { premise: facts.premise }),
+    ...(facts.status === 'plan' && facts.direction ? { direction: facts.direction } : {}),
     status: facts.status,
     scale: facts.scale,
     // `implemented` marks `implement` as completed — except for a scale with no

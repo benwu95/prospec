@@ -19,6 +19,7 @@ import { registerChangeCommand } from './commands/change-story.js';
 import { registerChangeAbandonCommand } from './commands/change-abandon.js';
 import { registerChangePlanCommand } from './commands/change-plan.js';
 import { registerChangeTasksCommand } from './commands/change-tasks.js';
+import { registerChangeDirectionCommand } from './commands/change-direction.js';
 import { registerChangeLogCommand } from './commands/change-log.js';
 import { registerChangeDelegateCommand } from './commands/change-delegate.js';
 import { registerChangeStatusCommand } from './commands/change-status.js';
@@ -131,6 +132,7 @@ export function createProgram(): Command {
   registerChangeAbandonCommand(program);
   registerChangePlanCommand(program);
   registerChangeTasksCommand(program);
+  registerChangeDirectionCommand(program);
   registerChangeLogCommand(program);
   registerChangeDelegateCommand(program);
   registerChangeStatusCommand(program);

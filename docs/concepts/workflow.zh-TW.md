@@ -86,7 +86,7 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 | 看到的狀態或提示 | 處理方式 |
 |---|---|
 | `PLAN_VERIFIER_PENDING` 或 `TASKS_VERIFIER_PENDING` | 分別執行 `prospec-plan` 或 `prospec-tasks`。即使未設定人工暫停，必要的站別仍須記錄 verifier 的 PASS 或 WARN。若需簽核的 plan 在稽核後有改動，須重新提交報告。 |
-| `AWAITING_HUMAN_PLAN_SIGNOFF` | 審閱目前的 plan 與 delta-spec，核准方向或要求調整。等候簽核不計入重試次數。 |
+| `AWAITING_HUMAN_PLAN_SIGNOFF` | 在驗證前選定方向，或處理新增的決策。等待期間不計入重試次數。 |
 | 狀態為 `tasks`，下一站是 `implement` | 開始實作尚未勾選的程式任務。完成後先同步 Knowledge 與產生檔，用 `prospec check --record-tests --change <name>` 記錄測試，再執行 `prospec change status implemented --change <name>`。 |
 | 審查證據缺漏或已過期 | 針對目前內容執行 `prospec-review`。`prospec check --record-review` 要求最近一次已接受的 review merge 為 PASS，且程式碼、delta-spec 與 `review.md` 仍與該次紀錄相符。 |
 | `VERIFY_GRADE_BELOW_BAR` | 即使狀態仍為 `verified`，最新評級 B、C 或 D 也會阻擋封存。處理問題後重新執行 `prospec-verify`，取得 S 或 A。 |
@@ -104,9 +104,11 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 
 在 cascading mode 中，`prospec-ff` 會在關卡通過後自動前進。遇到待釐清事項、關卡阻擋、circuit breaker 或最後的 Tastemaker sign-off 時會停下來。Cascade 之外的個別 station Skills 會依 `prospec status` 的結果交接。
 
-對 `standard` 和 `full` 變更，設定 `workflow.pause_at: [plan]` 即可在進入 tasks 前審閱計畫。若已驗證的 Premise 標示 `source: ai-proposed`，預設會在此暫停。單次執行以 `PROSPEC_PAUSE_AT` 為優先，空值或 `none` 只會取消 plan 暫停。Windows 請使用 `none`。
+對 `standard` 和 `full` 變更，設定 `workflow.pause_at: [plan]` 即可在規劃驗證前選擇方向。若已驗證的 Premise 標示 `source: ai-proposed`，預設會在此暫停。單次執行以 `PROSPEC_PAUSE_AT` 為優先，空值或 `none` 會取消例行暫停。Windows 請使用 `none`。
 
-暫停時，`standard` 請審閱方向、假設、替代方案與反轉成本。`full` 請審閱量測過的候選方案。改選方案須更新 plan、delta-spec 與候選決策，再重新完整稽核。簽核涵蓋兩份受驗檔案，進入 tasks 前修改任一檔都須重新驗證並簽核。
+在 plan Phase 4 審閱範圍與假設。多案時逐欄比較設計、介面、狀態、優點、風險、適用情境、估算與改選代價，另列量測指標。standard 單一方向只需摘要。
+
+若 agent 推薦 A 而你選 B，agent 會將選擇記在 `plan_directions`，依 B 完成 plan.md 與 delta-spec.md，只驗證 B。範圍內的必修項目由 agent 修正並確認，通過後直接進入 tasks，無須再次簽核。修改文件後仍須重新驗證。若要放棄已承諾的相容性等重大取捨，agent 會請你決定。改選方向須重新完整稽核。
 
 概括授權仍把 `workflow.always_escalate` 指定的決策留給你。預設包含重新界定範圍、Break-Glass override 與破壞既有需求承諾的變更。最後取得 S/A 時，agent 會呈現 diff 與證據，須經你明確核准才會 commit、push 或歸檔。
 

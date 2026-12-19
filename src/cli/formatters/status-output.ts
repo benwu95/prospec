@@ -8,6 +8,10 @@ import { DRIFT_REPORT_FILENAME } from '../../types/drift-report.js';
 import { sanitizeTerminal } from './sanitize.js';
 import { formatEvidenceScope } from './test-gate-output.js';
 
+function singleLine(value: string): string {
+  return sanitizeTerminal(value).replace(/[\n\u2028\u2029]/g, ' ');
+}
+
 /**
  * Format the StatusReport for terminal output.
  *
@@ -28,8 +32,7 @@ const HALT_LINES: Record<HumanHaltCode, { color: (s: string) => string; next: st
   AWAITING_HUMAN_PLAN_SIGNOFF: {
     color: pc.yellow,
     next: '— HALT (awaiting human plan sign-off)',
-    action:
-      'present the sign-off material the plan skill names for this scale; the human signs off with `prospec change log --skill prospec-plan --signoff <option>` (full scale) or `--signoff plan` (other scales)',
+    action: 'resolve the Phase 4 direction before verification. Follow the gate below and wait for an explicit reply',
   },
   KNOWLEDGE_INPUT_INVALID: {
     color: pc.red,
@@ -93,6 +96,12 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
       console.log(`  tests:   ${pc.yellow('scoped tier')} (review merge only) — implemented and verify need a full \`prospec check --record-tests\``);
     }
     for (const line of formatPremiseNotice(change.premise)) console.log(`  ${line}`);
+    const { request, selection, mandatory } = change.direction ?? {};
+    if (request) {
+      console.log(`  request: ${singleLine(request.request_id)} — ${singleLine(request.scope)}`);
+      if (selection) console.log(`  choice:  ${sanitizeTerminal(selection)}`);
+      for (const item of mandatory ?? []) console.log(`  fix:     ${singleLine(item)}`);
+    }
     if (change.next === null) {
       if (isHumanHaltCode(change.code)) {
         const halt = HALT_LINES[change.code];
@@ -140,7 +149,7 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
     }
     for (const line of [...(change.escalation ? formatEscalationDecision(change.escalation) : []), ...formatEscalationHistoryLines(change.escalationHistory)]) console.log(`  ${line}`);
     for (const w of change.unresolvedWarnings ?? []) {
-      console.log(`  warn:    ${sanitizeTerminal(`${w.skill}: ${w.warning}`)}`);
+      console.log(`  warn:    ${singleLine(`${w.skill}: ${w.warning}`)}`);
     }
   }
 

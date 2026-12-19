@@ -10,12 +10,14 @@ import { vol } from 'memfs';
 import { execute as storyExecute } from '../../src/services/change-story.service.js';
 import { execute as acceptanceExecute } from '../../src/services/change-acceptance.service.js';
 import { execute as planExecute } from '../../src/services/change-plan.service.js';
+import { execute as changeDirection } from '../../src/services/change-direction.service.js';
 import { execute as changeLog } from '../../src/services/change-log.service.js';
 import { execute as tasksExecute } from '../../src/services/change-tasks.service.js';
 import { execute as scaleExecute } from '../../src/services/change-scale.service.js';
 import { PrerequisiteError } from '../../src/types/errors.js';
 import { ChangeMetadataSchema } from '../../src/types/change.js';
 import { parseYaml } from '../../src/lib/yaml-utils.js';
+import { sha256 } from '../../src/lib/source-digest.js';
 
 vi.mock('node:fs', async () => {
   const memfs = await import('memfs');
@@ -54,15 +56,24 @@ beforeEach(() => {
   vol.reset();
 });
 
-async function recordPlanVerifier() {
+async function authorizeAndVerifyPlan() {
+  const opts = { cwd: '/project', change: 'add-feature' };
+  const dir = '/project/.prospec/changes/add-feature';
+  const { requestId } = await changeDirection({ ...opts, request: 'Retain the current API' });
+  await changeDirection({ ...opts, requestId, select: 'plan', note: 'Proceed' });
   const report = '/project/plan-verifier.json';
   fs.writeFileSync(report, JSON.stringify({
+    direction: {
+      request_id: requestId, selected_option: 'plan', mandatory: [],
+      plan_sha256: sha256(fs.readFileSync(`${dir}/plan.md`, 'utf8')),
+      delta_sha256: sha256(fs.readFileSync(`${dir}/delta-spec.md`, 'utf8')),
+    },
     verdict: 'PASS',
     dimensions: Object.fromEntries(['project_layering', 'blast_radius', 'state_safety', 'delta_spec', 'reuse']
       .map(d => [d, { result: 'PASS', rationale: d }])),
     evidence: 'Reviewed the generated plan',
   }));
-  await changeLog({ cwd: '/project', change: 'add-feature', verifierReport: { skill: 'prospec-plan', path: report } });
+  await changeLog({ ...opts, verifierReport: { skill: 'prospec-plan', path: report } });
 }
 
 describe('Change Management Flow Integration', () => {
@@ -105,7 +116,7 @@ describe('Change Management Flow Integration', () => {
     );
     expect(metadataAfterPlan).toContain('status: plan');
 
-    await recordPlanVerifier();
+    await authorizeAndVerifyPlan();
 
     // Step 3: Create tasks
     const tasksResult = await tasksExecute({
@@ -155,7 +166,7 @@ describe('Change Management Flow Integration', () => {
     expect(afterPlan.success).toBe(true);
     if (afterPlan.success) expect(afterPlan.data.status).toBe('plan');
 
-    await recordPlanVerifier();
+    await authorizeAndVerifyPlan();
     await tasksExecute({ change: 'add-feature', cwd: '/project' });
     const afterTasks = parseMetadata();
     expect(afterTasks.success).toBe(true);

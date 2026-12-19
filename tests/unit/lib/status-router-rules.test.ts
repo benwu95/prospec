@@ -211,3 +211,20 @@ it('never recommends archive after a below-bar regrade and detects removal of th
     total: baseline.total, original: baseline.archive, mutant: control.archive, example: control.example,
   }));
 });
+
+it('detects reversal of the choice and missing-verifier rules', () => {
+  const plan = ROUTING_TABLE.branches.find(b => b.statuses.includes('plan'))!;
+  const rules = [...plan.rules];
+  const choice = rules.findIndex(rule => rule.id === 'pause-awaiting-signoff');
+  const verify = rules.findIndex(rule => rule.id === 'plan-no-verifier');
+  expect(choice).toBeGreaterThanOrEqual(0);
+  expect(verify).toBeGreaterThan(choice);
+  [rules[choice], rules[verify]] = [rules[verify]!, rules[choice]!];
+  const mutant = { global: [], branches: [{ ...plan, rules }] };
+  const row: ChangeRouteFacts = {
+    ...routingFactsGrid('plan').next().value!, scale: 'standard', lastPlanVerifierResult: null,
+    direction: { state: 'choice' },
+  };
+  expect(routeChange(row).code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
+  expect(routeWith(mutant, row).code).toBe('PLAN_VERIFIER_PENDING');
+});

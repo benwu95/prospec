@@ -1,6 +1,6 @@
 # Metadata (metadata.yaml) Format Reference
 
-Reader's guide to `.prospec/changes/{name}/metadata.yaml`: **CLI-written, skill-read**; never hand-serialize it. Writers: `change story`, `change scale`, `change related-modules`, `change auto-draft`, `change status`, `change log`, `verify record`, `check --record-review` / `--record-tests`, `change abandon`, `archive`.
+`.prospec/changes/{name}/metadata.yaml` is **CLI-written, skill-read**. Never hand-serialize it. Writers include `change story`, `change plan`, `change tasks`, `change scale`, `change related-modules`, `change auto-draft`, `change status`, `change direction`, `change log`, `verify record`, `check --record-review` / `--record-tests`, `change abandon` and `archive`.
 
 The CLI's `ChangeMetadataSchema` owns field semantics; `{{knowledge_base_path}}/_status-lifecycle.md` owns transitions; `metadata-completeness` enforces the required-field floor. Consult command `--help` for inputs.
 
@@ -23,7 +23,7 @@ Preservation does not restore work. Restoration is a human decision requiring ex
 ## Canonical field order
 
 `name` → `created_at` → `status` → `scale` → `related_modules` → `description` →
-`quality_log` → `review_provenance` → `test_provenance` → `test_attempt` → `delta_spec_provenance` → `issue` → `acceptance` → `premise_version` → `retry_of` → `abandonment`
+`quality_log` → `plan_directions` → `review_provenance` → `test_provenance` → `test_attempt` → `delta_spec_provenance` → `issue` → `acceptance` → `premise_version` → `retry_of` → `abandonment`
 
 Existing documents containing YAML aliases retain their authored field order: anchor/alias bindings
 take precedence over canonical ordering. Update boundaries above govern field preservation.
@@ -37,6 +37,7 @@ take precedence over canonical ordering. Update boundaries above govern field pr
 | `related_modules` | creation: yes; legacy: optional | `prospec change story` (`--related-module` or `--no-related-modules`); `change auto-draft` (attributed modules); `change related-modules` corrects it | bare module names |
 | `description` | no | `prospec change story --description` | one line, plain text |
 | `quality_log` | no | `prospec change log` (any station) + `verify record` (append) | gate trail — see below |
+| `plan_directions` | no | `prospec change direction` | Ordered requests and answers, separate from quality results and retries. |
 | `review_provenance` | no | `prospec check --record-review` at review | machine-written baseline |
 | `test_provenance` | no | `prospec check --record-tests` at verify | machine-written test baseline — see below |
 | `test_attempt` | no | `prospec check --record-tests` | latest attempt, including running and uncertified outcomes |
@@ -118,53 +119,56 @@ The external tracker item, registered at scaffold time by `prospec change story 
 
 Registration is optional, outside the required-field floor and enforced by no drift check. It names the external item, never another change. Tracker mapping and closure conventions belong in the project's contributor docs; status and archive summaries print the reference when present.
 
+## `plan_directions`
+
+`request` records `request_id`, `scope`, `new_decision`, `scale`, `acceptance_digest`, `comparison_digest` and `recommended_option`. An `answer` links `selected_option` and `note` by `request_id`. Only the latest request and matching answer can authorize a plan. Neither event changes `quality_log` or `decision.json`.
+
 ## `quality_log` entry shape
 
-Fixed keys `skill` / `date` / `result` / `warnings`, plus
-optional structured keys that only certain stations write:
+Each entry requires `skill`, `date`, `result` and `warnings`.
 
 ```yaml
 quality_log:
-  - skill: prospec-review          # the station name
-    date: 2026-07-13               # bare ISO 8601 date
-    result: WARN                   # gate three-state ONLY: PASS | WARN | FAIL
+  - skill: prospec-review
+    date: 2026-07-13
+    result: WARN
     warnings:
       - "one finding per array item"
-    criticals_found: 0             # review only (optional)
-    criticals_fixed: 0             # review only (optional)
-    majors: 1                      # review only (optional)
+    criticals_found: 0
+    criticals_fixed: 0
+    majors: 1
   - skill: prospec-plan
     date: 2026-07-13
-    result: FAIL                   # the gate three-state the verdict maps to
+    result: FAIL
     warnings:
       - "reuse: existing owner bypassed"
-    verifier_verdict: FLAWS        # plan/tasks verifier sink only (`change log --verifier-report`)
-    audited_option: option-a       # audited recommendation
-    audited_plan_digest: 9b1e…     # audited plan version
+    verifier_verdict: FLAWS
+    audited_option: option-a
+    audited_plan_digest: 9b1e…
     verifier_kind: full
   - skill: prospec-plan
     date: 2026-07-14
     result: PASS
-    warnings: []                   # the human's notes, if any
-    signoff_option: option-a       # plan sign-off only (`change log --signoff`)
-    signoff_plan_digest: 9b1e…     # plan sign-off only: the plan version signed
+    warnings: []
+    signoff_option: option-a
+    signoff_plan_digest: 9b1e…
   - skill: prospec-verify
     date: 2026-07-13
-    result: PASS                   # still the gate three-state
+    result: PASS
     warnings: []
-    grade: S                       # verify quality grade goes HERE, never in `result`
-    dimensions:                    # verify only (optional)
+    grade: S
+    dimensions:
       - name: task-completion
         result: PASS
-        adjudicator: machine       # who decided: machine | judgment
+        adjudicator: machine
       - name: tests
         result: PASS
         adjudicator: machine
       - name: delta-spec-compliance
         result: WARN
         adjudicator: judgment
-        graded_by: fresh-subagent  # judgment only: fresh-subagent | in-session
-        executor: "strongest-tier model, fresh subagent"  # optional self-report
+        graded_by: fresh-subagent
+        executor: "strongest-tier model, fresh subagent"
 ```
 
 - **`result` is always the gate three-state `PASS` / `WARN` / `FAIL`.** The `prospec-verify`
@@ -189,18 +193,15 @@ quality_log:
   caps the grade below S. `executor` is a free-string self-report (model / harness) — optional and
   non-blocking; it is recorded so a per-executor statistic can be aggregated later, and no station
   consumes it yet. prospec detects no model: both are self-declared.
-- **`verifier_verdict`** (plan/tasks only) is written solely by `prospec change log --verifier-report`.
-  For `prospec status`, a later stamped `PASS`/`WARN` supersedes `FLAWS` (`result: FAIL`). Unstamped
-  Exit Gate entries never count as verifier results. Legacy unstamped Break-Glass `WARN` entries with `{{break_glass_prefix}}` remain historical evidence,
-  but cannot unlock a pending escalation. New grants are explicit composed WARNs with a nonempty human reason, bound by the CLI to the current event and station; report warning text grants nothing.
+- **`verifier_verdict`** (plan/tasks) comes only from `prospec change log --verifier-report`. A stamped `PASS`/`WARN` supersedes `FLAWS` (`result: FAIL`). Exit Gate notes never count. Legacy unstamped `{{break_glass_prefix}}` WARNs cannot unlock pending escalation. New grants require an explicit composed WARN with a human reason for the current event and station. Report warnings grant nothing.
 - **`audited_option`** / **`audited_plan_digest`** (plan only) are stamped by the same sink: the
-  schema-valid `candidates/decision.json` recommendation, and the plan.md + delta-spec.md version, the verifier audited.
+  audited candidate (authorized selection or autonomous recommendation) and plan.md + delta-spec.md version. The `direction` report field links authorized audits to the request, choice, hashes and outstanding corrections.
 - **`verifier_kind`** (plan only) marks `full` or `confirmation` reports from that sink. A legacy stamped plan report without it counts as `full` for statistics only and cannot anchor a confirmation.
 - **`signoff_option`** (plan only) is written solely by `prospec change log --signoff` — the human's
-  plan sign-off: a candidate option (`option-a` | `option-b` | `option-c` | `hybrid`) at full scale, `plan` otherwise —
-  with **`signoff_plan_digest`**, the plan version signed. The CLI states its own acceptance rules. It
-  releases the plan pause while no later verifier entry follows it and the plan is unchanged, and it is provenance,
-  not a gate result: it neither counts as a verifier result nor hides an unresolved WARN.
+  version signature for a candidate (`option-a` | `option-b` | `option-c` | `hybrid`) or single standard `plan` —
+  with **`signoff_plan_digest`**, the plan version signed. Without direction history a valid legacy signature
+  releases the plan pause while no later verifier entry follows it and the plan is unchanged. It
+  neither counts as a verifier result nor hides an unresolved WARN.
 - `warnings` is always present (use `[]` when none); each entry is one string.
 - Omit the optional keys entirely when they do not apply — do not write them as `null`/empty.
 

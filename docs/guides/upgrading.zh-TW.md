@@ -40,6 +40,8 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 
 若有進行中的 change，請執行 `prospec status` 並依照指示進行下一步。若缺少必要的 plan 或 tasks verifier 報告，請執行對應的 Skill，取得並記錄 PASS 或 WARN 後再前進。即使 `workflow.pause_at` 未要求人工簽核 plan，也適用這項規則。
 
+**相容性變更**　適用 plan 暫停時，`change tasks` 與 `change status tasks` 也會檢查方向授權和驗證狀態。既有有效版本簽核仍可沿用，其他情況請依 `prospec status` 的指引，先透過 `change direction` 確認方向，再驗證實選方案。原先先送稽核或直接前進的自動化腳本需配合調整。
+
 檢查記錄審查或驗證證據的自動化指令碼。`prospec check --record-review` 現在要求最近一次 `prospec review merge` 通過，且符合目前的輸入與 `review.md`。若有變動，請重新審查。用 `prospec verify record` 記錄評級並進入 `verified`。即使使用 `--allow-incomplete`，封存前仍須處理待決的 escalation，若上次評級低於 A，請重新驗證並取得 S 或 A。升級後執行 `prospec check --strict`。
 
 ## 升級至 2.12.0

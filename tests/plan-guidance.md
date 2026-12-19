@@ -16,8 +16,8 @@ exercise quick and backfill with the pause enabled. No live model is involved.
 - A missing or failed audit blocks both paths. Distinct audit evidence drives
   the retry limit. A grant permits another attempt while direct entry stays
   blocked. A successful retry resolves the event.
-- An unsigned successful audit can allow a direct write while routing pauses.
-  Editing either signed file sends a paused route back to verification.
+- When paused, an unsigned audit cannot authorize routing or direct entry.
+  Editing either file covered by a legacy signature reopens the choice.
   A newer report supersedes the signature even on unchanged files.
   Legacy signatures without a digest still count by position with an
   unstamped version, but cannot release a digest-stamped audit.
@@ -32,7 +32,7 @@ original and rerun with the indicated environment variable. The transform in
 match and prints the applied mutation. It leaves the checkout unchanged.
 
 ```sh
-pnpm exec vitest run --config tests/helpers/workflow-mutants.config.ts tests/contract/skill-format.test.ts -t 'deployed Plan guidance|Plan verifier command|ff stops after plan|cascade names the plan sign-off'
+pnpm exec vitest run --config tests/helpers/workflow-mutants.config.ts tests/contract/skill-format.test.ts -t 'deployed Plan guidance|Plan verifier command|ff stops before plan|cascade names the plan sign-off'
 pnpm exec vitest run --config tests/helpers/workflow-mutants.config.ts tests/e2e/cli-plan-guidance.test.ts -t 'missing report|signed$'
 ```
 
@@ -66,11 +66,11 @@ The table identifies whole tests in skill-format.test.ts by title prefix.
 | Test | Fixed before → after | Regex before → after | Purpose |
 |---|---|---|---|
 | cascade Step 5 HALTs | 1 → 1 | 4 → 4 | Preserve separate escalation, pause and invalid-input actions. Keep pause and invalid-input codes out of the station column and table respectively. |
-| ff stops after plan | 0 → 0 | 3 → 2 | Keep the pause trigger and ban on creating tasks. The scale-specific gate below covers the removed duplicate halt check. |
-| plan Phase 8 HALTs | 0 → 0 | 2 → 2 | Preserve the human-decision reference, refusal to recommend tasks and the missing-report remedy. |
+| ff stops before plan | 0 → 0 | 3 → 2 | Check authorization before verification and automatic handoff. The scale-specific gate below covers the removed duplicate halt check. |
+| plan Phase 8 HALTs | 0 → 0 | 2 → 2 | Preserve the return to the Phase 4 decision, refusal to recommend tasks and the missing-report remedy. |
 | cascade names the plan sign-off | 2 → 2 | 1 → 1 | Keep the standard path, pause precedence and explicit standard/full FF halt. |
 | keeps deployed Plan guidance | 0 → 0 | 0 → 0 | Compare fresh and deployed ordered sections. |
-| separates the Plan verifier command | 0 → 0 | 0 → 1 | Pin the missing-report condition and routing-only sign-off even if a wrong rule is synchronized. |
+| separates the Plan verifier command | 0 → 0 | 0 → 1 | Pin the missing-report condition and shared direction gate even if a wrong rule is synchronized. |
 | Total | 3 → 3 | 10 → 10 | One duplicate removed and one distinct check added. |
 
 Separately, the new contract checks one destination token and one exact

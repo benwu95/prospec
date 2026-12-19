@@ -10,17 +10,17 @@ Follow `metadata.scale`.
 - **Review/Verify Light Execution**: Evaluates against `proposal.md` acceptance scenarios; delta-spec compliance (2/5) is `not-applicable`.
 
 ### 2. Scale: Standard (`scale: standard` or unset)
-- **Trajectory**: `story → plan → [plan sign-off, when paused] → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
+- **Trajectory**: `story → plan (authorize when paused, then verify) → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
 
 ### 3. Scale: Full (`scale: full`)
-- **Trajectory**: `story → plan (candidates + metrics) → [plan sign-off, when paused] → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
-- **Candidate Selection**: In Phase 4 of Plan, generate orthogonal candidates, measure them with `prospec validate candidates`, and select in-session (`graded_by: in-session`). Without the pause the cascade continues into tasks after the plan gate and NEVER asks the human to choose.
+- **Trajectory**: `story → plan (compare, authorize when paused, then verify) → tasks → implement → knowledge-update → review → verify → Tastemaker Sign-off`
+- **Candidate Selection**: In Phase 4 of Plan, generate orthogonal candidates, measure them with `prospec validate candidates`, and recommend in-session (`graded_by: in-session`). Without a pause or new decision the cascade continues into tasks after the plan gate and NEVER asks the human to choose.
 
 ### 4. Scale: Backfill (`scale: backfill`)
 - **Trajectory**: `promote → knowledge-update → review → verify → Tastemaker Sign-off`
 - **Entry, not a skip**: `prospec-promote-backfill` formalizes a reviewed `backfill-draft.md` and lands at `implemented`; plan and tasks are forbidden by contract, and `prospec status` never routes a backfill to them.
 
-On standard and full, the plan sign-off pause (by default for a verified `ai-proposed` Premise, or via `workflow.pause_at: [plan]`; `PROSPEC_PAUSE_AT` decides alone per run, empty or `none` = no pause) has `prospec status` hold the change for a human plan sign-off — NEVER set `PROSPEC_PAUSE_AT` to skip it without an explicit human instruction.
+On standard and full, the plan sign-off pause (by default for a verified `ai-proposed` Premise, or via `workflow.pause_at: [plan]`; `PROSPEC_PAUSE_AT` decides alone per run, empty or `none` = no pause) has `prospec status` hold the change for direction authorization before verification — NEVER set `PROSPEC_PAUSE_AT` to skip it without an explicit human instruction.
 
 At Step 5 [NEXT], always follow `prospec status`.
 
@@ -32,9 +32,9 @@ At every station:
 
 1. **Step 1 [LOAD]** — Run `prospec status`, then load the station it names: invoke — or re-invoke — its `prospec-<name>` Skill through this host's own skill mechanism, and read the fallback file it prints when that mechanism is unavailable — on every transition and re-entry, never from memory. If neither route yields the instructions, stop and name what is missing.
 2. **Step 2 [ENTRY]** — Check the station's Entry Gates; if any FAILs, stop and resolve it before acting.
-3. **Step 3 [EXEC]** — Execute the station per its `SKILL.md` and the references it loads on demand; loading a station never means its references arrived.
+3. **Step 3 [EXEC]** — Execute the station per its `SKILL.md` and the references it loads on demand; loading a station never means its references arrived. During plan Phase 4 on `AWAITING_HUMAN_PLAN_SIGNOFF`, show the comparison table for multiple options or single-direction summary and stop for explicit authorization per the plan station’s Human Decision reference. Verify only the chosen direction.
 4. **Step 4 [GATE]** — Run the station's machine verifiers. For plan, complete Phase 6 before Step 5, even without a pause. On FAIL, apply the Oscillation Breaker (stop if state flips FAIL → PASS → FAIL ≥ 2) — never loop unbounded.
-5. **Step 5 [NEXT]** — Run `prospec status` for the next station. `code: ESCALATE_TO_HUMAN`, HALT immediately and emit the CLI-produced `EscalationReport` with persisted lifetime ordinal, trigger and reasons; do NOT return to Step 1. `code: AWAITING_HUMAN_PLAN_SIGNOFF`: HALT; present scale-specific plan sign-off material, no `EscalationReport` (not a failure); resume Step 1 after human sign-off. `code: KNOWLEDGE_INPUT_INVALID`: HALT; present the named invalid knowledge-sync input, no `EscalationReport`; resume Step 1 after repair. Otherwise, return to Step 1.
+5. **Step 5 [NEXT]** — Run `prospec status` for the next station. `code: ESCALATE_TO_HUMAN`, HALT immediately and emit the CLI-produced `EscalationReport` with persisted lifetime ordinal, trigger and reasons; do NOT return to Step 1. `code: AWAITING_HUMAN_PLAN_SIGNOFF`: HALT; present the outstanding direction choice, no `EscalationReport` (not a failure); resume Step 1 after authorization. `code: KNOWLEDGE_INPUT_INVALID`: HALT; present the named invalid knowledge-sync input, no `EscalationReport`; resume Step 1 after repair. Otherwise, return to Step 1.
 
 ---
 
@@ -45,7 +45,7 @@ Advance only after passing every applicable gate.
 | Current Station | Next Station | Transition Gate |
 |-----------------|--------------|-----------------|
 | **story** | `plan` — or `tasks` (`scale: quick`), or `promote` (`scale: backfill`) | `proposal.md` written with `## Stated Assumptions`; INVEST advisory check completed (recorded, never blocking). |
-| **plan** | `tasks` | Architecture Verifier PASS or WARN on five orthogonal dimensions, recorded via `prospec change log --skill prospec-plan --verifier-report <file>`. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. A Break-Glass grant alone never satisfies the verifier gate. It permits one retry. A pause also requires human sign-off on the current plan. Missing result → `PLAN_VERIFIER_PENDING` even without a pause. Direct entry requires the verdict. Sign-off affects routing only. |
+| **plan** | `tasks` | Architecture Verifier PASS or WARN on five orthogonal dimensions, recorded via `prospec change log --skill prospec-plan --verifier-report <file>`. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. A Break-Glass grant alone never satisfies the verifier gate. It permits one retry. Resolve any required direction first. Missing result → `PLAN_VERIFIER_PENDING` even without a pause. Direct entry enforces the same direction and verification gates. |
 | **tasks** | `implement` | Task Contract Verifier PASS (or advisory WARN) on bidirectional coverage, DAG layering and TDD closure, recorded via `prospec change log --skill prospec-tasks --verifier-report <file>`; a recorded FLAWS keeps `prospec status` on tasks until a later PASS/WARN. Missing result → `TASKS_VERIFIER_PENDING`. Direct entry requires the verdict and tasks.md. |
 | **promote** | `knowledge-update` (affected-module Knowledge unsynced) — otherwise `review` | Promotion scaffold complete (`prospec validate promote-scaffold`), Knowledge synced at its exit, and `status: implemented` set — the backfill entry. |
 | **implement** | `knowledge-update` (affected-module Knowledge unsynced) — otherwise `review` | 100% of code tasks checked off; Knowledge synced and stamped, then tests recorded and `prospec change status implemented` executed. |
@@ -73,7 +73,7 @@ When the pipeline completes final Verification with Grade S/A, reaching this bou
    - The Agent **NEVER** automatically commits, pushes, or archives without explicit human approval.
    - Prompt the user to commit the change as a single atomic-by-feature commit folding implement, review, and verify fixes plus knowledge sync together (`feat: <description>`).
    - After the commit lands and before pushing, re-run the project's knowledge-sync mechanical gate if declared. Before re-verifying, inspect `knowledge-health` and name the modules whose Knowledge needs reconfirmation; their synchronization runs at the knowledge-update station, then reassess recorded evidence against its configured scope.
-4. **Sign-off Options for Developer** (the final delivery sign-off; the plan sign-off is a separate Step 5 loop-exit):
+4. **Sign-off Options for Developer** (the final delivery sign-off; plan direction is decided during plan):
    - **Approve**: Run the git commit command and advance to `prospec-archive`.
    - **Steer / Adjust**: Request additional changes, refinements, or re-verification.
 

@@ -8,6 +8,7 @@ import { reduceEscalationHistory } from '../lib/escalation.js';
 import { captureFileInputs } from '../lib/fs-utils.js';
 import type { requirePremise } from '../lib/premise.js';
 import { requireTransition } from '../lib/workflow-admission.js';
+import { capturePlanDirection, resolveDirectionPause } from './plan-direction.js';
 
 export function captureWorkflowConfig(cwd: string) {
   const configPath = resolveConfigPath(cwd);
@@ -43,13 +44,19 @@ export function prepareTransition(
       readiness.suggestion,
     );
   }
+  let direction: ReturnType<typeof capturePlanDirection> | undefined;
   if (advancing) {
     const history = reduceEscalationHistory(metadata.quality_log, resolveMaxStationRetries(settings.config));
-    requireTransition(metadata, target, history);
+    if (fromPlan && metadata.status === 'plan') {
+      const paused = resolveDirectionPause(settings.config, premise.assessment);
+      direction = capturePlanDirection(changeDir, metadata, paused, history);
+    }
+    requireTransition(metadata, target, history, direction?.assessment);
   }
 
   function recheck(): void {
     premise.recheck();
+    direction?.recheck();
     if (!meta.recheck() || !settings.recheck() || input?.recheck() === false) {
       throw new PrerequisiteError(
         'Workflow inputs changed before writing',

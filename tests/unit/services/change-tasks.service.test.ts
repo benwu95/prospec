@@ -56,6 +56,26 @@ description: Add auth
     expect(fs.existsSync('/project/.prospec/changes/add-auth/tasks.md')).toBe(true);
   });
 
+  it.each(['pause', 'delta', 'comparison'])('rechecks a changed %s before publishing tasks', async input => {
+    const dir = '/project/.prospec/changes/add-auth';
+    const metadata = `name: add-auth\ncreated_at: "2026-01-01"\nstatus: plan\n${PLAN_PASS}\n`;
+    vol.fromJSON({
+      '/project/.prospec.yaml': 'project:\n  name: test\n',
+      [`${dir}/plan.md`]: '# Plan',
+      [`${dir}/metadata.yaml`]: metadata,
+    });
+    vi.mocked(renderTemplate).mockImplementationOnce(() => {
+      if (input === 'pause') vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
+      if (input === 'delta') vol.writeFileSync(`${dir}/delta-spec.md`, '# Delta');
+      if (input === 'comparison') vol.fromJSON({ [`${dir}/candidates/decision.json`]: '{}' });
+      return '# Tasks';
+    });
+    await expect(execute({ change: 'add-auth', cwd: '/project' })).rejects.toThrow(/changed before writing/);
+    expect(renderTemplate).toHaveBeenCalled();
+    expect(fs.existsSync(`${dir}/tasks.md`)).toBe(false);
+    expect(fs.readFileSync(`${dir}/metadata.yaml`, 'utf8')).toBe(metadata);
+  });
+
   it('should throw PrerequisiteError when plan.md does not exist', async () => {
     vol.fromJSON({
       '/project/.prospec.yaml': 'project:\n  name: test\n',

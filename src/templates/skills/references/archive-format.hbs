@@ -20,7 +20,7 @@
 
 The `Issue` line takes `metadata.yaml.issue` (reference, URL or tracker id; see metadata-format) as a **single line**: runs of whitespace collapse to one space, preventing forged headings or quality-grade rows. It is omitted **entirely** when unregistered, in both summary and committed `_archived-history` copy.
 
-`prospec archive` computes `Plan Decision` in the scaffold: fresh human sign-off gives `graded_by: human`; otherwise a valid `candidates/decision.json` gives `graded_by: in-session`. Carry it over verbatim when the Phase 2 summary replaces the scaffold — never re-derive it.
+`prospec archive` computes `Plan Decision` in the scaffold: an authorized and verified selection or valid version signature gives `graded_by: human`. Autonomous decisions use the recommendation in `candidates/decision.json` with `graded_by: in-session`. Carry it over verbatim when the Phase 2 summary replaces the scaffold — never re-derive it.
 
 ---
 

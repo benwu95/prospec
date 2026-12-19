@@ -7,8 +7,6 @@ import {
   ROUTE_TARGET_SKILLS,
   WORKFLOW_REASON_CODES,
   isHumanHaltCode,
-  PLAN_SIGNOFF_REMEDIES,
-  PLAN_VERSION_SIGNOFF_REMEDIES,
   type ChangeRouteFacts,
   type WorkflowReason,
 } from '../../../src/types/status.js';
@@ -609,17 +607,11 @@ describe('status-router — opt-in plan sign-off pause (REQ-LIB-087)', () => {
   const atPlan = (overrides: Partial<ChangeRouteFacts> = {}) =>
     facts({ status: 'plan', scale: 'full', pauseAtPlan: true, lastPlanVerifierResult: 'PASS', ...overrides });
 
-  it('pause + full + verifier PASS/WARN + no sign-off → HALT for the human (next null)', () => {
-    for (const verdict of ['PASS', 'WARN'] as const) {
-      const route = routeChange(atPlan({ lastPlanVerifierResult: verdict }));
-      expect(route.next).toBeNull();
-      expect(route.code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
-      expect(route.current).toBe('plan');
-      expect(route.blockingGates.join(' ')).toContain('--signoff <option>');
-      expect(route.reasons.join(' ')).toMatch(/only on the human's instruction — skip the pause for one run with PROSPEC_PAUSE_AT set to none or empty/);
-      // the router and the --signoff refusal share one remedy text
-      expect(route.reasons.join(' ')).toContain(PLAN_SIGNOFF_REMEDIES);
-    }
+  it.each([null, 'PASS', 'WARN'] as const)('requires a direction before auditing even with a prior %s', (verdict) => {
+    const route = routeChange(atPlan({ lastPlanVerifierResult: verdict }));
+    expect(route).toMatchObject({ next: null, current: 'plan', code: 'AWAITING_HUMAN_PLAN_SIGNOFF' });
+    expect(route.blockingGates.join(' ')).toContain('change direction --request');
+    expect(route.blockingGates.join(' ')).not.toMatch(/--signoff|--verifier-report/);
   });
 
   it('no pause + full → tasks, exactly as before', () => {
@@ -629,14 +621,15 @@ describe('status-router — opt-in plan sign-off pause (REQ-LIB-087)', () => {
     expect(route.reasons).toEqual(['status `plan` — next station per lifecycle order']);
   });
 
-  it('pause + standard → HALT for a plan-version sign-off, not a candidate option', () => {
-    const route = routeChange(atPlan({ scale: 'standard' }));
-    expect(route.next).toBeNull();
+  it('replaces a stale direction even after disabling routine pauses', () => {
+    const route = routeChange(atPlan({ pauseAtPlan: false, direction: { state: 'choice', stale: true, selection: 'option-b' } }));
     expect(route.code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
-    expect(route.blockingGates.join(' ')).toContain('--signoff plan');
-    expect(route.blockingGates.join(' ')).not.toContain('decision.json');
-    expect(route.reasons.join(' ')).toContain(PLAN_VERSION_SIGNOFF_REMEDIES);
-    expect(route.reasons.join(' ')).not.toContain(PLAN_SIGNOFF_REMEDIES);
+    expect(route.blockingGates.join(' ')).toContain('--new-decision');
+  });
+
+  it('asks for candidate repair before authorization', () => {
+    const route = routeChange(atPlan({ direction: { state: 'choice', invalidComparison: true } }));
+    expect(route.blockingGates.join(' ')).toContain('validate candidates');
   });
 
   it('pause + a scale without plan.md → routing unchanged', () => {
@@ -648,18 +641,15 @@ describe('status-router — opt-in plan sign-off pause (REQ-LIB-087)', () => {
     }
   });
 
-  it('a plan changed since the verifier audit routes back to the verifier instead of asking the human', () => {
-    for (const scale of ['standard', 'full'] as const) {
-      const route = routeChange(atPlan({ scale, planChangedSinceVerifier: true }));
-      expect(route.next, scale).toBe('plan');
-      expect(route.code, scale).toBe('PLAN_VERIFIER_PENDING');
-      expect(route.reasons.join(' '), scale).toContain('changed after the plan verifier audited it');
-      expect(route.blockingGates.join(' '), scale).toContain('--verifier-report');
+  it.each(['standard', 'full'] as const)('keeps %s authorization across plan edits and required corrections', scale => {
+    for (const mandatory of [[], ['resolve inconsistency']]) {
+      const direction = { state: 'verify', selection: 'plan', mandatory } as const;
+      const route = routeChange(atPlan({ scale, planChangedSinceVerifier: true, direction }));
+      expect(route).toMatchObject({ next: 'plan', code: 'PLAN_VERIFIER_PENDING', direction });
+      expect(route.blockingGates.join(' ')).toContain('--verifier-report');
+      if (mandatory.length) expect(route.reasons.join(' ')).toContain('confirmation');
     }
-    // without the pause the fact routes nothing
-    expect(routeChange(atPlan({ planChangedSinceVerifier: true, pauseAtPlan: false })).next).toBe('tasks');
-    // a sign-off that counts was checked against the current version, so it releases the pause
-    expect(routeChange(atPlan({ planChangedSinceVerifier: true, planSignedOff: true })).next).toBe('tasks');
+    expect(routeChange(atPlan({ scale, direction: { state: 'complete' } })).next).toBe('tasks');
   });
 
   it('a fresh sign-off releases the pause to tasks', () => {
@@ -669,15 +659,16 @@ describe('status-router — opt-in plan sign-off pause (REQ-LIB-087)', () => {
     expect(route.reasons.join(' ')).toContain('plan sign-off recorded');
   });
 
-  it('pause + no verifier result → back to plan with PLAN_VERIFIER_PENDING, not a human halt', () => {
-    const route = routeChange(atPlan({ lastPlanVerifierResult: null }));
-    expect(route.next).toBe('plan');
-    expect(route.code).toBe('PLAN_VERIFIER_PENDING');
+  it('returns to plan for the first audit once authorized', () => {
+    const route = routeChange(atPlan({ lastPlanVerifierResult: null, direction: { state: 'verify' } }));
+    expect(route).toMatchObject({ next: 'plan', code: 'PLAN_VERIFIER_PENDING' });
     expect(route.blockingGates.join(' ')).toContain('--verifier-report');
   });
 
   it('a verifier FAIL outranks the pause, and escalation outranks the route-back', () => {
-    expect(routeChange(atPlan({ lastPlanVerifierResult: 'FAIL', planFlawsStreak: 1 })).code).toBe('PLAN_VERIFIER_FAILED');
+    const failed = routeChange(atPlan({ lastPlanVerifierResult: 'FAIL', planFlawsStreak: 1 }));
+    expect(failed.code).toBe('PLAN_VERIFIER_FAILED');
+    expect(failed.blockingGates[0]).toContain('change direction');
     expect(routeChange(atPlan({ lastPlanVerifierResult: 'FAIL', planFlawsStreak: 3 })).code).toBe('ESCALATE_TO_HUMAN');
   });
 

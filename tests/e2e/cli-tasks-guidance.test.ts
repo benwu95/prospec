@@ -37,6 +37,7 @@ describe.each(['quick', 'standard', 'full'] as const)('Tasks guidance matrix (%s
       await run(base, 'change', 'scale', scale);
       await freezeScenarios(base, name);
     } else {
+      vi.stubEnv('PROSPEC_PAUSE_AT', 'none');
       await initPlan(base, scale);
       await passVerifier(base, 'plan');
     }

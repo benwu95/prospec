@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![測試](https://img.shields.io/badge/測試-10793%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
+[![測試](https://img.shields.io/badge/測試-10837%20總計-success?style=flat-square)](./CONTRIBUTING.md#testing)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-%3E%3D11-orange?style=flat-square&logo=pnpm)](https://pnpm.io/)
 
@@ -145,7 +145,7 @@ Agent 接手需求並執行 prospec-ff：
                            → 你核准 commit 與 archive ✓
 ```
 
-需要你決定時（含適用的 plan 簽核），agent 會暫停。若 gate 失敗或觸發 circuit breaker，流程也會停止。Commit、push 和 archive 都需要明確授權。詳見 [cascade 與暫停](./docs/concepts/workflow.zh-TW.md#cascade-與暫停)或[逐站操作指南](./docs/getting-started.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)。
+需要你決定時（含適用的 plan 驗證前方向選擇），agent 會暫停。若 gate 失敗或觸發 circuit breaker，流程也會停止。Commit、push 和 archive 都需要明確授權。詳見 [cascade 與暫停](./docs/concepts/workflow.zh-TW.md#cascade-與暫停)或[逐站操作指南](./docs/getting-started.zh-TW.md#3-跑你的第一個變更在-ai-agent-中)。
 
 **直接使用 CLI 時**，請自行宣告 Skill 通常會判定的範圍。執行 `prospec change story <name> --related-module <module>`，每個受影響模組各指定一次旗標。確認沒有相關模組才使用 `prospec change story <name> --no-related-modules`。既有宣告可用 `prospec change related-modules` 更正。
 

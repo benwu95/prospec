@@ -48,6 +48,48 @@ export type PlanDecisionOption = (typeof PLAN_DECISION_OPTIONS)[number];
 export const PLAN_SIGNOFF_OPTIONS = [...PLAN_DECISION_OPTIONS, 'plan'] as const;
 export type PlanSignoffOption = (typeof PLAN_SIGNOFF_OPTIONS)[number];
 
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const nonBlank = z.string().regex(/\S/);
+const PlanDirectionRequestSchema = z.strictObject({
+  kind: z.literal('request'),
+  request_id: digest,
+  scope: nonBlank.regex(/^[^\r\n]+$/),
+  new_decision: z.boolean(),
+  scale: z.enum(['standard', 'full']),
+  acceptance_digest: digest,
+  comparison_digest: digest,
+  recommended_option: z.enum(PLAN_SIGNOFF_OPTIONS),
+});
+const PlanDirectionSchema = z.discriminatedUnion('kind', [
+  PlanDirectionRequestSchema,
+  z.strictObject({
+    kind: z.literal('answer'),
+    request_id: digest,
+    selected_option: z.enum(PLAN_SIGNOFF_OPTIONS),
+    note: nonBlank,
+  }),
+]);
+export type PlanDirectionRequest = z.infer<typeof PlanDirectionRequestSchema>;
+export type PlanDirection = z.infer<typeof PlanDirectionSchema>;
+
+export const DirectionEvidenceSchema = z.strictObject({
+  request_id: nonBlank,
+  selected_option: z.enum(PLAN_SIGNOFF_OPTIONS),
+  plan_sha256: digest,
+  delta_sha256: digest,
+  mandatory: z.array(nonBlank),
+});
+
+export interface DirectionAssessment {
+  state: 'unneeded' | 'choice' | 'verify' | 'complete';
+  request?: PlanDirectionRequest;
+  selection?: PlanSignoffOption;
+  stale?: boolean;
+  invalidComparison?: boolean;
+  mandatory?: string[];
+}
+
+
 /** Retry escalations only: sign-off and knowledge-input halts have other owners. */
 export const ESCALATION_TRIGGERS = [
   'oscillation', 'max_rounds_exceeded', 'unrecoverable_critical',
@@ -239,14 +281,16 @@ const QualityLogEntryShape = {
    *  same skill carries none, so it is never read as one. `result` stays the gate
    *  three-state (`FLAWS` → `FAIL`). */
   verifier_verdict: z.enum(PLANNING_VERDICTS).optional(),
-  /** Written ONLY by `prospec change log --verifier-report` for the plan station: the
-   *  `candidates/decision.json` recommendation the verifier audited, which a later
-   *  `--signoff` must match — so the recommended option cannot change after the audit. */
+  /** The plan verifier audits the authorized candidate, which can differ from the
+   *  recommendation in `candidates/decision.json`. Without direction evidence, it
+   *  uses the recommendation if valid. A `plan` direction omits this field.
+   *  A later candidate `--signoff` must match the audited option. */
   audited_option: z.enum(PLAN_DECISION_OPTIONS).optional(),
   /** Written ONLY by `prospec change log --verifier-report` for the plan station: the
    *  `planVersionDigest` of the plan.md and delta-spec.md the verifier audited. */
   audited_plan_digest: z.string().optional(),
   verifier_kind: z.enum(['full', 'confirmation']).optional(),
+  direction: DirectionEvidenceSchema.optional(),
   /** Written ONLY by `prospec change log --signoff`: the human's plan sign-off, the
    *  provenance stamp that unlocks a plan sign-off pause. It is not a gate result, so
    *  it neither counts as nor hides a verifier result or an unresolved WARN. */
@@ -637,6 +681,7 @@ const ChangeMetadataShape = {
   description: z.string().optional(),
   // Entry/Exit gate trail (BL-003).
   quality_log: z.array(QualityLogEntrySchema).optional(),
+  plan_directions: z.array(PlanDirectionSchema).optional(),
   // Machine-written review baseline (written by `prospec check --record-review`
   // when `prospec-review` completes). `digest` is a content fingerprint of the
   // reviewed code state; the review-provenance drift check recomputes it and

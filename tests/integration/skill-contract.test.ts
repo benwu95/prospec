@@ -204,7 +204,7 @@ describe('Skill generation contract (verify-skills.sh port)', () => {
       // AC1: canonical field order (drift observed: related_modules ↔ description swapped)
       expect(ref).toContain('`name` → `created_at` → `status`');
       // AC3: verify grade goes in `grade`, never in `result` (drift observed: `result: A`)
-      expect(ref).toContain('never in `result`');
+      expect(ref).toMatch(/never in\s+`result`/);
     });
     it('verify + review cite their own vendored references', () => {
       const verifyRef = getSkillReferences('prospec-verify')[0]!.outputName;

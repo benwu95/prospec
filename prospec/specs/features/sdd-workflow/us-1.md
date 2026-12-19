@@ -149,7 +149,7 @@ so that I clearly know which modules to change, what the steps are, and the REQ 
 #### REQ-TEMPLATES-059: Plan Call Chain, Architecture Verification, and Multi-Candidate Selection
 Plan Call Chain, architecture verification, and multi-candidate selection in `/prospec-plan` and plan-format.
 - WHEN prospec-plan produces plan.md, THEN include a Call Chain section (and plan-format.hbs defines it)
-- WHEN metadata.scale is full, THEN Phase 4 performs Best-of-N candidate architecture generation and selects by the mechanical metrics table plus an in-session rationale, with a human sign-off when the pause applies
+- WHEN metadata.scale is full, THEN Phase 4 uses Best-of-N generation, mechanical metrics and in-session rationale for the recommendation and applies REQ-TEMPLATES-236 to the choice.
 - WHEN Plan Phase 6 runs, THEN an independent Architecture Verifier audits the plan and delta-spec against project architecture principles and the orthogonal rubric
 - WHEN verify dimension 3/5 runs, THEN re-check layering against the Constitution
 
@@ -298,7 +298,8 @@ A structured candidate evaluation rubric template (`candidate-evaluation.md`) de
 - WHEN comparing candidates, THEN blast radius and layering winners follow the `prospec validate candidates` metrics table, extensibility follows an in-session one-way rationale, and no Tournament Judge sub-agent or position-swapped scoring is required
 - WHEN measured for knowledge token budget, THEN the template size remains within the `reference_per_file` budget
 - WHEN a Candidate generator writes a delegated report, THEN this reference documents the JSON schema owned by `CandidatePayloadSchema` / `DecisionPayloadSchema`, a contract test pins the documented field set to the schema keys, for the receipt it points at its station's own `delegation-protocol.md` — a readable non-empty schema-valid file, a bounded wait, disclosed terminal degradation — instead of restating it, and the orchestrator NEVER substitutes a verbal or mock record
-- WHEN selecting, THEN without a pause the agent records `graded_by: in-session` in decision.json and continues, and with the pause the human's `--signoff` records `graded_by: human`
+- WHEN selecting, THEN keep the original recommendation with `graded_by: in-session` in decision.json. Continue autonomously without a pause. Under a pause record the human choice with `change direction --select` in plan_directions without changing decision.json.
+- WHEN documenting the decision schema, THEN distinguish the original recommendation in decision.json from the selected option in plan_directions and apply REQ-TEMPLATES-236 before verification.
 
 ---
 
@@ -309,7 +310,7 @@ Phase 4 of `/prospec-plan` performs multi-candidate architecture selection with 
 - WHEN running in a subagent-capable environment, THEN parallelize candidate generation; degrade to sequential prompt isolation in single-context environments
 - WHEN finalizing plan.md, THEN record trade-off analysis, winning option rationale, and non-selected candidate summaries in Technical Summary and Risk Assessment
 - WHEN any Candidate generator returns a path or completion prose, THEN Phase 4 MUST apply the Physical Receipt Verification Protocol of its own `references/delegation-protocol.md` against the types-owned schema the reference documents before selection, and NEVER fabricate an option or decision; terminal failure uses the disclosed sequential degraded path
-- WHEN Phase 6 completes under REQ-TEMPLATES-265, THEN the selection paths in plan and candidate-evaluation consult `prospec status`. On `AWAITING_HUMAN_PLAN_SIGNOFF` the station HALTs for human sign-off instead of recommending tasks.
+- WHEN candidates are ready, THEN follow REQ-TEMPLATES-236 in Phase 4. Use status again after Phase 6 completion under REQ-TEMPLATES-265 before handoff.
 
 ---
 
@@ -442,7 +443,7 @@ The template library includes skill references for cascading execution, circuit 
 
 #### REQ-TEMPLATES-193: Autonomous Pipeline Cascading Integration in Prospec Skills
 Prospec skill templates instruct AI agents to perform autonomous pipeline cascading gated on machine verifiers and human sign-off.
-- WHEN cascading mode is triggered, THEN the agent advances sequentially through planning, implementation, review, and verification whenever verifiers pass, except that an opt-in plan sign-off pause (`AWAITING_HUMAN_PLAN_SIGNOFF`) halts after plan until the human signs off
+- WHEN cascading through plan, THEN apply the direction hold before verification under REQ-TEMPLATES-236 and continue automatically after plan completion subject to station gates.
 - WHEN Grade S/A is reached in verification, THEN the agent presents the Tastemaker summary and halts for human sign-off before any commit or archive
 - WHEN cascading enters a delegated station or receives its subagent result, THEN it MUST reload and follow that station's receipt/schema contract, MUST stop on a missing or invalid payload, and MUST NEVER use a verbal/mock shortcut or claim a fresh-context PASS without a verified physical report
 - WHEN `prospec-ff` Phase 2 runs the INVEST check, THEN it is advisory — concerns are recorded via `prospec change log --result WARN` and never pause the Story — consistent with `prospec-new-story` and `cascade-protocol`
@@ -462,7 +463,8 @@ The test suite validates pipeline cascading components, oscillation breakers, pr
 The cascading protocol defines a per-station execution loop whose first step loads the station instructions using the rendered host capability policy on every transition and re-entry.
 - WHEN a station is entered during cascading, THEN the loop runs Step 1 [LOAD] (invoke or reinvoke the station skill for persistent-reattach; otherwise run prospec status and read its SKILL.md, with native-load failure using the same fallback) → Step 2 [ENTRY] (station entry gates) → Step 3 [EXEC] (per SKILL.md and its on-demand references) → Step 4 [GATE] (machine verifiers; FAIL trips the Oscillation Breaker) → Step 5 [NEXT] (prospec status, then back to Step 1).
 - WHEN the loop identifies the skill, THEN it uses the canonical skill identity and harness-neutral guidance; fallback paths derive from deployment metadata, never an absolute or hardcoded installation root.
-- WHEN Step 5 [NEXT] reads a route whose `code` is `ESCALATE_TO_HUMAN`, THEN the loop HALTs and emits an `EscalationReport` (`type: station_retry_limit_exceeded`) instead of returning to Step 1; WHEN the `code` is `AWAITING_HUMAN_PLAN_SIGNOFF`, THEN the loop HALTs and presents the sign-off material without an `EscalationReport`, resuming at Step 1 after the sign-off; WHEN the `code` is `KNOWLEDGE_INPUT_INVALID`, THEN the loop HALTs without an `EscalationReport` and presents the knowledge-sync input the reasons name; the Station Transition Gates table's Next Station column is left unchanged (all three are loop-exits, not routed stations)
+- WHEN Step 5 reads ESCALATE_TO_HUMAN, THEN halt and present the CLI escalation decision with its actual trigger. For AWAITING_HUMAN_PLAN_SIGNOFF present the outstanding direction choice and resume at Step 1 after authorization. For KNOWLEDGE_INPUT_INVALID present the named input for repair. These last two halts emit no escalation report. All three leave the Next Station column unchanged.
+- WHEN executing plan in Step 3, THEN honor the direction hold inside that station before dispatching verification. Re-enter through Step 1 after the answer and follow the current route without another routine approval.
 
 ---
 

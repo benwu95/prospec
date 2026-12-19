@@ -373,11 +373,11 @@
         "proposal-format.md"
       ],
       "Core Workflow > Phase 3: Plan Generation (skipped when `scale: quick`)": [
+        "human-decision.md",
         "plan-format.md",
         "delta-spec-format.md",
         "plan-verifier-rubric.md",
-        "delegation-protocol.md",
-        "human-decision.md"
+        "delegation-protocol.md"
       ],
       "Core Workflow > Phase 4: Tasks Generation": [
         "tasks-format.md",
@@ -448,7 +448,8 @@
       "Core Workflow > Phase 4: Design plan.md": [
         "plan-format.md",
         "candidate-evaluation.md",
-        "delegation-protocol.md"
+        "delegation-protocol.md",
+        "human-decision.md"
       ],
       "Core Workflow > Phase 5: Generate delta-spec.md": [
         "delta-spec-format.md"
@@ -459,9 +460,6 @@
       ],
       "NEVER": [
         "plan-verifier-rubric.md"
-      ],
-      "Core Workflow > Phase 8: Summary + Next Steps": [
-        "human-decision.md"
       ]
     },
     "prospec-promote-backfill": {

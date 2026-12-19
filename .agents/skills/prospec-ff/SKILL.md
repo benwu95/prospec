@@ -95,10 +95,11 @@ Before scaffolding, the Agent judges scope (keywords are hints): pass the comple
 | Step | Action |
 |------|--------|
 | Knowledge | Layer 1 (prospec/index.md) → Layer 2 (related module READMEs + any `{sub-module}.md` they link) |
-| Station | Enter the `prospec-plan` station per the Station Transition Protocol and run its phases there: `prospec change plan` scaffold, plan/delta-spec authoring per [`references/plan-format.md`](references/plan-format.md) + [`references/delta-spec-format.md`](references/delta-spec-format.md) (full: candidate selection with mechanical metrics), and Architecture Verification ([`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md) for dimensions and report schemas). |
+| Station | Enter `prospec-plan` per the Station Transition Protocol. Scaffold via `prospec change plan` and run Phase 4, including candidate metrics where applicable. |
+| Selection | On `AWAITING_HUMAN_PLAN_SIGNOFF` show the comparison table for multiple options or single-direction summary and stop for explicit authorization per [`references/human-decision.md`](references/human-decision.md). Without a pause or new decision continue in-session — NEVER ask the human to choose. |
+| Verify | Complete only the selected plan per [`references/plan-format.md`](references/plan-format.md) and [`references/delta-spec-format.md`](references/delta-spec-format.md). Run Architecture Verification per [`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md). |
 | Receipt | Apply the **Physical Receipt Verification Protocol** in [`references/delegation-protocol.md`](references/delegation-protocol.md) to each audit and confirmation. Discard stale reports and never fabricate a mock report or a synthetic PASS (zero-mock) |
-| Verdict | Record each report via `prospec change log --skill prospec-plan --verifier-report <file>` (verdict "PASS" | "WARN" | "FLAWS"). The CLI refuses invalid or missing reports and records `FLAWS` as `result: FAIL`. Follow plan's triage and escalation rules. Complete Phase 6 before handoff. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then run `prospec status` |
-| Selection | On `AWAITING_HUMAN_PLAN_SIGNOFF`, STOP after plan — present the sign-off material for the change's scale per [`references/human-decision.md`](references/human-decision.md), and do not generate tasks until the human signs off (`--signoff`, never run without an explicit human instruction). Without the pause, (full) keep the in-session selection (`graded_by: in-session`) and continue to Phase 4 — NEVER ask the human to choose |
+| Verdict | Record each report via `prospec change log --skill prospec-plan --verifier-report <file>` (verdict "PASS" | "WARN" | "FLAWS"). The CLI refuses invalid or missing reports and records `FLAWS` as `result: FAIL`. Follow plan's triage and escalation rules. Complete Phase 6 before handoff. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Then run `prospec status` and continue to tasks on success without another sign-off |
 
 > **Phase 3 Gate** — proceed when:
 > - [ ] (standard/full) `plan.md` + `delta-spec.md` created, status → `plan`
@@ -206,7 +207,7 @@ Verify the output against each phase's **site-specific** Constitution rule (INVE
 - **NEVER** skip Layer 2 knowledge loading for standard/full — Plan phase must load related module AI Knowledge (quick skips Plan and loads none)
 - **NEVER** skip Phase 3 without a `scale: quick` in metadata.yaml — selected by Draft-First, supplied by the user, or assigned by `prospec change auto-draft`; skipping plan requires that explicit contract
 - **NEVER** take verbal shortcuts, bypass receipt gates, or fabricate mock payloads during fast-forward cascading — all subagent outputs must be physically verified
-- **NEVER** run `prospec change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction — both are the human's decision, not the agent's
+- **NEVER** run `change direction --select` or `change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction
 - **NEVER** relay a plan/tasks verifier verdict by hand — `prospec change log --skill <station> --verifier-report <file>` is the only sink; `prospec status` is the only transition authority the cascade consults
 - **NEVER** automatically commit, push, or archive during autonomous cascading without explicit human Tastemaker approval
 - **NEVER** continue cascading past a tripped circuit breaker or unresolved criticals or majors

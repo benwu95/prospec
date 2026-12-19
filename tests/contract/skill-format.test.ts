@@ -7678,7 +7678,7 @@ describe('Structured quality_log (issue #61)', () => {
       'skills/references/candidate-evaluation.hbs',
     ];
     // candidate-evaluation delegates no judge (the comparison is metrics + an in-session
-    // rationale), so it carries no tier routing; its selection context is recorded in
+    // rationale), so it carries no tier routing; its comparison context is recorded in
     // decision.json `graded_by` instead (REQ-TEMPLATES-199).
     const TIER_ROUTED_TEMPLATES = JUDGMENT_STATION_TEMPLATES.filter((tpl) => !tpl.endsWith('candidate-evaluation.hbs'));
 
@@ -7686,7 +7686,7 @@ describe('Structured quality_log (issue #61)', () => {
       expect(flat(renderTemplate(tpl, TEMPLATE_CONTEXT))).toContain('strongest');
     });
 
-    it('candidate-evaluation carries no tier routing and records its selection context in decision.json graded_by', () => {
+    it('candidate-evaluation carries no tier routing and records its comparison context in decision.json graded_by', () => {
       const content = flat(renderTemplate('skills/references/candidate-evaluation.hbs', TEMPLATE_CONTEXT));
       expect(content).not.toContain('strongest');
       expect(content).toMatch(/`graded_by`: `"human"` \| `"in-session"`/);
@@ -8406,6 +8406,9 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       check('skills/prospec-ff.hbs', ['prospec-ff/SKILL.md'], [
         '### Phase 3: Plan Generation', '### Phase 4: Tasks Generation', '### Phase 5: Autonomous Execution',
       ]);
+      check('skills/references/human-decision.hbs', [
+        'prospec-plan/references/human-decision.md', 'prospec-ff/references/human-decision.md',
+      ], ['## Plan Direction by Scale', '## Responses', '## Delegation Boundary']);
       check('skills/references/plan-verifier-rubric.hbs', [
         'prospec-plan/references/plan-verifier-rubric.md', 'prospec-ff/references/plan-verifier-rubric.md',
       ], ['## Verdict & Severity Contract', '## Architecture Verifier Payload Schema', '## Break-Glass Override']);
@@ -8455,14 +8458,14 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     const [, next, gate] = rows[0]!;
     expect(next).toBe('`tasks`');
     checkVerifierCommand('plan', [plan, ff, gate!]);
-    expect(gate).toMatch(/A pause also requires human sign-off on the current plan\. Missing result → `PLAN_VERIFIER_PENDING` even without a pause\. Direct entry requires the verdict\. Sign-off affects routing only\.$/);
+    expect(gate).toMatch(/Resolve any required direction first\. Missing result → `PLAN_VERIFIER_PENDING` even without a pause\. Direct entry enforces the same direction and verification gates\.$/);
   });
 
   it('cascade Step 5 HALTs on AWAITING_HUMAN_PLAN_SIGNOFF without an EscalationReport, and leaves the transition table unchanged', () => {
     const cascade = render('skills/references/cascade-protocol.hbs');
     const step5 = oneLine(cascade.split('\n').find((l) => l.includes('**Step 5 [NEXT]**')) ?? '');
     expect(step5).toMatch(/`code: ESCALATE_TO_HUMAN`, HALT immediately and emit the CLI-produced `EscalationReport`/);
-    expect(step5).toMatch(/`code: AWAITING_HUMAN_PLAN_SIGNOFF`: HALT; present scale-specific plan sign-off material, no `EscalationReport` \(not a failure\)/);
+    expect(step5).toMatch(/`code: AWAITING_HUMAN_PLAN_SIGNOFF`: HALT; present the outstanding direction choice, no `EscalationReport` \(not a failure\); resume Step 1 after authorization/);
     // REQ-TEMPLATES-195 / #310: the third halt exits the loop too, without a report
     expect(step5).toMatch(/`code: KNOWLEDGE_INPUT_INVALID`: HALT; present the named invalid knowledge-sync input, no `EscalationReport`; resume Step 1 after repair/);
     const table = sectionOf(cascade, '## Station Transition Gates');
@@ -8470,15 +8473,15 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(table).not.toContain('KNOWLEDGE_INPUT_INVALID');
   });
 
-  it('ff stops after plan on the pause and does not generate tasks', () => {
+  it('ff stops before plan verification until the developer decides', () => {
     const phase3 = oneLine(sectionOf(render('skills/prospec-ff.hbs'), '### Phase 3: Plan Generation (skipped when `scale: quick`)'));
-    expect(phase3).toMatch(/On `AWAITING_HUMAN_PLAN_SIGNOFF`, STOP after plan/);
-    expect(phase3).toMatch(/do not generate tasks until the human signs off/);
+    expect(phase3).toMatch(/Selection .*AWAITING_HUMAN_PLAN_SIGNOFF.*stop for explicit authorization.*Verify .*selected plan.*Architecture Verification/);
+    expect(phase3).toMatch(/continue to tasks on success without another sign-off/);
   });
 
   it('plan Phase 8 HALTs on the pause instead of recommending tasks', () => {
     const phase8 = oneLine(sectionOf(render('skills/prospec-plan.hbs'), '### Phase 8: Summary + Next Steps'));
-    expect(phase8).toMatch(/On `AWAITING_HUMAN_PLAN_SIGNOFF`, HALT, present the sign-off material for the change's scale per \[`references\/human-decision\.md`\]\(references\/human-decision\.md\), and do not recommend tasks/);
+    expect(phase8).toMatch(/On `AWAITING_HUMAN_PLAN_SIGNOFF` return to Phase 4 and do not recommend tasks/);
     expect(phase8).toMatch(/`PLAN_VERIFIER_PENDING`, record the verifier first/);
   });
 
@@ -8487,11 +8490,11 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     // must be told it is not its own to take.
     for (const skill of ['skills/prospec-plan.hbs', 'skills/prospec-ff.hbs']) {
       expect(oneLine(sectionOf(render(skill), '## NEVER')), skill).toMatch(
-        /NEVER\*\* run `prospec change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction/,
+        /NEVER\*\* run `change direction --select` or `change log --signoff`, or set `PROSPEC_PAUSE_AT` to skip a pause, without an explicit human instruction/,
       );
     }
     expect(oneLine(sectionOf(render('skills/references/candidate-evaluation.hbs'), '## Selection Paths'))).toMatch(
-      /NEVER run the sign-off without an explicit human instruction/,
+      /NEVER run `change direction --select` without an explicit human instruction/,
     );
     expect(oneLine(render('skills/references/cascade-protocol.hbs'))).toMatch(
       /NEVER set `PROSPEC_PAUSE_AT` to skip it without an explicit human instruction/,
@@ -8500,9 +8503,9 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
     expect(oneLine(render('skills/references/cascade-protocol.hbs'))).toContain('empty or `none` = no pause');
   });
 
-  it('the human re-selection path revises the plan and re-records the verifier before signing off', () => {
+  it('the actual choice gets a new audit while the original recommendation stays intact', () => {
     const paths = oneLine(sectionOf(render('skills/references/candidate-evaluation.hbs'), '## Selection Paths'));
-    expect(paths).toMatch(/revise `plan\.md`, `delta-spec\.md`, and `decision\.json` for it, re-record the plan verifier/);
+    expect(paths).toMatch(/Keep the recommendation in `decision\.json` with `graded_by: in-session`.*actual choice from `plan_directions`.*new full audit.*without another sign-off/);
   });
 
   it('publishes both missing-report routes and remedies in the lifecycle and cascade gate sections', () => {
@@ -8534,18 +8537,18 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
       for (const needle of ['workflow.pause_at', 'PROSPEC_PAUSE_AT', 'empty or `none` = no pause', 'PLAN_VERIFIER_PENDING', 'AWAITING_HUMAN_PLAN_SIGNOFF', '--signoff <option>', 'a later verifier entry supersedes it']) {
         expect(gates, needle).toContain(needle);
       }
-      expect(gates).toMatch(/also after plan \(it does not generate tasks until the human signs off\)/);
+      expect(gates).toMatch(/`prospec-ff`.*during plan Phase 4 before verification/);
       // REQ-TEMPLATES-236: the precedence, the scales it covers and the version binding
       expect(gates).toMatch(/`PROSPEC_PAUSE_AT` decides alone for a run when set[^.]*; unset, a verified `ai-proposed` Premise pauses at plan by default, and `.prospec.yaml` `workflow.pause_at` including `plan` pauses the rest/);
-      expect(gates).toMatch(/A paused `standard` or `full` change at `plan` whose plan\.md\/delta-spec\.md changed after the verifier report audited it also routes back to plan \(`PLAN_VERIFIER_PENDING`\)/);
-      expect(gates).toMatch(/\(full: a candidate option; standard: `plan`\) records a sign-off positioned after that verifier entry in `quality_log` and bound to the current plan version/);
+      expect(gates).toMatch(/`AWAITING_HUMAN_PLAN_SIGNOFF` holds for `prospec change direction --request .*`--select` answer before verification.*`PLAN_VERIFIER_PENDING`.*current successful report.*plan\.md and delta-spec\.md.*mandatory corrections confirmed/);
+      expect(gates).toMatch(/`change tasks` and `change status tasks` enforce the same direction and version checks as routing/);
       expect(gates).toContain('Scales without a plan never pause.');
     }
   });
 
   it('cascade names the plan sign-off on the standard trajectory and the pause precedence for both scales; ff gates both', () => {
     const cascade = render('skills/references/cascade-protocol.hbs');
-    expect(sectionOf(cascade, '### 2. Scale: Standard (`scale: standard` or unset)')).toContain('`story → plan → [plan sign-off, when paused] → tasks');
+    expect(sectionOf(cascade, '### 2. Scale: Standard (`scale: standard` or unset)')).toContain('`story → plan (authorize when paused, then verify) → tasks');
     expect(oneLine(cascade)).toMatch(/On standard and full, the plan sign-off pause \(by default for a verified `ai-proposed` Premise, or via `workflow\.pause_at: \[plan\]`; `PROSPEC_PAUSE_AT` decides alone per run/);
     expect(oneLine(sectionOf(render('skills/prospec-ff.hbs'), '### Phase 3: Plan Generation (skipped when `scale: quick`)'))).toContain(
       '(standard/full) `prospec status` does not report `AWAITING_HUMAN_PLAN_SIGNOFF` — otherwise ff halts here',
@@ -8563,7 +8566,7 @@ describe('opt-in plan sign-off pause and autonomous selection (REQ-TEMPLATES-236
   it('metadata-format documents the sign-off stamp as provenance written only by --signoff', () => {
     const text = oneLine(render('skills/references/metadata-format.hbs'));
     expect(text).toMatch(/\*\*`audited_option`\*\* \/ \*\*`audited_plan_digest`\*\* \(plan only\) are stamped by the same sink/);
-    expect(text).toMatch(/a candidate option \(`option-a` \| `option-b` \| `option-c` \| `hybrid`\) at full scale, `plan` otherwise — with \*\*`signoff_plan_digest`\*\*, the plan version signed/);
+    expect(text).toMatch(/version signature for a candidate \(`option-a` \| `option-b` \| `option-c` \| `hybrid`\) or single standard `plan` — with \*\*`signoff_plan_digest`\*\*, the plan version signed/);
     expect(text).toMatch(/releases the plan pause while no later verifier entry follows it and the plan is unchanged/);
     expect(text).toMatch(/\*\*`signoff_option`\*\* \(plan only\) is written solely by `prospec change log --signoff`/);
     expect(text).toMatch(/neither counts as a verifier result nor hides an unresolved WARN/);
@@ -8616,23 +8619,33 @@ describe('shared human-decision contract and delegation boundary (REQ-TEMPLATES-
     }
   });
 
-  it('gives a non-full plan sign-off exactly six summary points and no candidate requirement', () => {
-    const section = sectionOf(render(REFERENCE), '## Plan Sign-off by Scale');
+  it('gives single standard directions six summary points and keeps metrics separate for comparisons', () => {
+    const section = sectionOf(render(REFERENCE), '## Plan Direction by Scale');
     const points = section.split('\n').filter((l) => /^\s+\d+\. \*\*/.test(l)).map((l) => l.match(/\*\*([^*]+)\*\*/)![1]);
     expect(points).toEqual(['Purpose', 'Direction', 'Scope', 'Key assumptions', 'Strongest alternative', 'Reversal cost']);
     const flatSection = oneLine(section);
-    expect(flatSection).toMatch(/\*\*other scales\*\* — present a direction summary drawn from the existing plan, at most six points/);
-    expect(flatSection).toMatch(/no candidate files or metrics are produced/);
-    expect(flatSection).toMatch(/\*\*full\*\* — present the candidate summary, the `prospec validate candidates` metrics table, the in-session rationale and the plan verifier report/);
+    expect(flatSection).toMatch(/\*\*Single direction\*\* \(standard\) — at most six points/);
+    expect(flatSection).toMatch(/no candidate files or metrics required/);
+    expect(flatSection).toMatch(/\*\*Multiple options\*\* \(full or requested standard\).*one column per viable option.*separate `prospec validate candidates` metrics table/);
   });
 
   it('routes each of the three human responses to its own next step', () => {
-    const lines = sectionOf(render(REFERENCE), '## Responses').split('\n').filter((l) => l.trimStart().startsWith('|'));
-    // header, separator, then one row per response
-    const rows = lines.slice(2).map((l) => splitTableRow(l).map((cell) => cell.trim()));
-    expect(rows.map((row) => row[0])).toEqual(['Approves', 'Adjusts named details', 'Rejects the direction or a key assumption']);
-    expect(rows[0]![1]).toMatch(/--signoff <option>` at full scale, `--signoff plan` otherwise/);
-    expect(rows[1]![1]).toMatch(/re-run the verifier and record its new report/);
+    const section = sectionOf(render(REFERENCE), '## Responses');
+    const check = (text: string) => {
+      const lines = text.split('\n');
+      const table = findTable(lines, { isTarget: headers => headers[0] === 'human response' });
+      expect(table?.headers).toEqual(['Human response', 'Next']);
+      expect(splitTableRow(lines[table!.start + 1]!)).toEqual([expect.stringMatching(/^-{3,}$/), expect.stringMatching(/^-{3,}$/)]);
+      const rows = table!.rows;
+      expect(rows.map(row => row[0])).toEqual(['Approves', 'Adjusts named details', 'Rejects the direction or a key assumption']);
+      for (const row of rows) expect(row).toHaveLength(2);
+      return rows;
+    };
+    const rows = check(section);
+    expect(() => check(section.replace(/^\|-+\|-+\|$/m, 'separator'))).toThrow();
+    expect(() => check(section.replace('| Approves', '\n| Approves'))).toThrow();
+    expect(rows[0]![1]).toMatch(/prospec change direction --select <option> --request-id <id> --note.*`plan` for a single direction/);
+    expect(rows[1]![1]).toMatch(/re-run the verifier if already audited and record its new report/);
     expect(rows[2]![1]).toMatch(/Return to `prospec-explore`/);
   });
 
@@ -8668,7 +8681,7 @@ describe('shared human-decision contract and delegation boundary (REQ-TEMPLATES-
 
   it('loads the reference at each human decision point', () => {
     const cite = '[`references/human-decision.md`](references/human-decision.md)';
-    expect(sectionOf(render('skills/prospec-plan.hbs'), '### Phase 8: Summary + Next Steps')).toContain(cite);
+    expect(sectionOf(render('skills/prospec-plan.hbs'), '### Phase 4: Design plan.md')).toContain(cite);
     expect(sectionOf(render('skills/prospec-ff.hbs'), '### Phase 3: Plan Generation (skipped when `scale: quick`)')).toContain(cite);
     expect(oneLine(sectionOf(render('skills/prospec-new-story.hbs'), '### Phase 3.5: Complexity Assessment (Scale)'))).toMatch(
       /Interactive mode \(`--interactive`\)\*\*: Reuse supplied decisions; only for missing input: present scale with criteria-based reasoning per \[`references\/human-decision\.md`\]/,
@@ -9722,6 +9735,7 @@ describe('split and trim references contract (REQ-TEMPLATES-215~220, REQ-AGNT-04
       ]);
       expectExecutableProjection(decisionRows, DecisionPayloadSchema.shape);
       expect(withoutCodeTicks(decisionRows.get('graded_by'))).toContain('"human" | "in-session"');
+      expect(decisionRows.get('graded_by')).toMatch(/comparison.*`--select`.*unchanged.*`plan_directions`/);
       expect(withoutCodeTicks(decisionRows.get('recommended_option'))).toContain(
         '"option-a" | "option-b" | "option-c" | "hybrid"',
       );
@@ -11436,7 +11450,7 @@ describe('shipped claim audit', () => {
 
   it('metadata entry shape does not impose one entry per station', () => {
     const entry = sectionOf(render('skills/references/metadata-format.hbs'), '## `quality_log` entry shape');
-    expect(entry).toContain('Fixed keys');
+    expect(entry).toContain('Each entry requires `skill`, `date`, `result` and `warnings`.');
     expect(entry).not.toContain('Each station appends one entry');
   });
 
@@ -12366,7 +12380,7 @@ describe('external-research guidance (REQ-TEMPLATES-256..259, REQ-TESTS-143)', (
     expect(p6).toMatch(/when a round's FLAWS are, for the second time, new problems that earlier fixes for FLAWS introduced into the same mechanism \(the initial draft is not such a fix\), stop patching it and re-compare the alternatives, external approaches included/);
     expect(p6).toMatch(/under `full` through the existing candidate selection and `prospec validate candidates`/);
     expect(p6).toMatch(/Do this only within an attempt the station may still make; once the CLI escalates, present the comparison as evidence for the developer's decision/);
-    expect(p6).toMatch(/one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question \(mitigation: awaits the developer's decision\) and is not added to the plan — no new decision point: name it in the sign-off material when the pause applies, otherwise in the Output Summary/);
+    expect(p6).toMatch(/one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question \(mitigation: awaits the developer's decision\) and is not added to the plan — no new decision point: name it in the Output Summary/);
     expect(p6).toMatch(/one that holds as stated and meets a rubric FLAWS condition or violates an acceptance scenario or safety condition is fixed/);
     expect(p6).toMatch(/any other limitation that leaves every scenario intact goes to Risk Assessment with its mitigation\. Re-verify after each/);
     expect(p6).toMatch(/Severities, the Break-Glass grant, the escalation exits and the Phase 6 Gate are unchanged; a finding the verifier still grades FLAWS stays open for escalation or Break-Glass; research never substitutes for a recorded verifier verdict/);
@@ -12421,7 +12435,7 @@ describe('scoped plan confirmation (REQ-TESTS-153)', () => {
     [rubric, verdict, /unresolved fix or a FLAWS condition, report FLAWS and return to full audit/, 'report FLAWS', 'report WARN'],
     [rubric, verdict, /new mandatory findings as WARN.*confirm again against the same base/, 'confirm again', 'finish'],
     [rubric, verdict, /On re-entry verify the base, fix history and external inputs.*story amendment, behavior-changing sign-off ruling, candidate change, scope change, unreliable base.*requires a new full audit/, 'requires a new full audit', 'requires confirmation'],
-    [plan, '### Phase 4: Design plan.md', /after completing Phase 6.*prospec status.*another option.*new full plan audit before sign-off/, 'after completing Phase 6', 'after recording any WARN'],
+    [plan, '### Phase 4: Design plan.md', /prospec status.*AWAITING_HUMAN_PLAN_SIGNOFF.*stop for explicit authorization.*before finalizing either artifact or dispatching Phase 6.*new full plan audit on renewed authorization/, 'stop for explicit authorization', 'proceed immediately'],
     [plan, phase, /Snapshot plan.md, delta-spec.md and external inputs.*Physical Receipt Verification Protocol.*immediately before submission.*discard stale reports.*prospec change log --skill prospec-plan --verifier-report/, 'discard stale reports', 'submit stale reports'],
     [plan, phase, /Advice alone needs no further check.*Phase 6 Gate.*5 orthogonal dimensions.*mandatory corrections since then have a recorded successful confirmation.*no outstanding corrections/, 'recorded successful confirmation', 'verbal acknowledgment'],
     [plan, phase, delegation, 'Disclose either path', 'Disclose only degradation'],
@@ -12603,7 +12617,7 @@ describe('non-convergence discipline (REQ-TEMPLATES-259..266, REQ-TESTS-144)', (
 
   it('plan Phase 6 orders the new triage path before the fix path and adds no sub-bullet', () => {
     const p6 = phase6();
-    const scope = p6.indexOf('otherwise in the Output Summary;');
+    const scope = p6.indexOf('name it in the Output Summary;');
     const boundary = p6.indexOf('a boundary finding on an input with no defined legal range');
     const fix = p6.indexOf('otherwise, one that holds as stated and meets a rubric FLAWS condition');
     expect(scope).toBeGreaterThanOrEqual(0);

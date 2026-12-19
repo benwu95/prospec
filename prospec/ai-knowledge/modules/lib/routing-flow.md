@@ -17,10 +17,9 @@ flowchart TD
   %% ═══ plan ═══
   S -->|plan| b1r0{"plan verifier FAIL,<br>no escalation history,<br>streak ≥ max retries?"} -->|Yes| b1r0L["ESCALATE_TO_HUMAN<br>next: null"]
   b1r0 -->|No| b1r1{"plan verifier FAIL?"} -->|Yes| b1r1L["PLAN_VERIFIER_FAILED<br>next: plan"]
-  b1r1 -->|No| b1r2{"scale has a plan,<br>no verifier result?"} -->|Yes| b1r2L["PLAN_VERIFIER_PENDING<br>next: plan"]
-  b1r2 -->|No| b1r3{"pause applies, not signed off,<br>plan changed since verifier?"} -->|Yes| b1r3L["PLAN_VERIFIER_PENDING<br>next: plan"]
-  b1r3 -->|No| b1r4{"pause applies, not signed off?"} -->|Yes| b1r4L["AWAITING_HUMAN_PLAN_SIGNOFF<br>next: null"]
-  b1r4 -->|No| b1r5L["LIFECYCLE_NEXT<br>next: tasks"]
+  b1r1 -->|No| b1r2{"plan direction required?"} -->|Yes| b1r2L["AWAITING_HUMAN_PLAN_SIGNOFF<br>next: null"]
+  b1r2 -->|No| b1r3{"plan verification missing,<br>stale or incomplete?"} -->|Yes| b1r3L["PLAN_VERIFIER_PENDING<br>next: plan"]
+  b1r3 -->|No| b1r4L["LIFECYCLE_NEXT<br>next: tasks"]
   %% ═══ tasks ═══
   S -->|tasks| b2r0{"tasks verifier FAIL,<br>no escalation history,<br>streak ≥ max retries?"} -->|Yes| b2r0L["ESCALATE_TO_HUMAN<br>next: null"]
   b2r0 -->|No| b2r1{"tasks verifier FAIL?"} -->|Yes| b2r1L["TASKS_VERIFIER_FAILED<br>next: tasks"]
@@ -45,16 +44,16 @@ flowchart TD
   classDef readyNode fill:#7ED321,color:#fff,stroke:#5CA018
   classDef stateNode fill:#F5A623,color:#fff,stroke:#D4871A
   classDef successNode fill:#417505,color:#fff,stroke:#2E5204
-  class g0,g1,g2,g3,S,b0r0,b1r0,b1r1,b1r2,b1r3,b1r4,b2r0,b2r1,b2r2,b3r0,b3r1,b3r2,b3r3,b3r4,b4r0,b4r1,b4r2,b4r3 decisionNode
-  class g2L,b1r0L,b1r4L,b2r0L,b3r0L,b3r3L,b4r0L,b4r2L readyNode
-  class g0L,g1L,g3L,b0r0L,b0r1L,b1r1L,b1r2L,b1r3L,b1r5L,b2r1L,b2r2L,b2r3L,b3r1L,b3r2L,b3r4L,b3r5L,b4r1L,b4r3L,b4r4L stateNode
+  class g0,g1,g2,g3,S,b0r0,b1r0,b1r1,b1r2,b1r3,b2r0,b2r1,b2r2,b3r0,b3r1,b3r2,b3r3,b3r4,b4r0,b4r1,b4r2,b4r3 decisionNode
+  class g2L,b1r0L,b1r2L,b2r0L,b3r0L,b3r3L,b4r0L,b4r2L readyNode
+  class g0L,g1L,g3L,b0r0L,b0r1L,b1r1L,b1r3L,b1r4L,b2r1L,b2r2L,b2r3L,b3r1L,b3r2L,b3r4L,b3r5L,b4r1L,b4r3L,b4r4L stateNode
   class b5r0L successNode
 ```
 <!-- routing-flow:end -->
 
 ## Writer Gates
 
-Direct commands use `src/lib/workflow-admission.ts`. At plan or tasks the required verifier PASS/WARN gates advancement even without a pause. Sign-off and plan freshness affect routing only. Quick skips plan and validated backfill promotion skips both. A retry grant cannot advance a change or authorize archive.
+Direct commands use `src/lib/workflow-admission.ts`. At plan or tasks the required verifier PASS/WARN gates advancement even without a pause. Plan routing and both forward commands require any applicable choice before verification, matching evidence and completed corrections. Quick skips plan and validated backfill promotion skips both. A retry grant cannot advance a change or authorize archive.
 
 The test gate below is independent of the planning prerequisites. Certification after review requires a matching accepted PASS receipt. Verify writes grades from implemented or verified. Archive rejects pending escalation and known B/C/D even with the completeness waiver. Interpret graded legacy skill names with surrounding whitespace as metadata-completeness does.
 

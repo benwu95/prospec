@@ -51,7 +51,7 @@ const DIMENSIONS = {
   planFlawsStreak: [0, 2, 3],
   pauseAtPlan: [false, true],
   planSignedOff: [false, true],
-  planChangedSinceVerifier: [false, true],
+  direction: [undefined, { state: 'unneeded' }, { state: 'choice' }, { state: 'verify' }, { state: 'complete' }],
   lastTasksVerifierResult: [null, 'FAIL', 'PASS'],
   tasksFlawsStreak: [0, 2, 3],
   tasksShape: [[false, 0, 0], [true, 0, 0], [true, 3, 0], [true, 3, 1], [true, 2, 2]],
@@ -77,7 +77,7 @@ const SHARED_DIMENSIONS: Dimension[] = ['extras', 'maxStationRetries'];
 /** The facts each status's branch reads — the grid enumerates these exhaustively. */
 const BRANCH_DIMENSIONS: Record<ChangeStatus, Dimension[]> = {
   story: [],
-  plan: ['lastPlanVerifierResult', 'planFlawsStreak', 'pauseAtPlan', 'planSignedOff', 'planChangedSinceVerifier'],
+  plan: ['lastPlanVerifierResult', 'planFlawsStreak', 'pauseAtPlan', 'planSignedOff', 'direction'],
   tasks: ['lastTasksVerifierResult', 'tasksFlawsStreak', 'tasksShape'],
   implemented: ['hasReviewProvenance', 'lastVerifyGrade', 'verifyBelowBarStreak', 'knowledgeSyncReasons'],
   verified: ['lastVerifyGrade', 'verifyBelowBarStreak', 'knowledgeSyncReasons'],
@@ -125,7 +125,8 @@ function build(
     maxStationRetries: value('maxStationRetries'),
     pauseAtPlan: value('pauseAtPlan'),
     planSignedOff: value('planSignedOff'),
-    planChangedSinceVerifier: value('planChangedSinceVerifier'),
+    planChangedSinceVerifier: false,
+    direction: value('direction'),
     knowledgeSyncReasons: value('knowledgeSyncReasons'),
     ...(premise === undefined ? {} : { premise }),
     ...(history === undefined ? {} : { escalationHistory: history }),

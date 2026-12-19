@@ -96,7 +96,7 @@ export function registerChangeLogCommand(program: Command): void {
     .addOption(
       new Option(
         '--signoff <option>',
-        'Human plan sign-off (prospec-plan only) — full scale: the candidates/decision.json recommended_option; other scales: `plan`, the audited plan version; --warning adds notes',
+        'Sign an audited plan version (prospec-plan only). For initial authorization use change direction. --warning adds notes',
       )
         .choices(PLAN_SIGNOFF_OPTIONS)
         .conflicts(['result', 'verifierReport', 'grade', 'dimension', 'criticalsFound', 'criticalsFixed', 'majors']),

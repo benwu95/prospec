@@ -71,6 +71,30 @@ export interface ChangeLogResult {
   escalationHistory?: EscalationHistory;
 }
 
+async function captureLogDirection(
+  changeDir: string, cwd: string, config: ReturnType<typeof validateConfig> | null,
+  metadata: ReturnType<typeof captureChangeMetadata>['metadata'], history: EscalationHistory,
+  signPlan = false,
+) {
+  if (metadata.status === 'story') {
+    throw new PrerequisiteError('Enter plan before recording a plan audit or signature', 'Run prospec change plan first');
+  }
+  // Ordinary log entries do not need the Premise history or direction readers.
+  const { readPremiseAssessment } = await import('../lib/premise.js');
+  const { capturePlanDirection, resolveDirectionPause } = await import('./plan-direction.js');
+  const premise = metadata.status === 'plan' ? readPremiseAssessment(changeDir, cwd) : undefined;
+  const paused = !!premise && resolveDirectionPause(config, premise.assessment);
+  const direction = paused || metadata.plan_directions?.length
+    ? capturePlanDirection(changeDir, metadata, paused, history, signPlan) : undefined;
+  function recheck() {
+    premise?.recheck();
+    if (premise && resolveDirectionPause(config, premise.assessment) !== paused) {
+      throw new PrerequisiteError('Plan direction pause changed before writing', 'Check the current direction with prospec status');
+    }
+  }
+  return { direction, recheck };
+}
+
 /**
  * `prospec change log` — append one structured quality_log entry.
  *
@@ -110,7 +134,7 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
   }
   // The stamp is provenance: it means "the sink validated a verifier report". A
   // composed entry claiming it would forge a verifier result for `prospec status`.
-  for (const stamp of ['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind'] as const) {
+  for (const stamp of ['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction'] as const) {
     if (options.entry?.[stamp] !== undefined) {
       throw new PrerequisiteError(
         `A composed entry may not carry ${stamp} — that stamp is written only by the verifier-report and sign-off paths`,
@@ -142,7 +166,8 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
   const configPath = resolveConfigPath(cwd);
   const configSnapshot = captureFileInputs({ config: configPath });
   const configBytes = configSnapshot.values.config;
-  const retryBound = resolveMaxStationRetries(configBytes == null ? null : validateConfig(configBytes, configPath));
+  const config = configBytes == null ? null : validateConfig(configBytes, configPath);
+  const retryBound = resolveMaxStationRetries(config);
   const log = metadata.quality_log ?? [];
   const history = reduceEscalationHistory(log, retryBound);
   const escalationOutput = () => {
@@ -253,11 +278,19 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
     });
     if (inputsSnapshot.values.report !== verifiedReport.sourceBytes) throw new PrerequisiteError('Verifier report changed after validation', 'Re-run against stable inputs');
     const values = inputsSnapshot.values;
-    const candidateFiles = metadata.scale === 'full' ? readCandidateFiles(changeDir) : null;
+    const pause = composed.skill === 'prospec-plan'
+      ? await captureLogDirection(changeDir, cwd, config, metadata, history) : undefined;
+    const direction = pause?.direction;
+    const candidateFiles = metadata.scale === 'full' || entry.direction
+      ? direction?.files ?? readCandidateFiles(changeDir) : null;
     if (composed.skill === 'prospec-plan') {
       entry.audited_plan_digest = planVersionDigest(values.plan ?? null, values.delta ?? null);
-      const decision = parseDecision((candidateFiles ?? readCandidateFiles(changeDir)).decision);
-      if (decision.state === 'valid') entry.audited_option = decision.payload.recommended_option;
+      if (entry.direction) {
+        if (entry.direction.selected_option !== 'plan') entry.audited_option = entry.direction.selected_option;
+      } else {
+        const decision = parseDecision((candidateFiles ?? readCandidateFiles(changeDir)).decision);
+        if (decision.state === 'valid') entry.audited_option = decision.payload.recommended_option;
+      }
     }
     const candidateBytes = canonicalDigest(candidateFiles);
     const candidates = candidateFiles === null ? null : [...candidateFiles.candidates, ...(candidateFiles.decision ? [candidateFiles.decision] : [])].map(({ file, content: bytes }) => {
@@ -287,20 +320,47 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
     );
     const checkInputs = () => {
       if (!recheckMetadata() || !inputsSnapshot.recheck() ||
-          (candidateFiles !== null && canonicalDigest(readCandidateFiles(changeDir)) !== candidateBytes)) {
+          (!direction && candidateFiles !== null && canonicalDigest(readCandidateFiles(changeDir)) !== candidateBytes)) {
         throw new PrerequisiteError('Planning inputs changed before recording', 'Re-run against stable inputs');
       }
+      pause?.recheck();
+      direction?.recheck();
     };
     checkInputs();
     if (admission.kind === 'replay') return { changeName, metadataPath: path.relative(cwd, metadataPath), entry: admission.entry, replay: true, ...escalationOutput() };
     if (station === 'prospec-plan') beforeCommit = checkInputs;
+    const choice = direction?.assessment;
+    if (choice?.state === 'choice') {
+      throw new PrerequisiteError('A plan direction is required before verification',
+        'Read prospec status and resolve the pending choice with prospec change direction');
+    }
+    const evidence = entry.direction;
+    if (evidence || choice?.selection) {
+      if (!evidence || !choice?.selection || choice.request?.request_id !== evidence.request_id ||
+          choice.selection !== evidence.selected_option || values.plan == null || values.delta == null ||
+          sha256(values.plan) !== evidence.plan_sha256 || sha256(values.delta) !== evidence.delta_sha256) {
+        throw new PrerequisiteError('Report direction does not match the authorization or current plan files',
+          'Run the plan verifier for the current request, selection, plan.md and delta-spec.md');
+      }
+    }
     const report = verifiedReport.payload;
     if ('fixes' in report) {
       const base = planConfirmationBase(log, report.base_attempt_id);
       if (forbiddenArtifacts(metadata.scale ?? 'standard').includes('plan.md') || !base ||
-          (metadata.scale === 'full' && (!entry.audited_option || base.audited_option !== entry.audited_option))) {
-        throw new PrerequisiteError('Plan confirmation requires a current accepted full audit with the same recommendation',
+          base.direction?.request_id !== evidence?.request_id || base.direction?.selected_option !== evidence?.selected_option ||
+          ((metadata.scale === 'full' || evidence) && base.audited_option !== entry.audited_option) ||
+          (metadata.scale === 'full' && !entry.audited_option)) {
+        throw new PrerequisiteError('Plan confirmation requires a current accepted full audit with the same selection',
           'Run a full plan audit on a plan-bearing scale and use its accepted attempt_id');
+      }
+      if (evidence) {
+        const covered = new Set(report.fixes.map(fix => fix.item));
+        for (const prior of log.slice(log.indexOf(base))) {
+          if (prior.direction?.request_id === evidence.request_id && prior.direction.mandatory.some(item => !covered.has(item))) {
+            throw new PrerequisiteError('Plan confirmation omits mandatory corrections from this audit cycle',
+              'Include every mandatory item since the full base in fixes');
+          }
+        }
       }
       if (values.plan == null || values.delta == null ||
           sha256(values.plan) !== report.plan_sha256 || sha256(values.delta) !== report.delta_sha256) {
@@ -401,8 +461,20 @@ async function recordSignoff(
 
   const configPath = resolveConfigPath(cwd);
   const configSnapshot = captureFileInputs({ config: configPath });
-  const config = configSnapshot.values.config;
-  const history = reduceEscalationHistory(metadata.quality_log, resolveMaxStationRetries(config == null ? null : validateConfig(config, configPath)));
+  const rawConfig = configSnapshot.values.config;
+  const config = rawConfig == null ? null : validateConfig(rawConfig, configPath);
+  const history = reduceEscalationHistory(metadata.quality_log, resolveMaxStationRetries(config));
+  const pause = await captureLogDirection(changeDir, cwd, config, metadata, history, option === 'plan');
+  const { direction } = pause;
+  const choice = direction?.assessment;
+  if (metadata.status === 'plan' && (choice?.state === 'choice' || metadata.plan_directions?.length)) {
+    throw new PrerequisiteError('A version signature cannot grant plan direction authorization',
+      'Run prospec status and follow the change direction or verification instructions');
+  }
+  if (choice?.state === 'choice' || choice?.selection && (choice.state !== 'complete' || choice.selection !== option)) {
+    throw new PrerequisiteError('Version signature requires the completed authorized direction',
+      'Verify the current version of the authorized plan and sign its selected option');
+  }
   const verifierEntry = latestVerifierEntry(metadata.quality_log, 'prospec-plan', history);
   const verifier = verifierEntry === null ? null : verifierGateResultOf(verifierEntry, history.pending === null);
   if (verifier === null || verifier === 'FAIL') {
@@ -429,7 +501,7 @@ async function recordSignoff(
       );
     }
   } else {
-    const files = readCandidateFiles(changeDir);
+    const files = direction?.files ?? readCandidateFiles(changeDir);
     expectedCandidates = files;
     const set = checkCandidateSet(files.candidates, files.decision);
     if (set.decision.state !== 'valid') {
@@ -450,7 +522,7 @@ async function recordSignoff(
       );
     }
     decision = set.decision.payload;
-    if (decision.recommended_option !== option) {
+    if ((choice?.selection ?? decision.recommended_option) !== option) {
       throw new PrerequisiteError(
         `--signoff ${option} differs from decision.json recommended_option "${decision.recommended_option}" — plan.md and the plan verifier audited the recommendation`,
         `To select ${option}: revise plan.md, delta-spec.md and decision.json for it, re-record the plan verifier (a newer verifier entry supersedes any earlier sign-off), then sign off`,
@@ -486,6 +558,8 @@ async function recordSignoff(
       'Re-run `prospec status`, then sign off against the current state',
     );
   }
+  pause?.recheck();
+  direction?.recheck();
 
   const decisionPath = decision === null ? undefined : path.join(changeDir, CANDIDATES_DIR, DECISION_FILE);
   let decisionPublished = false;
@@ -507,6 +581,7 @@ async function recordSignoff(
     appendQualityLogEntry(doc, entry);
     await writeChangeMetadataDoc(metadataPath, doc, changeName, { beforeCommit: () => {
       if (!inputsCurrent()) throw new PrerequisiteError('Sign-off inputs changed before metadata commit', 'Read prospec status and sign off against current inputs');
+      pause?.recheck();
     } });
   } catch (cause) {
     throw new SignoffWriteError({ metadataPath, ...(decisionPath ? { decisionPath } : {}),
@@ -575,6 +650,7 @@ function entryFromVerifierReport(
     result: planningVerdictToGateResult(payload.verdict),
     warnings: [...(payload.warnings ?? []), ...dimensionWarnings],
     verifier_verdict: payload.verdict,
+    ...('direction' in payload && payload.direction ? { direction: payload.direction } : {}),
     ...(report.skill === 'prospec-plan' ? { verifier_kind: 'dimensions' in payload ? 'full' : 'confirmation' } : {}),
     ...(report.date !== undefined ? { date: report.date } : {}),
   } };

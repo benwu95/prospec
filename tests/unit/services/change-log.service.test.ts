@@ -4,7 +4,10 @@ import * as fs from 'node:fs';
 import * as candidateReader from '../../../src/lib/plan-candidates.js';
 import * as fsUtils from '../../../src/lib/fs-utils.js';
 import { PLAN_VERSION_SIGNOFF_REMEDIES } from '../../../src/types/status.js';
+import { generateSummary } from '../../../src/services/archive.service.js';
 import { execute } from '../../../src/services/change-log.service.js';
+import { execute as authorize } from '../../../src/services/change-direction.service.js';
+import { execute as acceptance } from '../../../src/services/change-acceptance.service.js';
 import { sha256 } from '../../../src/lib/repo-state.js';
 import { planVersionDigest } from '../../../src/lib/escalation.js';
 import { readChangeMetadata } from '../../../src/lib/change-metadata.js';
@@ -279,7 +282,7 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
     expect(tasksEntry.verifier_kind).toBeUndefined();
   });
 
-  it.each(['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind'])('refuses a composed entry forging %s', async (field) => {
+  it.each(['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction'])('refuses a composed entry forging %s', async (field) => {
     seed();
     await expect(
       execute({ cwd: CWD, entry: { skill: 'prospec-plan', result: 'PASS', warnings: [], [field]: 'abc' } }),
@@ -930,13 +933,13 @@ describe('sign-off publication boundaries', () => {
   const PLAN = '# Current plan\n';
   const DELTA = '# Current delta\n';
 
-  function writeReport(skill: 'prospec-plan' | 'prospec-tasks', evidence: string): void {
+  function writeReport(skill: 'prospec-plan' | 'prospec-tasks', evidence: string, verdict = 'FLAWS', direction?: object): void {
     const dimensions = skill === 'prospec-plan'
       ? ['project_layering', 'blast_radius', 'state_safety', 'delta_spec', 'reuse']
       : ['bidirectional_coverage', 'dag_topological_order', 'tdd_module_closure', 'task_sizing_schema'];
     vol.writeFileSync(REPORT, JSON.stringify({
-      verdict: 'FLAWS', evidence, warnings: [],
-      dimensions: Object.fromEntries(dimensions.map(name => [name, { result: 'FLAWS', rationale: evidence }])),
+      verdict, evidence, warnings: [], direction,
+      dimensions: Object.fromEntries(dimensions.map(name => [name, { result: verdict, rationale: evidence }])),
     }));
   }
 
@@ -971,6 +974,170 @@ describe('sign-off publication boundaries', () => {
   });
   const ledger = () => readChangeMetadata(PATH, 'add-widget').metadata.quality_log ?? [];
   const decisionOnDisk = () => JSON.parse(vol.readFileSync(DECISION, 'utf8') as string) as { graded_by: string };
+
+  describe('direction-bound audits', () => {
+    const pause = (scale: 'standard' | 'full' = 'full') => {
+      seedSignoff(scale);
+      vol.appendFileSync(CONFIG, 'workflow: { pause_at: [plan] }\n');
+    };
+    const publish = (direction?: object, { verdict = 'PASS', evidence = 'audit' } = {}) => {
+      writeReport('prospec-plan', evidence, verdict, direction);
+      return record();
+    };
+    const choose = async (select = 'option-b', newDecision = false) => {
+      const opts = { cwd: CWD, change: 'add-widget' };
+      const { requestId } = await authorize({ ...opts, request: 'Retain compatibility', newDecision });
+      await authorize({ ...opts, select, requestId, note: select });
+      return { request_id: requestId, selected_option: select, plan_sha256: sha256(PLAN), delta_sha256: sha256(DELTA), mandatory: [] };
+    };
+    const summary = async () => (await generateSummary(DIR, 'add-widget', '2026-01-01', 3)).content;
+
+    const setStatus = (status: string) =>
+      vol.writeFileSync(PATH, String(vol.readFileSync(PATH, 'utf8')).replace('status: plan', 'status: ' + status));
+
+    const proposal = '### US-1: Widget [P1]\n**Acceptance Scenarios:**\n- WHEN saved, THEN show the widget.';
+    it('allows a scope audit after an approved implementation amendment', async () => {
+      pause();
+      const opts = { cwd: CWD, name: 'add-widget' };
+      vol.appendFileSync(PATH, 'acceptance: { version: 1, revisions: [] }\n');
+      vol.writeFileSync(`${DIR}/proposal.md`, proposal);
+      const { digest } = await acceptance({ ...opts, mode: 'freeze' });
+      const direction = await choose();
+      await publish(direction);
+      setStatus('tasks');
+      vol.writeFileSync(`${DIR}/proposal.md`, proposal.replace('widget.', 'widget and title.'));
+      await acceptance({ ...opts, mode: 'amend', expectedDigest: digest, reason: 'Include title' });
+      vol.writeFileSync(`${DIR}/plan.md`, 'Show title');
+      await expect(sign('option-b')).rejects.toThrow();
+      await publish({ ...direction, plan_sha256: sha256('Show title') });
+      await sign('option-b');
+      expect(await summary()).toContain('Plan Decision**: option-b (graded_by: human)');
+    });
+
+    it('blocks premature plan reports and signatures at story', async () => {
+      pause();
+      setStatus('story');
+      await expect(publish()).rejects.toThrow(/plan/);
+      await expect(sign()).rejects.toThrow(/plan/);
+      expect(ledger()).toHaveLength(1);
+    });
+
+    it('signs an authorized single plan without consulting candidate files', async () => {
+      pause('standard');
+      await publish(await choose('plan'));
+      setStatus('tasks');
+      vol.mkdirSync(`${DIR}/candidates`);
+      vol.writeFileSync(DECISION, 'unrelated');
+      const read = vi.spyOn(candidateReader, 'readCandidateFiles');
+      try {
+        await sign('plan');
+        expect(read).not.toHaveBeenCalled();
+      } finally { read.mockRestore(); }
+    });
+
+    it('rejects both a new audit and a version signature before a required choice', async () => {
+      pause();
+      const bytes = vol.readFileSync(PATH, 'utf8');
+      await expect(publish()).rejects.toThrow(/direction/);
+      await expect(sign()).rejects.toThrow(/direction/);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
+    });
+
+    it('rejects unattached evidence without a pause', async () => {
+      seedSignoff();
+      const evidence = { request_id: 'missing', selected_option: 'option-a', plan_sha256: sha256(PLAN), delta_sha256: sha256(DELTA), mandatory: [] };
+      await expect(publish(evidence)).rejects.toThrow(/direction/);
+      expect(ledger()).toHaveLength(1);
+    });
+
+    it.each(['audit', 'signature'])('rechecks a newly enabled pause before committing a %s', async operation => {
+      seedSignoff('standard');
+      const write = fsUtils.atomicWrite;
+      const spy = vi.spyOn(fsUtils, 'atomicWrite').mockImplementationOnce(async (...args) => {
+        vi.stubEnv('PROSPEC_PAUSE_AT', 'plan');
+        return write(...args);
+      });
+      try {
+        await expect(operation === 'audit' ? publish() : sign('plan')).rejects.toMatchObject({
+          cause: { name: 'MetadataWriteError', details: { metadata_published: false } },
+        });
+        expect(spy).toHaveBeenCalled();
+        expect(ledger()).toHaveLength(1);
+      } finally {
+        spy.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('rechecks on-demand standard candidates inside the metadata claim', async () => {
+      pause();
+      vol.writeFileSync(PATH, String(vol.readFileSync(PATH, 'utf8')).replace('scale: full', 'scale: standard'));
+      const direction = await choose();
+      const write = fsUtils.atomicWrite;
+      const spy = vi.spyOn(fsUtils, 'atomicWrite').mockImplementationOnce(async (...args) => {
+        vol.writeFileSync(DECISION, '{}');
+        return write(...args);
+      });
+      try {
+        await expect(publish(direction)).rejects.toMatchObject({ details: { persistence: { accepted_persisted: false } } });
+        expect(spy).toHaveBeenCalled();
+        expect(ledger()).toHaveLength(1);
+      } finally { spy.mockRestore(); }
+    });
+
+    it('binds reports and archive summaries across re-selection and a late first freeze', async () => {
+      pause();
+      const first = await choose();
+      await expect(publish()).rejects.toThrow(/direction/);
+      await expect(publish({ ...first, selected_option: 'option-a' })).rejects.toThrow(/direction/);
+      await expect(publish({ ...first, plan_sha256: sha256('old') })).rejects.toThrow(/direction/);
+      await expect(publish({ ...first, delta_sha256: sha256('old') })).rejects.toThrow(/direction/);
+      const base = await publish(first);
+      expect(ledger().at(-1)).toMatchObject({ direction: first, audited_option: 'option-b' });
+      expect(await summary()).toContain('Plan Decision**: option-b (graded_by: human)');
+      expect(await publish(first)).toMatchObject({ replay: true });
+      await choose('option-a', true);
+      const next = await choose('option-b', true);
+      expect(await summary()).not.toContain('Plan Decision');
+      const count = ledger().length;
+      expect(await publish(first)).toMatchObject({ replay: true });
+      expect(ledger()).toHaveLength(count);
+      await expect(publish(first, { evidence: 'changed' })).rejects.toThrow(/direction/);
+      expect((await publish(next)).entry.attempt_id).not.toBe(base.entry.attempt_id);
+      expect(decisionOnDisk().graded_by).toBe('in-session');
+      await expect(sign('option-b')).rejects.toThrow(/direction/);
+      setStatus('tasks');
+      vol.writeFileSync(`${DIR}/proposal.md`, proposal);
+      await acceptance({ cwd: CWD, name: 'add-widget', mode: 'freeze' });
+      await publish(next, { evidence: 'follow-up' });
+      await expect(sign('option-a')).rejects.toThrow();
+      await sign('option-b');
+      expect(await summary()).toContain('Plan Decision**: option-b (graded_by: human)');
+    });
+
+    it('checks cumulative mandatory fixes against one authorization and one full base', async () => {
+      pause('standard');
+      const direction = await choose('plan');
+      const { entry } = await publish({ ...direction, mandatory: ['first'] }, { verdict: 'WARN' });
+      expect(entry.audited_option).toBeUndefined();
+      expect(await summary()).not.toContain('Plan Decision');
+      const confirm = (items: string[], mandatory: string[], auth = direction) => {
+        vol.writeFileSync(REPORT, JSON.stringify({
+          kind: 'confirmation', base_attempt_id: entry.attempt_id, plan_sha256: auth.plan_sha256, delta_sha256: auth.delta_sha256,
+          fixes: items.map(item => ({ item, fixed: true })), direction: { ...auth, mandatory },
+          diff_check: 'Checked against base', spec_check: 'All clauses hold', evidence: 'Checked fixes', verdict: mandatory.length ? 'WARN' : 'PASS',
+        }));
+        return record();
+      };
+      await expect(confirm(['unrelated'], [])).rejects.toThrow(/mandatory/);
+      await confirm(['first'], ['second']);
+      await expect(confirm(['second'], [])).rejects.toThrow(/mandatory/);
+      await confirm(['first', 'second'], []);
+      expect(await summary()).toContain('Plan Decision**: plan (graded_by: human)');
+      const next = await choose('plan', true);
+      await expect(confirm(['first', 'second'], [], next)).rejects.toThrow(/full audit/);
+    });
+  });
 
   it('preserves a real verifier FAIL accepted after decision publication and refuses the stale sign-off', async () => {
     seedSignoff();
