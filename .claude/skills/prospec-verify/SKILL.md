@@ -115,7 +115,7 @@ Stage intended new files with `git add`; tracked edits need no staging.
 
 Choose exactly one path **after the Entry Gate** and final Knowledge/count/generated-asset sync:
 
-1. **Default** — Unless `test_evidence.exclude_knowledge: true` or `test_evidence.scope: change`, execute below.
+1. **Default** — Unless `test_evidence.exclude_knowledge: true`, `test_evidence.reuse_full_run: true` or `test_evidence.scope: change`, execute below.
 2. **Opt-in assessment** — Run `prospec check --json`; read fresh `prospec-report.json`, not stdout. Find `test-provenance` in `structural.checks[]`: omit execution only when the target is enumerated in `subjects` and has certified `test_evidence[<name>]` for the compatible full-suite run. Otherwise execute below. Missing, incompatible, skipped or exempt evidence never qualifies. Report the scope and original ID/date/command/exit code/policy/reason in 5/5 without rewriting records.
 
 **Execution and refresh** — For default or uncertified opt-in, run `prospec check --record-tests --change <name>` once, then **re-run `prospec check --json` and re-read the report**. Certified reuse keeps the fresh assessment report. Explicit `--record-tests` never reuses certified evidence; on busy nothing ran — re-run it before reading the report.

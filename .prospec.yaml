@@ -4,6 +4,8 @@ project:
 tech_stack:
   language: typescript
   package_manager: pnpm
+test_evidence:
+  reuse_full_run: true
 paths:
   base_dir: prospec
 exclude:

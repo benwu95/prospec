@@ -22,7 +22,7 @@ A 1-2 paragraph summary describing the overall implementation strategy:
 
 ### 2. Technical Summary (Context-Dependent)
 
-For multiple options, include the detailed comparison table from `human-decision.md`, separate metrics, recommendation and actual choice, even on autonomous runs.
+For two or more concrete approaches, include the comparison table and decision summary from `human-decision.md` even on autonomous runs. Record the recommendation and actual choice. Include separate metrics only for Best-of-N.
 
 This section is **auto-synthesized** based on the project's Knowledge state. Include exactly ONE of the following:
 

@@ -121,7 +121,7 @@ test_evidence:
 | `workflow.pause_at` | string[] | `[]`，另依 Premise 加入暫停 | 需要人工 sign-off 的站點；目前只有 `plan`，適用 `standard` 與 `full` 變更。 |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | 一般性委派不代為決定的決策類別；`[]` 停用此清單。 |
 
-Retry 上限適用於 verify 未達門檻，以及 plan/tasks verifier 發現 flaws。設定 `pause_at: [plan]` 後，流程會在驗證前暫停，等候開發者選定候選方案或核准 standard 單一方向。沒有環境變數覆寫時，verified Premise 為 `ai-proposed` 的變更即使未設定 `pause_at` 或設為空陣列，仍在 plan 暫停。
+Retry 上限適用於 verify 未達門檻，以及 plan/tasks verifier 發現 flaws。設定 `pause_at: [plan]` 後，流程會在驗證前暫停，等候開發者選定候選方案。若 `standard` 沒有正式候選方案，則在檢視既有作法後核准方向。沒有環境變數覆寫時，verified Premise 為 `ai-proposed` 的變更即使未設定 `pause_at` 或設為空陣列，仍在 plan 暫停。
 
 直接執行 `prospec change tasks` 或 `prospec change status tasks` 也會檢查方向授權與驗證狀態。無論是否暫停，離開必要的 plan 或 tasks 站前都須記錄 verifier 的 PASS 或 WARN。執行 `prospec status` 可確認缺少哪份報告。
 

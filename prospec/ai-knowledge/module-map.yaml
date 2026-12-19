@@ -143,7 +143,7 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-18T18:14:59.736Z
+    last_verified: 2026-12-19T03:11:53.784Z
     source_digest: source-v1:ded9f8755dade295430a21061d70ec9fd9ce1ba4f0a6e1daa28e9a788492e44e
   - name: services
     description: Commands and guidance — init / quickstart / upgrade, knowledge init
@@ -310,8 +310,8 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-19T01:55:06.951Z
-    source_digest: source-v1:f1c7e0253580d1ca668bba7bef36999f9465f028fc1abb90a019eaf51f363fc4
+    last_verified: 2026-12-19T03:11:53.784Z
+    source_digest: source-v1:4c94b53938b3a38c8b39a5c8584579270989eb03ffbbe073300987456c37e12d
   - name: tests
     description: 4-layer test suite — 387 files, 10,837 tests (unit 7550 + contract
       2469 + integration 366 + e2e 452). Covers format and public-document
@@ -360,5 +360,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-19T01:55:06.951Z
-    source_digest: source-v1:e5d7520fd571b3d4ad5d421f92e0342e610a167a5ce78217b303e29dac25ae8a
+    last_verified: 2026-12-19T03:48:48.666Z
+    source_digest: source-v1:89e5010b66f0ae8cf85ffad50c84e6f51b7678bfcf6fb7d6d4d37a9078e1e7f2

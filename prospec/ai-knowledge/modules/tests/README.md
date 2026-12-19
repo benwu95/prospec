@@ -37,7 +37,7 @@
 Lens changes require independent eight-lens expectations, alias/custom and threshold matrices, supplied/omitted/rejected merge identity checks, direct renderer and host-sync contracts. Mutations removing the must-run guard or a required lens/classification must fail behavior tests, independently of exact token baselines; retain both aggregate ceiling anchors.
 
 1. **Add a unit test** — `tests/unit/{layer}/{name}.test.ts`; mock `node:fs` with memfs, `vol.reset()` in `beforeEach`.
-2. **Add a contract test** — [Contract Guards](./contract-guards.md). `skill-format` pins baselines, claims, headings, grade rows and minor batching. Mutate Phase 4 comparisons and Phase 6 exits in `plan-handoff`.
+2. **Add a contract test** — [Contract Guards](./contract-guards.md). Pin plan comparison triggers in `skill-format`. Mutate fixed rows, scenario, summary and Phase 6 exits in `plan-handoff`.
 3. **Add an integration test** — `tests/integration/{flow}.test.ts`; drive multiple services over memfs.
 4. **E2E** — Use `runCli` or `planning.checkTransition` with independent route and write expectations.
 5. **Run one layer** — `pnpm vitest run tests/{unit|contract|integration|e2e}/`.

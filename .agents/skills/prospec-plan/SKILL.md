@@ -122,7 +122,7 @@ When `metadata.scale` is `full` (or requested by the user under `standard`), exe
    - Without delegates or on spawn failure/crash, use isolated sequential prompts and disclose degradation.
 5. **Record Trade-offs in `plan.md`** after selection. Include the detailed table, metrics and rationale in Technical Summary, alternatives and risks in Risk Assessment.
 
-**All plans**: Run `prospec status`. Follow [`references/human-decision.md`](references/human-decision.md) for comparisons and decisions. On `AWAITING_HUMAN_PLAN_SIGNOFF` show the comparison table for multiple options or single-direction summary and stop for explicit authorization before finalizing either artifact or dispatching Phase 6. Without a pause or new decision, continue in-session — NEVER ask the human to choose. Verify only the actual choice. For material changes use `--new-decision` per human-decision and start a new full plan audit on renewed authorization.
+**All plans**: Run `prospec status`. Follow [`references/human-decision.md`](references/human-decision.md) for comparisons and decisions. On `AWAITING_HUMAN_PLAN_SIGNOFF` show the comparison table and decision summary for two or more concrete approaches, or the single-direction summary, and stop for explicit authorization before finalizing either artifact or dispatching Phase 6. Without a pause or new decision, continue in-session — NEVER ask the human to choose. Verify only the actual choice. For material changes use `--new-decision` per human-decision and start a new full plan audit on renewed authorization.
 
 Follow `references/plan-format.md` (read on demand at this step — not a Startup Loading item):
 - **Overview**

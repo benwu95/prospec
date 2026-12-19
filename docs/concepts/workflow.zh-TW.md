@@ -106,7 +106,9 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 
 對 `standard` 和 `full` 變更，設定 `workflow.pause_at: [plan]` 即可在規劃驗證前選擇方向。若已驗證的 Premise 標示 `source: ai-proposed`，預設會在此暫停。單次執行以 `PROSPEC_PAUSE_AT` 為優先，空值或 `none` 會取消例行暫停。Windows 請使用 `none`。
 
-在 plan Phase 4 審閱範圍與假設。多案時逐欄比較設計、介面、狀態、優點、風險、適用情境、估算與改選代價，另列量測指標。standard 單一方向只需摘要。
+在 plan Phase 4 審閱範圍與假設。`standard` 只有一種具體作法時只需摘要。若 issue、探索或規劃過程已提出兩種以上作法，plan.md 會逐欄比較，並標明排除哪些方案及理由。agent 會先呈現比較再請你選擇，恢復流程時也會再次呈現。
+
+除了設計、介面、狀態、優點、風險、適用情境、估算、現在與實作後的改選代價，表格還會針對這次決策提出具體問題。例如，更新出錯後能還原昨天的設定嗎？採用快照需要保留舊副本，記錄每次變更則能重播到更新前。表後摘要會解釋得失、推薦依據及改選條件。只有 `full` 或明確要求 Best-of-N 的 `standard` 才會產生正式候選方案並另列量測表。
 
 若 agent 推薦 A 而你選 B，agent 會將選擇記在 `plan_directions`，依 B 完成 plan.md 與 delta-spec.md，只驗證 B。範圍內的必修項目由 agent 修正並確認，通過後直接進入 tasks，無須再次簽核。修改文件後仍須重新驗證。若要放棄已承諾的相容性等重大取捨，agent 會請你決定。改選方向須重新完整稽核。
 

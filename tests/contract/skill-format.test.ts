@@ -22,7 +22,7 @@ import {
   skillHasReferences,
 } from '../../src/types/skill.js';
 import type { ValidAgent, ProspecConfig } from '../../src/types/config.js';
-import { resolveKnowledgeTokenBudget } from '../../src/lib/config.js';
+import { readConfig, resolveKnowledgeTokenBudget, resolveScopedTestCommand } from '../../src/lib/config.js';
 import { buildIndexTemplateContext } from '../../src/lib/index-template.js';
 import { DRIFT_CHECK_IDS, KnowledgeHealthModuleSchema, KNOWLEDGE_FRESHNESS_BASES, ConstitutionRuleEntrySchema } from '../../src/types/drift-report.js';
 import { isLegalCheckId } from '../../src/lib/constitution-audit.js';
@@ -7377,8 +7377,13 @@ describe('Structured quality_log (issue #61)', () => {
     const verify = () => renderTemplate('skills/prospec-verify.hbs', TEMPLATE_CONTEXT);
     const review = () => renderTemplate('skills/prospec-review.hbs', TEMPLATE_CONTEXT);
 
-    it('keeps deployed grade guidance in sync with the current rules on every host', () => {
-      const fresh = verify();
+    it('keeps deployed grade guidance in sync with the current rules on every host', async () => {
+      const config = await readConfig(process.cwd());
+      const fresh = renderTemplate('skills/prospec-verify.hbs', {
+        ...TEMPLATE_CONTEXT,
+        full_run_reuse: config.test_evidence?.reuse_full_run === true,
+        scoped_test_command: resolveScopedTestCommand(config) !== null,
+      });
       const sections = [
         '### When a machine check skips',
         '### Step 0: Record the test run (before reading the report)',
@@ -8623,10 +8628,33 @@ describe('shared human-decision contract and delegation boundary (REQ-TEMPLATES-
     const section = sectionOf(render(REFERENCE), '## Plan Direction by Scale');
     const points = section.split('\n').filter((l) => /^\s+\d+\. \*\*/.test(l)).map((l) => l.match(/\*\*([^*]+)\*\*/)![1]);
     expect(points).toEqual(['Purpose', 'Direction', 'Scope', 'Key assumptions', 'Strongest alternative', 'Reversal cost']);
-    const flatSection = oneLine(section);
-    expect(flatSection).toMatch(/\*\*Single direction\*\* \(standard\) — at most six points/);
-    expect(flatSection).toMatch(/no candidate files or metrics required/);
-    expect(flatSection).toMatch(/\*\*Multiple options\*\* \(full or requested standard\).*one column per viable option.*separate `prospec validate candidates` metrics table/);
+    const rules = [
+      /issue, exploration (?:or|and) planning.*distinct concrete approaches.*rejected.*hybrid.*recommendation does not narrow/i,
+      /^- \*\*Two or more approaches\*\* — include a comparison table in plan\.md even on autonomous runs\. Give one column per approach, marking exclusions with reasons/im,
+      /ordinary `standard`.*no candidate files, delegation or metrics.*`plan`.*actual choice.*no selectable options/i,
+      /only `full` or explicitly requested.*Best-of-N.*separate `prospec validate candidates` metrics table/i,
+      /single direction.*standard.*at most six points.*never invent/i,
+      /before asking.*table and decision summary.*single-direction summary/i,
+      /on resumption.*reuse.*request.*show.*again/i,
+    ];
+    const check = (value: string) => {
+      for (const rule of rules) expect(value).toMatch(rule);
+    };
+    check(section);
+    for (const mutant of [
+      ...rules.map(rule => section.replace(rule, '')),
+      section.replace('Two or more approaches', 'Two or more formal candidates'),
+      section.replace('— include a comparison table', '— only for full, include a comparison table'),
+    ]) {
+      expect(mutant).not.toBe(section);
+      expect(() => check(mutant)).toThrow();
+    }
+    const format = sectionOf(render('skills/references/plan-format.hbs'), '### 2. Technical Summary');
+    const formatRule = /^For two or more concrete approaches, include the comparison table and decision summary from `human-decision\.md` even on autonomous runs\..*metrics only for Best-of-N/im;
+    expect(format).toMatch(formatRule);
+    const restricted = format.replace('two or more concrete approaches', 'formal candidates only');
+    expect(restricted).not.toBe(format);
+    expect(restricted).not.toMatch(formatRule);
   });
 
   it('routes each of the three human responses to its own next step', () => {
@@ -8644,7 +8672,7 @@ describe('shared human-decision contract and delegation boundary (REQ-TEMPLATES-
     const rows = check(section);
     expect(() => check(section.replace(/^\|-+\|-+\|$/m, 'separator'))).toThrow();
     expect(() => check(section.replace('| Approves', '\n| Approves'))).toThrow();
-    expect(rows[0]![1]).toMatch(/prospec change direction --select <option> --request-id <id> --note.*`plan` for a single direction/);
+    expect(rows[0]![1]).toMatch(/prospec change direction --select <option> --request-id <id> --note.*`plan` without formal candidates/);
     expect(rows[1]![1]).toMatch(/re-run the verifier if already audited and record its new report/);
     expect(rows[2]![1]).toMatch(/Return to `prospec-explore`/);
   });

@@ -119,7 +119,9 @@ In cascading mode, `prospec-ff` advances as gates pass. It stops for unresolved 
 
 For `standard` and `full`, set `workflow.pause_at: [plan]` to choose a direction before plan verification. A verified Premise with `source: ai-proposed` triggers this pause by default. For one run, `PROSPEC_PAUSE_AT` takes precedence. An empty value or `none` disables the routine pause. Use `none` on Windows.
 
-In plan Phase 4, review the scope and assumptions. For multiple options, compare design, interface, state, advantages, risks, fit, estimates and reversal costs side by side. The agent shows the measured metrics separately. A single standard direction needs only a summary.
+In plan Phase 4, review the scope and assumptions. A single `standard` approach needs only a summary. When the issue, exploration or planning identifies two or more concrete approaches, plan.md compares them side by side, including any exclusions and their reasons. The agent shows the comparison before asking you to choose, including when you resume.
+
+Alongside design, interface, state, advantages, risks, fit, estimates and reversal costs now and later, the table asks questions specific to this decision. For example, can you recover yesterday's settings after a bad update? A snapshot needs a surviving copy. An event log can replay the changes. The summary explains the trade-off, the evidence for the recommendation and when to switch. Only `full` or explicitly requested `standard` Best-of-N generates formal candidates and a separate metrics table.
 
 If the agent recommends A and you choose B, the agent records your choice in `plan_directions`, finishes plan.md and delta-spec.md for B and verifies only B. It handles in-scope fixes and confirmations, then continues to tasks without asking twice. Edits require current verification. A material change, such as dropping promised compatibility, requires a new decision. Changing direction starts a fresh full audit.
 
