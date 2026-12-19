@@ -47,12 +47,17 @@ const PREMISES: ChangeRouteFacts['premise'][] = [
 ] as ChangeRouteFacts['premise'][];
 
 const DIMENSIONS = {
+  confirmation: [
+    undefined,
+    { attemptId: 'a1', mandatory: ['fix'], count: 0, limit: 1, halted: false },
+    { attemptId: 'a2', mandatory: ['fix'], count: 1, limit: 1, halted: true },
+  ],
   lastPlanVerifierResult: [null, 'FAIL', 'PASS', 'WARN'],
   planFlawsStreak: [0, 2, 3],
   pauseAtPlan: [false, true],
   planSignedOff: [false, true],
   direction: [undefined, { state: 'unneeded' }, { state: 'choice' }, { state: 'verify' }, { state: 'complete' }],
-  lastTasksVerifierResult: [null, 'FAIL', 'PASS'],
+  lastTasksVerifierResult: [null, 'FAIL', 'PASS', 'WARN'],
   tasksFlawsStreak: [0, 2, 3],
   tasksShape: [[false, 0, 0], [true, 0, 0], [true, 3, 0], [true, 3, 1], [true, 2, 2]],
   hasReviewProvenance: [false, true],
@@ -77,8 +82,8 @@ const SHARED_DIMENSIONS: Dimension[] = ['extras', 'maxStationRetries'];
 /** The facts each status's branch reads — the grid enumerates these exhaustively. */
 const BRANCH_DIMENSIONS: Record<ChangeStatus, Dimension[]> = {
   story: [],
-  plan: ['lastPlanVerifierResult', 'planFlawsStreak', 'pauseAtPlan', 'planSignedOff', 'direction'],
-  tasks: ['lastTasksVerifierResult', 'tasksFlawsStreak', 'tasksShape'],
+  plan: ['lastPlanVerifierResult', 'planFlawsStreak', 'pauseAtPlan', 'planSignedOff', 'direction', 'confirmation'],
+  tasks: ['lastTasksVerifierResult', 'tasksFlawsStreak', 'tasksShape', 'confirmation'],
   implemented: ['hasReviewProvenance', 'lastVerifyGrade', 'verifyBelowBarStreak', 'knowledgeSyncReasons'],
   verified: ['lastVerifyGrade', 'verifyBelowBarStreak', 'knowledgeSyncReasons'],
   archived: [],
@@ -127,6 +132,7 @@ function build(
     planSignedOff: value('planSignedOff'),
     planChangedSinceVerifier: false,
     direction: value('direction'),
+    confirmation: value('confirmation'),
     knowledgeSyncReasons: value('knowledgeSyncReasons'),
     ...(premise === undefined ? {} : { premise }),
     ...(history === undefined ? {} : { escalationHistory: history }),

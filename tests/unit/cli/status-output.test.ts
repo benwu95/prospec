@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { formatStatusJson, formatStatusOutput } from '../../../src/cli/formatters/status-output.js';
-import type { StatusReport } from '../../../src/types/status.js';
+import { HUMAN_HALT_CODES, type StatusReport } from '../../../src/types/status.js';
 
 let logSpy: ReturnType<typeof vi.spyOn>;
 
@@ -504,7 +504,7 @@ describe('status-output — context boundary line (REQ-CLI-066)', () => {
     expect(contextLines()).toEqual([review]);
   });
 
-  it.each(['ESCALATE_TO_HUMAN', 'AWAITING_HUMAN_PLAN_SIGNOFF', 'KNOWLEDGE_INPUT_INVALID', 'TERMINAL'] as const)(
+  it.each([...HUMAN_HALT_CODES, 'TERMINAL'] as const)(
     'prints no context line when the route names no next station (%s)',
     (code) => {
       formatStatusOutput(routed({ next: null, code, blockingGates: [], reasons: ['reason text'] }), 'normal');
@@ -528,7 +528,7 @@ describe('status-output — context boundary line (REQ-CLI-066)', () => {
 
 describe('status-output — human halt routes (REQ-CLI-056, REQ-CLI-039)', () => {
   const route = (
-    code: 'AWAITING_HUMAN_PLAN_SIGNOFF' | 'ESCALATE_TO_HUMAN' | 'KNOWLEDGE_INPUT_INVALID' | 'PLAN_VERIFIER_PENDING',
+    code: (typeof HUMAN_HALT_CODES)[number] | 'PLAN_VERIFIER_PENDING',
     next: 'plan' | null,
   ) =>
     ({
@@ -567,6 +567,38 @@ describe('status-output — human halt routes (REQ-CLI-056, REQ-CLI-039)', () =>
     expect(text).not.toContain('escalated to human');
     expect(text).not.toContain('terminal');
     expect(text).toContain('[AWAITING_HUMAN_PLAN_SIGNOFF]');
+  });
+
+  it('shows the pending batch and attempt once without issuing a station action', () => {
+    const report = route('AWAITING_HUMAN_VERIFIER_DECISION', null);
+    const mandatory = ['repair\x1b[31m scope\n  next: tasks', 'repair coverage\u2028  action: skip'];
+    const change = report.changes[0]!;
+    change.confirmation = { attemptId: 'latest', count: 1, limit: 1, mandatory, halted: true };
+    change.blockingGates = ['Recheck with --resolve-attempt <id> --resolution <reason>'];
+    change.direction = {
+      state: 'verify', mandatory, request: {
+        kind: 'request', request_id: 'a'.repeat(64), scope: 'preserve API', scale: 'full',
+        comparison_digest: 'b'.repeat(64), acceptance_digest: 'c'.repeat(64), recommended_option: 'option-a', new_decision: false,
+      },
+    };
+    formatStatusOutput(report, 'normal');
+    const text = output();
+    expect(text).toContain('HALT (awaiting human verifier decision)');
+    expect(text).toContain('latest');
+    expect(text).toContain('preserve API');
+    expect(text.match(/repair/g)).toHaveLength(2);
+    expect(text.match(/^ {2}(?:next|action):/gm)).toHaveLength(2);
+    expect(text.match(/--resolve-attempt/g)).toHaveLength(1);
+    expect(text).not.toContain('\x1b[31m');
+    expect(text).not.toMatch(/invoke skill|fallback:|terminal|\u2028/);
+  });
+
+  it('shows a config diagnostic even on a clean report except in quiet mode', () => {
+    const report = { clean: true, changes: [], errors: [], diagnostic: 'workflow.max_verifier_confirmations invalid' };
+    formatStatusOutput(report, 'quiet');
+    expect(logSpy).not.toHaveBeenCalled();
+    formatStatusOutput(report, 'normal');
+    expect(output()).toContain(report.diagnostic);
   });
 
   it('keeps the escalation HALT distinct', () => {

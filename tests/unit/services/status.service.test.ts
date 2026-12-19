@@ -124,6 +124,64 @@ describe('status.service — clean states', () => {
   });
 });
 
+describe('status.service — verifier confirmations', () => {
+  const config = `${CWD}/.prospec.yaml`;
+  const project = 'project: { name: test }\n';
+  const change = (name: string) => `${CWD}/.prospec/changes/${name}/metadata.yaml`;
+  const extra = 'quality_log:\n' + ['plan', 'tasks'].flatMap(status =>
+    ['full', 'confirmation'].map(kind => {
+      const id = `${status}-${kind}`;
+      return `  - skill: prospec-${status}
+    date: "2026-12-19"
+    result: WARN
+    verifier_verdict: WARN
+    verifier_kind: ${kind}
+    attempt_id: ${id}
+    accepted: { request_id: ${id} }
+    mandatory: [repair ${id}]
+    warnings: []`;
+    }),
+  ).join('\n');
+
+  it.each([undefined, 2, 0])('uses only the active planning station with limit %s', async value => {
+    vol.fromJSON({
+      [config]: project + (value === undefined ? '' : `workflow: { max_verifier_confirmations: ${value} }\n`),
+      [change('a')]: metadataYaml({ name: 'a', status: 'plan', extra }),
+      [change('b')]: metadataYaml({ name: 'b', status: 'tasks', scale: 'quick', extra }),
+      [change('c')]: metadataYaml({ name: 'c', status: 'verified', extra }),
+      [change('d')]: metadataYaml({ name: 'd', status: 'plan', scale: 'quick', extra }),
+    });
+    const before = vol.toJSON();
+    const report = await execute({ cwd: CWD });
+    expect(report.errors).toEqual([]);
+    expect(vol.toJSON()).toEqual(before);
+    if (value === 0) expect(report.diagnostic).toContain('workflow.max_verifier_confirmations');
+    else expect(report.diagnostic).toBeUndefined();
+    const halted = value !== 2;
+    for (const [i, status] of ['plan', 'tasks'].entries()) {
+      const attemptId = `${status}-confirmation`;
+      const confirmation = { attemptId, mandatory: [`repair ${attemptId}`], limit: value || 1, count: 1, halted };
+      expect(routedFacts[i]?.confirmation).toEqual(confirmation);
+      expect(report.changes[i]).toMatchObject({
+        confirmation, next: halted ? null : status,
+        code: halted ? 'AWAITING_HUMAN_VERIFIER_DECISION' : `${status.toUpperCase()}_VERIFIER_PENDING`,
+      });
+      if (halted) {
+        expect(report.changes[i]).not.toHaveProperty('nextSkill');
+        expect(report.changes[i]?.blockingGates.join(' ')).toContain('--resolve-attempt');
+      }
+    }
+    expect(routedFacts.slice(2).map(f => f.confirmation)).toEqual([undefined, undefined]);
+  });
+
+  it('diagnoses an invalid setting even with no active changes', async () => {
+    vol.fromJSON({ [config]: project + 'workflow: { max_verifier_confirmations: bad }\n' });
+    const report = await execute({ cwd: CWD });
+    expect(report.clean).toBe(true);
+    expect(report.diagnostic).toContain('workflow.max_verifier_confirmations');
+  });
+});
+
 describe('status.service — routing in-flight changes', () => {
   it('routes a standard change at plan to tasks', async () => {
     vol.fromJSON({

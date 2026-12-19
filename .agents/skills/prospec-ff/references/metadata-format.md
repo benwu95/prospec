@@ -196,7 +196,7 @@ quality_log:
 - **`verifier_verdict`** (plan/tasks) comes only from `prospec change log --verifier-report`. A stamped `PASS`/`WARN` supersedes `FLAWS` (`result: FAIL`). Exit Gate notes never count. Legacy unstamped `Manual override:` WARNs cannot unlock pending escalation. New grants require an explicit composed WARN with a human reason for the current event and station. Report warnings grant nothing.
 - **`audited_option`** / **`audited_plan_digest`** (plan only) are stamped by the same sink: the
   audited candidate (authorized selection or autonomous recommendation) and plan.md + delta-spec.md version. The `direction` report field links authorized audits to the request, choice, hashes and outstanding corrections.
-- **`verifier_kind`** (plan only) marks `full` or `confirmation` reports from that sink. A legacy stamped plan report without it counts as `full` for statistics only and cannot anchor a confirmation.
+- **`verifier_kind`** (plan and tasks) marks `full` or `confirmation`. The same sink owns `mandatory` outside `direction` and `verifier_resolution` (prior `attempt_id` and developer `reason`). A legacy stamped plan report without it counts as `full` for statistics only and cannot anchor a confirmation.
 - **`signoff_option`** (plan only) is written solely by `prospec change log --signoff` — the human's
   version signature for a candidate (`option-a` | `option-b` | `option-c` | `hybrid`) or single standard `plan` —
   with **`signoff_plan_digest`**, the plan version signed. Without direction history a valid legacy signature

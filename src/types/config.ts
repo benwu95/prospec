@@ -254,6 +254,7 @@ export const FullLensRoundsSchema = ReviewLimitSchema.default(2);
 const WorkflowSchema = z
   .object({
     max_full_lens_rounds: z.unknown().optional(),
+    max_verifier_confirmations: z.unknown().optional(),
     max_station_retries: z.number().optional(),
     // Shape-agnostic on purpose: a mistyped value (a bare scalar, a map) must not
     // fail the whole config; `resolvePauseAt` validates it and names the bad value.
@@ -271,6 +272,7 @@ export type WorkflowConfig = z.infer<typeof WorkflowSchema>;
  * to human (REQ-TYPES-101).
  */
 export const DEFAULT_MAX_STATION_RETRIES = 3;
+export const DEFAULT_MAX_VERIFIER_CONFIRMATIONS = 1;
 
 /** Stations a change may opt in to pausing after (`workflow.pause_at`). */
 export const PAUSE_STATIONS = ['plan'] as const;

@@ -632,33 +632,55 @@ function verifierReportSchema<const D extends readonly [string, ...string[]]>(di
       >,
     ),
     evidence: z.string().min(1),
+    mandatory: z.array(nonBlank).optional(),
     warnings: z.array(relayedString('summary', 'warnings[]')).optional(),
   });
 }
 
-export const PlanVerifierReportSchema = verifierReportSchema(PLAN_VERIFIER_DIMENSIONS).extend({
-  direction: DirectionEvidenceSchema.optional(),
-});
 const nonBlank = z.string().regex(/\S/);
 const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/);
-const PlanConfirmationSchema = z.strictObject({
-  kind: z.literal('confirmation'),
+
+function validCorrections(report: {
+  verdict: PlanningVerdict;
+  mandatory?: string[];
+  direction?: { mandatory: string[] };
+}): boolean {
+  if (report.direction && report.mandatory) return false;
+  const items = report.direction?.mandatory ?? report.mandatory ?? [];
+  return new Set(items).size === items.length && (report.verdict !== 'PASS' || items.length === 0);
+}
+const correctionError = {
+  path: ['mandatory'], message: 'Use one list of distinct corrections, empty for PASS',
+};
+
+export const PlanVerifierReportSchema = verifierReportSchema(PLAN_VERIFIER_DIMENSIONS).extend({
   direction: DirectionEvidenceSchema.optional(),
+}).refine(validCorrections, correctionError);
+export const TasksVerifierReportSchema = verifierReportSchema(TASKS_VERIFIER_DIMENSIONS)
+  .refine(validCorrections, correctionError);
+
+const confirmationSchema = z.strictObject({
+  kind: z.literal('confirmation'),
   base_attempt_id: nonBlank,
-  plan_sha256: sha256Hex,
-  delta_sha256: sha256Hex,
   fixes: z.array(z.strictObject({ item: nonBlank, fixed: z.boolean() })).min(1),
   diff_check: nonBlank,
-  spec_check: nonBlank,
   evidence: nonBlank,
   verdict: z.enum(PLANNING_VERDICTS),
+  mandatory: z.array(nonBlank).optional(),
   warnings: z.array(relayedString('summary', 'warnings[]')).optional(),
-}).refine((report) => report.verdict === 'FLAWS' || report.fixes.every((fix) => fix.fixed), {
-  path: ['verdict'], message: 'An unresolved fix requires FLAWS',
+}).refine(validCorrections, correctionError)
+  .refine((report) => report.verdict === 'FLAWS' || report.fixes.every((fix) => fix.fixed), {
+    path: ['verdict'], message: 'An unresolved fix requires FLAWS',
+  });
+const PlanConfirmationSchema = confirmationSchema.safeExtend({
+  direction: DirectionEvidenceSchema.optional(),
+  plan_sha256: sha256Hex,
+  delta_sha256: sha256Hex,
+  spec_check: nonBlank,
 });
+const TasksConfirmationSchema = confirmationSchema.safeExtend({ tasks_sha256: sha256Hex });
 export type PlanConfirmation = z.infer<typeof PlanConfirmationSchema>;
-
-export const TasksVerifierReportSchema = verifierReportSchema(TASKS_VERIFIER_DIMENSIONS);
+export type TasksConfirmation = z.infer<typeof TasksConfirmationSchema>;
 export type PlanVerifierReport = z.infer<typeof PlanVerifierReportSchema>;
 export type TasksVerifierReport = z.infer<typeof TasksVerifierReportSchema>;
 
@@ -669,10 +691,13 @@ export type TasksVerifierReport = z.infer<typeof TasksVerifierReportSchema>;
  */
 export const VERIFIER_REPORT_SCHEMAS = {
   'prospec-plan': z.discriminatedUnion('kind', [
-    PlanVerifierReportSchema.extend({ kind: z.undefined().optional() }),
+    PlanVerifierReportSchema.safeExtend({ kind: z.undefined().optional() }),
     PlanConfirmationSchema,
   ]),
-  'prospec-tasks': TasksVerifierReportSchema,
+  'prospec-tasks': z.discriminatedUnion('kind', [
+    TasksVerifierReportSchema.safeExtend({ kind: z.undefined().optional() }),
+    TasksConfirmationSchema,
+  ]),
 } as const;
 export type VerifierReportSkill = keyof typeof VERIFIER_REPORT_SCHEMAS;
 

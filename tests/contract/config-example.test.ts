@@ -1,13 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from 'yaml';
 import { execute } from '../../src/services/config-example.service.js';
-import { ProspecConfigSchema } from '../../src/types/config.js';
+import { DEFAULT_MAX_VERIFIER_CONFIRMATIONS, ProspecConfigSchema } from '../../src/types/config.js';
 
 describe('config example completeness contract', () => {
   it('parses as valid YAML and passes ProspecConfigSchema.safeParse', async () => {
     const { content } = await execute();
     const result = ProspecConfigSchema.safeParse(parse(content));
     expect(result.success).toBe(true);
+  });
+
+  it('renders the execution default for automatic verifier confirmations', async () => {
+    const { content } = await execute();
+    expect(parse(content).workflow.max_verifier_confirmations).toBe(DEFAULT_MAX_VERIFIER_CONFIRMATIONS);
+    expect(content).toContain('max_verifier_confirmations: 1');
   });
 
   it('documents the `learn` thresholds the CLI reads (outside the loose schema shape, so pinned by name)', async () => {

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { routeChange, resolveNextSkill, resolveNextSkillPath } from '../../../src/lib/status-router.js';
 import { RELATED_MODULE_HALT_CONDITION } from '../../../src/lib/knowledge-sync.js';
+import { requireTransition } from '../../../src/lib/workflow-admission.js';
+import { reduceEscalationHistory } from '../../../src/lib/escalation.js';
 import {
   SDD_STATIONS,
   STATION_SKILLS,
@@ -10,7 +12,7 @@ import {
   type ChangeRouteFacts,
   type WorkflowReason,
 } from '../../../src/types/status.js';
-import { CHANGE_SCALES, CHANGE_STATUSES } from '../../../src/types/change.js';
+import { CHANGE_SCALES, CHANGE_STATUSES, type QualityLogEntry } from '../../../src/types/change.js';
 
 /**
  * The router is the executable copy of `_status-lifecycle.md` — every edge,
@@ -53,6 +55,66 @@ function facts(overrides: Partial<ChangeRouteFacts> = {}): ChangeRouteFacts {
     ...overrides,
   };
 }
+
+const halted = { attemptId: 'latest', mandatory: ['fix'], count: 1, limit: 1, halted: true };
+
+it.each([1, 2])('requires a full audit for a newly authorized direction at limit %i', limit => {
+  const direction = { state: 'verify' as const, selection: 'plan' as const, mandatory: [] };
+  const confirmation = { ...halted, limit, halted: limit === 1 };
+  const route = routeChange(facts({ status: 'plan', lastPlanVerifierResult: 'WARN', direction, confirmation }));
+  expect(route.next).toBe(confirmation.halted ? null : 'plan');
+  const gate = route.blockingGates.join(' ');
+  expect(gate).toContain('full audit');
+  expect(gate).not.toContain('scoped confirmation');
+  expect(gate.includes('--resolve-attempt')).toBe(confirmation.halted);
+  const log: QualityLogEntry[] = [{
+    skill: 'prospec-plan', date: '2026-12-19', result: 'WARN', warnings: [], mandatory: ['fix'],
+    verifier_verdict: 'WARN', verifier_kind: 'confirmation', attempt_id: 'latest', accepted: { request_id: 'latest' },
+  }];
+  const metadata = { status: 'plan' as const, quality_log: log, name: 'c', created_at: '2026-12-19' };
+  expect(() => requireTransition(metadata, 'tasks', reduceEscalationHistory(log, 3), direction, limit))
+    .toThrow(expect.objectContaining({ suggestion: gate }));
+});
+
+describe.each(['plan', 'tasks'] as const)('%s mandatory corrections', status => {
+  const input = facts({ status, lastPlanVerifierResult: 'WARN', lastTasksVerifierResult: 'WARN', confirmation: halted });
+
+  it.each([1, 2])('aligns routing and direct advancement at limit %i', limit => {
+    const confirmation = { ...halted, limit, halted: limit === 1 };
+    const route = routeChange({ ...input, confirmation });
+    expect(route).toMatchObject({
+      next: confirmation.halted ? null : status, confirmation,
+      code: confirmation.halted ? 'AWAITING_HUMAN_VERIFIER_DECISION' : `${status.toUpperCase()}_VERIFIER_PENDING`,
+    });
+    const gate = route.blockingGates.join(' ');
+    expect(gate).toContain(`prospec change log --skill prospec-${status} --verifier-report <file>`);
+    expect(gate.includes('--resolve-attempt')).toBe(confirmation.halted);
+    expect(gate.includes('--resolution')).toBe(confirmation.halted);
+    const entry = (id: string, kind: 'full' | 'confirmation'): QualityLogEntry => ({
+      skill: `prospec-${status}`, date: '2026-12-19', result: 'WARN', verifier_verdict: 'WARN', warnings: [],
+      verifier_kind: kind, mandatory: ['fix'], attempt_id: id, accepted: { request_id: id },
+    });
+    const log = [entry('first', 'full'), entry('latest', 'confirmation')];
+    const metadata = { status, quality_log: log, name: 'c', created_at: '2026-12-19' };
+    const target = status === 'plan' ? 'tasks' : 'implemented';
+    expect(() => requireTransition(metadata, target, reduceEscalationHistory(log, 3), { state: 'unneeded' }, limit))
+      .toThrow(expect.objectContaining({ suggestion: gate }));
+  });
+
+  it('keeps escalation, failure and an outstanding choice ahead of the confirmation limit', () => {
+    const entry: QualityLogEntry = { skill: `prospec-${status}`, date: '2026-12-19', result: 'FAIL', verifier_verdict: 'FLAWS', warnings: [] };
+    const escalationHistory = reduceEscalationHistory([entry], 1);
+    expect(routeChange({ ...input, escalationHistory }).code).toBe('ESCALATE_TO_HUMAN');
+    expect(routeChange({ ...input, lastPlanVerifierResult: 'FAIL', lastTasksVerifierResult: 'FAIL' }).code)
+      .toBe(`${status.toUpperCase()}_VERIFIER_FAILED`);
+    if (status === 'plan') {
+      expect(routeChange({ ...input, direction: { state: 'choice' } }).code).toBe('AWAITING_HUMAN_PLAN_SIGNOFF');
+      expect(routeChange({ ...input, direction: { state: 'verify' } }).code).toBe('AWAITING_HUMAN_VERIFIER_DECISION');
+      expect(routeChange({ ...input, scale: 'quick' }).next).toBe('tasks');
+    }
+    expect(routeChange({ ...input, scale: 'backfill' }).next).toBe('promote');
+  });
+});
 
 describe('status-router — lifecycle edges', () => {
   it.each(['quick', 'backfill'] as const)('routes blocked %s retry to exploration before a scale skip', (scale) => {
@@ -795,15 +857,18 @@ describe('status-router — full status × scale matrix stays lifecycle-consiste
             for (const lastPlanVerifierResult of [null, 'PASS', 'WARN', 'FAIL'] as const) {
               for (const streak of [0, 3]) {
                 for (const knowledgeSyncReasons of [[], [UNSYNCED], [INVALID]]) {
-                  const route = routeChange(facts({
-                    status, scale, pauseAtPlan, planSignedOff, planChangedSinceVerifier, lastPlanVerifierResult,
-                    lastTasksVerifierResult: lastPlanVerifierResult,
-                    planFlawsStreak: streak, tasksFlawsStreak: streak, verifyBelowBarStreak: streak,
-                    lastVerifyGrade: streak > 0 ? 'C' : null, maxStationRetries: 3, knowledgeSyncReasons,
-                  }));
-                  if (route.next !== null) continue;
-                  halts.add(route.code);
-                  expect(isHumanHaltCode(route.code), `${status} × ${scale} → ${route.code}`).toBe(true);
+                  for (const confirmation of [undefined, halted]) {
+                    const route = routeChange(facts({
+                      confirmation,
+                      status, scale, pauseAtPlan, planSignedOff, planChangedSinceVerifier, lastPlanVerifierResult,
+                      lastTasksVerifierResult: lastPlanVerifierResult,
+                      planFlawsStreak: streak, tasksFlawsStreak: streak, verifyBelowBarStreak: streak,
+                      lastVerifyGrade: streak > 0 ? 'C' : null, maxStationRetries: 3, knowledgeSyncReasons,
+                    }));
+                    if (route.next !== null) continue;
+                    halts.add(route.code);
+                    expect(isHumanHaltCode(route.code), `${status} × ${scale} → ${route.code}`).toBe(true);
+                  }
                 }
               }
             }
@@ -813,7 +878,7 @@ describe('status-router — full status × scale matrix stays lifecycle-consiste
       }
     }
     // every halt is reached, so the invariant is not vacuously true
-    expect([...halts].sort()).toEqual(['AWAITING_HUMAN_PLAN_SIGNOFF', 'ESCALATE_TO_HUMAN', 'KNOWLEDGE_INPUT_INVALID']);
+    expect([...halts].sort()).toEqual(['AWAITING_HUMAN_PLAN_SIGNOFF', 'AWAITING_HUMAN_VERIFIER_DECISION', 'ESCALATE_TO_HUMAN', 'KNOWLEDGE_INPUT_INVALID']);
   });
 
   for (const scale of CHANGE_SCALES) {

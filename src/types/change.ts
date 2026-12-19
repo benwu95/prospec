@@ -80,6 +80,16 @@ export const DirectionEvidenceSchema = z.strictObject({
   mandatory: z.array(nonBlank),
 });
 
+export interface VerifierConfirmation {
+  attemptId: string;
+  mandatory: string[];
+  count: number;
+  limit: number;
+  halted: boolean;
+}
+
+const VerifierResolutionSchema = z.strictObject({ attempt_id: nonBlank, reason: nonBlank });
+
 export interface DirectionAssessment {
   state: 'unneeded' | 'choice' | 'verify' | 'complete';
   request?: PlanDirectionRequest;
@@ -177,6 +187,7 @@ export interface PlanningAttemptInputs {
   station: 'prospec-plan' | 'prospec-tasks';
   /** Canonical serialization of the schema-validated report, never its path. */
   report: string;
+  resolution?: z.infer<typeof VerifierResolutionSchema>;
   warnings: readonly string[];
   specs: AttemptSpecInputs;
   plan: string | null;
@@ -313,6 +324,8 @@ const QualityLogEntryShape = {
    *  `planVersionDigest` of the plan.md and delta-spec.md the verifier audited. */
   audited_plan_digest: z.string().optional(),
   verifier_kind: z.enum(['full', 'confirmation']).optional(),
+  mandatory: z.array(nonBlank).optional(),
+  verifier_resolution: VerifierResolutionSchema.optional(),
   direction: DirectionEvidenceSchema.optional(),
   /** Written ONLY by `prospec change log --signoff`: the human's plan sign-off, the
    *  provenance stamp that unlocks a plan sign-off pause. It is not a gate result, so

@@ -51,7 +51,7 @@ On `AWAITING_HUMAN_PLAN_SIGNOFF` record `prospec change direction --request "<sc
 | Adjusts named details | Record the explicit adjusted choice. Update the plan, re-run the verifier if already audited and record its new report. A behavior change requires a new full audit. Complete Phase 6 of `prospec-plan`. Advice alone needs no further check. A PASS or WARN with mandatory corrections requires a recorded successful confirmation. Continue on success without a second sign-off |
 | Rejects the direction or a key assumption | Return to `prospec-explore`, then update through the Story and amendment flow |
 
-Complete corrections within scope and confirm them autonomously. If an assumption fails materially or work requires a new direction, broader scope, breaking change or major trade-off, stop. Record `prospec change direction --request "<impact and alternatives>" --new-decision` before proceeding. Explain the impact and ask only for the new decision. Compare approaches as above. Never silently switch options or reuse an earlier audit for a new authorization.
+Confirm in-scope corrections autonomously until `AWAITING_HUMAN_VERIFIER_DECISION`. Then stop for an explicit batch decision per Phase 6. If an assumption fails materially or work requires a new direction, broader scope, breaking change or major trade-off, stop. Record `prospec change direction --request "<impact and alternatives>" --new-decision` before proceeding. Explain the impact and ask only for the new decision. Compare approaches as above. Never silently switch options or reuse an earlier audit for a new authorization.
 
 ## Delegation Boundary
 

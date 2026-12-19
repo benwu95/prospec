@@ -6,12 +6,9 @@ import type { LogLevel } from '../../types/config.js';
 import type { HumanHaltCode, StatusReport } from '../../types/status.js';
 import { isHumanHaltCode, ROUTE_TARGET_SKILLS } from '../../types/status.js';
 import { DRIFT_REPORT_FILENAME } from '../../types/drift-report.js';
-import { sanitizeTerminal } from './sanitize.js';
+import { sanitizeTerminal, singleLine } from './sanitize.js';
 import { formatEvidenceScope } from './test-gate-output.js';
-
-function singleLine(value: string): string {
-  return sanitizeTerminal(value).replace(/[\n\u2028\u2029]/g, ' ');
-}
+import { formatVerifierConfirmation } from './change-log-output.js';
 
 /**
  * Format the StatusReport for terminal output.
@@ -40,6 +37,11 @@ const HALT_LINES: Record<HumanHaltCode, { color: (s: string) => string; next: st
     next: '— HALT (knowledge-sync input needs repair)',
     action: 'repair the knowledge-sync input each reason names, then re-run `prospec status`',
   },
+  AWAITING_HUMAN_VERIFIER_DECISION: {
+    color: pc.yellow,
+    next: '— HALT (awaiting human verifier decision)',
+    action: 'present all outstanding corrections and wait for an explicit decision before dispatching another verifier',
+  },
 };
 
 const CONTEXT_BOUNDARY_LINE =
@@ -51,6 +53,8 @@ export function formatStatusJson(report: StatusReport): void {
 
 export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): void {
   if (logLevel === 'quiet') return;
+
+  if (report.diagnostic) console.log(pc.yellow(`Warning: ${singleLine(report.diagnostic)}`));
 
   for (const attempt of report.abandoned ?? []) {
     console.log(`Abandoned history: ${sanitizeTerminal(attempt.archive)} — ${sanitizeTerminal(attempt.reason)}`);
@@ -105,7 +109,12 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
     if (request) {
       console.log(`  request: ${singleLine(request.request_id)} — ${singleLine(request.scope)}`);
       if (selection) console.log(`  choice:  ${sanitizeTerminal(selection)}`);
-      for (const item of mandatory ?? []) console.log(`  fix:     ${singleLine(item)}`);
+      if (!change.confirmation) {
+        for (const item of mandatory ?? []) console.log(`  fix:     ${singleLine(item)}`);
+      }
+    }
+    if (change.confirmation) {
+      for (const line of formatVerifierConfirmation(change.confirmation)) console.log(`  ${line}`);
     }
     if (change.next === null) {
       if (isHumanHaltCode(change.code)) {

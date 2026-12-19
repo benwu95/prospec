@@ -38,9 +38,35 @@ describe('scoped plan confirmation', () => {
   };
   const schema = VERIFIER_REPORT_SCHEMAS['prospec-plan'];
 
-  it('accepts confirmation only for the plan station', () => {
+  it('keeps plan confirmations exclusive to plan', () => {
     expect(schema.parse(report)).toEqual(report);
     expect(VERIFIER_REPORT_SCHEMAS['prospec-tasks'].safeParse(report).success).toBe(false);
+  });
+
+  it('validates the tasks snapshot independently of plan fields', () => {
+    const tasks = VERIFIER_REPORT_SCHEMAS['prospec-tasks'];
+    const input = {
+      kind: 'confirmation', base_attempt_id: 'prospec-tasks:prior', verdict: 'WARN',
+      tasks_sha256: 'f'.repeat(64), fixes: report.fixes, mandatory: ['wrong path'],
+      diff_check: 'path changed', evidence: 'absent file',
+    };
+    expect(tasks.parse(input)).toEqual(input);
+    expect(schema.safeParse(input).success).toBe(false);
+    for (const invalid of [
+      { tasks_sha256: 'bad' }, { direction: {} }, { spec_check: 'plan only' }, { dimensions: {} },
+      { verdict: 'PASS' }, { mandatory: [' '] }, { mandatory: ['x', 'x'] },
+      { fixes: [{ item: 'x', fixed: false }] },
+    ]) expect(tasks.safeParse({ ...input, ...invalid }).success).toBe(false);
+  });
+
+  it('requires exactly one correction source and rejects contradictory verdicts', () => {
+    const direction = {
+      request_id: 'choice', selected_option: 'plan', plan_sha256: report.plan_sha256,
+      delta_sha256: report.delta_sha256, mandatory: ['fix'],
+    };
+    expect(schema.safeParse({ ...report, direction }).success).toBe(false);
+    expect(schema.safeParse({ ...report, direction, verdict: 'WARN', mandatory: [] }).success).toBe(false);
+    expect(schema.safeParse({ ...report, verdict: 'WARN', mandatory: ['x', 'x'] }).success).toBe(false);
   });
 
   it.each([

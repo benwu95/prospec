@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { PLAN_SIGNOFF_OPTIONS, forbiddenArtifacts, type EscalationHistory, type NewQualityLogEntry, type GateResult, type PlanSignoffOption } from '../types/change.js';
+import { PLAN_SIGNOFF_OPTIONS, forbiddenArtifacts, type VerifierConfirmation, type EscalationHistory, type NewQualityLogEntry, type GateResult, type PlanSignoffOption } from '../types/change.js';
 import { EscalationError, MetadataWriteError, PrerequisiteError, SignoffWriteError } from '../types/errors.js';
 import {
   VERIFIER_REPORT_SCHEMAS,
@@ -8,6 +8,7 @@ import {
   planningVerdictToGateResult,
   type DecisionPayload,
   type PlanConfirmation,
+  type TasksConfirmation,
   type PlanVerifierReport,
   type TasksVerifierReport,
 } from '../types/station.js';
@@ -25,10 +26,10 @@ import {
 } from '../lib/change-metadata.js';
 import { sha256 } from '../lib/source-digest.js';
 import { atomicWrite, captureFileInputs } from '../lib/fs-utils.js';
-import { resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
+import { resolveConfigPath, resolveMaxStationRetries, resolveMaxVerifierConfirmations, validateConfig } from '../lib/config.js';
 import {
   admitEscalation, canonicalAttemptId, canonicalDigest, escalationTransitions, escalationFailureDetails, escalationDecision,
-  hasVerificationGrade, legacyEscalationRecords, manualOverrideReason, planningFlawsStreak, planConfirmationBase, planVersionDigest, reduceEscalationHistory,
+  hasVerificationGrade, legacyEscalationRecords, manualOverrideReason, planningFlawsStreak, verifierConfirmation, planVersionDigest, reduceEscalationHistory,
 } from '../lib/escalation.js';
 import { ESCALATION_STATIONS, type PlanningAttemptInputs } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
@@ -53,7 +54,7 @@ export interface ChangeLogOptions {
    * dimension). The formal sink for a verdict the rubric used to ask the agent to
    * relay by hand.
    */
-  verifierReport?: { skill: string; path: string; date?: string };
+  verifierReport?: { skill: string; path: string; date?: string; resolveAttempt?: string; resolution?: string };
   /**
    * A human's plan sign-off (`--signoff <option>`): a candidate option at full scale,
    * `plan` at other scales; `recordSignoff` owns the acceptance rules. `notes` are the
@@ -67,6 +68,8 @@ export interface ChangeLogResult {
   metadataPath: string;
   entry: NewQualityLogEntry;
   replay?: boolean;
+  confirmation?: VerifierConfirmation;
+  diagnostic?: string;
   escalation?: EscalationDecision;
   escalationHistory?: EscalationHistory;
 }
@@ -134,7 +137,7 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
   }
   // The stamp is provenance: it means "the sink validated a verifier report". A
   // composed entry claiming it would forge a verifier result for `prospec status`.
-  for (const stamp of ['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction'] as const) {
+  for (const stamp of ['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction', 'mandatory', 'verifier_resolution'] as const) {
     if (options.entry?.[stamp] !== undefined) {
       throw new PrerequisiteError(
         `A composed entry may not carry ${stamp} — that stamp is written only by the verifier-report and sign-off paths`,
@@ -170,9 +173,20 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
   const retryBound = resolveMaxStationRetries(config);
   const log = metadata.quality_log ?? [];
   const history = reduceEscalationHistory(log, retryBound);
-  const escalationOutput = () => {
-    const escalationHistory = reduceEscalationHistory(doc.toJS().quality_log, retryBound);
-    return { escalationHistory, ...(escalationHistory.pending ? { escalation: escalationDecision({ ...escalationHistory.pending, ordinal: escalationHistory.events.length }) } : {}) };
+  const { limit, diagnostic } = resolveMaxVerifierConfirmations(config);
+  const workflowOutput = () => {
+    const entries = doc.toJS().quality_log;
+    const escalationHistory = reduceEscalationHistory(entries, retryBound);
+    const confirmation = verifiedReport && isVerifierReportSkill(composed.skill)
+      ? verifierConfirmation(entries, composed.skill, limit) : undefined;
+    return {
+      ...(confirmation && { confirmation }),
+      ...(verifiedReport && diagnostic && { diagnostic }),
+      escalationHistory,
+      ...(escalationHistory.pending && {
+        escalation: escalationDecision({ ...escalationHistory.pending, ordinal: escalationHistory.events.length }),
+      }),
+    };
   };
   const recheckMetadata = () => configSnapshot.recheck() && metadataCurrent();
   const changeDir = path.dirname(metadataPath);
@@ -202,7 +216,7 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
     appendQualityLogEntry(doc, entry);
     if (!recheckMetadata()) throw new PrerequisiteError('Escalation inputs changed before grant write', 'Read status and record the reason again');
     await writeChangeMetadataDoc(metadataPath, doc, changeName);
-    return { changeName, metadataPath: path.relative(cwd, metadataPath), entry, ...escalationOutput() };
+    return { changeName, metadataPath: path.relative(cwd, metadataPath), entry, ...workflowOutput() };
   }
 
   let result: GateResult = composed.result;
@@ -306,7 +320,16 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
       } catch { return { file, content: bytes }; }
     });
     const station = composed.skill as 'prospec-plan' | 'prospec-tasks';
+    const { resolveAttempt, resolution } = options.verifierReport;
+    if (resolveAttempt !== undefined || resolution !== undefined) {
+      if (!resolveAttempt?.trim() || !resolution?.trim()) {
+        throw new PrerequisiteError('A resolution requires both --resolve-attempt and --resolution',
+          'Supply the pending attempt ID and the explicit developer decision');
+      }
+      entry.verifier_resolution = { attempt_id: resolveAttempt, reason: resolution };
+    }
     const inputs: PlanningAttemptInputs = {
+      ...(entry.verifier_resolution && { resolution: entry.verifier_resolution }),
       station, report: canonicalDigest(verifiedReport.payload), warnings: entry.warnings,
       specs: { proposal: values.proposal ?? null, deltaSpec: values.delta ?? null, acceptance: metadata.acceptance ?? null },
       plan: values.plan ?? null, tasks: values.tasks ?? null,
@@ -327,8 +350,8 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
       direction?.recheck();
     };
     checkInputs();
-    if (admission.kind === 'replay') return { changeName, metadataPath: path.relative(cwd, metadataPath), entry: admission.entry, replay: true, ...escalationOutput() };
-    if (station === 'prospec-plan') beforeCommit = checkInputs;
+    if (admission.kind === 'replay') return { changeName, metadataPath: path.relative(cwd, metadataPath), entry: admission.entry, replay: true, ...workflowOutput() };
+    beforeCommit = checkInputs;
     const choice = direction?.assessment;
     if (choice?.state === 'choice') {
       throw new PrerequisiteError('A plan direction is required before verification',
@@ -343,29 +366,43 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
           'Run the plan verifier for the current request, selection, plan.md and delta-spec.md');
       }
     }
+    const pending = verifierConfirmation(log, station, limit);
+    if (resolveAttempt !== (pending?.halted ? pending.attemptId : undefined)) {
+      throw new PrerequisiteError('A resolution must match the current verifier decision hold',
+        'Only at the limit, pass --resolve-attempt <id> and --resolution <reason> with the next report');
+    }
     const report = verifiedReport.payload;
     if ('fixes' in report) {
-      const base = planConfirmationBase(log, report.base_attempt_id);
-      if (forbiddenArtifacts(metadata.scale ?? 'standard').includes('plan.md') || !base ||
-          base.direction?.request_id !== evidence?.request_id || base.direction?.selected_option !== evidence?.selected_option ||
-          ((metadata.scale === 'full' || evidence) && base.audited_option !== entry.audited_option) ||
-          (metadata.scale === 'full' && !entry.audited_option)) {
-        throw new PrerequisiteError('Plan confirmation requires a current accepted full audit with the same selection',
-          'Run a full plan audit on a plan-bearing scale and use its accepted attempt_id');
+      const base = latestStampedVerifierEntry(log, station);
+      const artifact = station === 'prospec-plan' ? 'plan.md' : 'tasks.md';
+      if (!pending || !base?.verifier_kind || base.result === 'FAIL' ||
+          base.attempt_id !== report.base_attempt_id || base.accepted?.request_id !== report.base_attempt_id ||
+          forbiddenArtifacts(metadata.scale).includes(artifact)) {
+        throw new PrerequisiteError('Confirmation requires mandatory corrections from the latest accepted full audit or confirmation',
+          'Run a full audit at the applicable station or use its latest accepted attempt_id');
       }
-      if (evidence) {
-        const covered = new Set(report.fixes.map(fix => fix.item));
-        for (const prior of log.slice(log.indexOf(base))) {
-          if (prior.direction?.request_id === evidence.request_id && prior.direction.mandatory.some(item => !covered.has(item))) {
-            throw new PrerequisiteError('Plan confirmation omits mandatory corrections from this audit cycle',
-              'Include every mandatory item since the full base in fixes');
-          }
+      const missing = new Set(pending.mandatory);
+      if (report.fixes.some(fix => !missing.delete(fix.item)) || missing.size) {
+        throw new PrerequisiteError('Confirmation must address exactly the preceding mandatory corrections',
+          'Include each outstanding item exactly once in fixes');
+      }
+      if ('tasks_sha256' in report) {
+        if (values.tasks == null || sha256(values.tasks) !== report.tasks_sha256) {
+          throw new PrerequisiteError('Tasks confirmation does not match tasks.md', 'Recheck the current tasks');
         }
-      }
-      if (values.plan == null || values.delta == null ||
-          sha256(values.plan) !== report.plan_sha256 || sha256(values.delta) !== report.delta_sha256) {
-        throw new PrerequisiteError('Plan confirmation does not match plan.md and delta-spec.md',
-          'Recheck the current files and submit a fresh report');
+      } else {
+        if (!base.audited_plan_digest || base.direction?.request_id !== evidence?.request_id ||
+            base.direction?.selected_option !== evidence?.selected_option ||
+            ((metadata.scale === 'full' || evidence) && base.audited_option !== entry.audited_option) ||
+            (metadata.scale === 'full' && !entry.audited_option)) {
+          throw new PrerequisiteError('Plan confirmation requires a current accepted audit with the same selection',
+            'Run a full audit for this direction');
+        }
+        if (values.plan == null || values.delta == null ||
+            sha256(values.plan) !== report.plan_sha256 || sha256(values.delta) !== report.delta_sha256) {
+          throw new PrerequisiteError('Plan confirmation does not match plan.md and delta-spec.md',
+            'Recheck the current files and submit a fresh report');
+        }
       }
     }
     entry.attempt_id = attemptId;
@@ -404,7 +441,7 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
     changeName,
     metadataPath: path.join('.prospec', 'changes', changeName, 'metadata.yaml'),
     entry,
-    ...escalationOutput(),
+    ...workflowOutput(),
   };
 }
 
@@ -607,7 +644,7 @@ function entryFromVerifierReport(
     date?: string;
   },
   cwd: string,
-): { entry: Omit<NewQualityLogEntry, 'date'> & { date?: string }; payload: PlanVerifierReport | TasksVerifierReport | PlanConfirmation; sourceBytes: string } {
+): { entry: Omit<NewQualityLogEntry, 'date'> & { date?: string }; payload: PlanVerifierReport | TasksVerifierReport | PlanConfirmation | TasksConfirmation; sourceBytes: string } {
   if (!isVerifierReportSkill(report.skill)) {
     throw new PrerequisiteError(
       `--verifier-report is not defined for skill "${report.skill}"`,
@@ -638,7 +675,7 @@ function entryFromVerifierReport(
       `Verifier report failed validation: ${parsed.error.issues
         .map((i) => `${i.path.map(String).join('.') || '<root>'}: ${i.message}`)
         .join('; ')}`,
-      `The ${report.skill} verifier report is a closed object: verdict (PASS|WARN|FLAWS), evidence, optional single-line warnings and the owning dimensions or plan confirmation fields — nothing was written`,
+      `The ${report.skill} verifier report is a closed object: verdict (PASS|WARN|FLAWS), evidence, optional single-line warnings and the owning dimensions or station confirmation fields — nothing was written`,
     );
   }
   const payload = parsed.data;
@@ -651,7 +688,8 @@ function entryFromVerifierReport(
     warnings: [...(payload.warnings ?? []), ...dimensionWarnings],
     verifier_verdict: payload.verdict,
     ...('direction' in payload && payload.direction ? { direction: payload.direction } : {}),
-    ...(report.skill === 'prospec-plan' ? { verifier_kind: 'dimensions' in payload ? 'full' : 'confirmation' } : {}),
+    verifier_kind: 'dimensions' in payload ? 'full' : 'confirmation',
+    ...(payload.mandatory && { mandatory: payload.mandatory }),
     ...(report.date !== undefined ? { date: report.date } : {}),
   } };
 }

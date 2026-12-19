@@ -118,6 +118,7 @@ Ensure the resolved command runs the full suite. Undeclared inputs outside the s
 | Field | Type | Default / required | Description |
 | --- | --- | --- | --- |
 | `workflow.max_station_retries` | number | `3` | Maximum consecutive station recovery failures before human escalation; nonpositive or fractional numbers fall back to 3. |
+| `workflow.max_verifier_confirmations` | integer | `1` | Maximum automatic confirmations per change and station (plan or tasks) after each full audit. Use a positive safe integer. Invalid values trigger a diagnostic and fall back to 1. |
 | `workflow.max_full_lens_rounds` | integer | `2` | Number of initial rounds in each review loop that require full review. Values outside 1–5 or non-integers are invalid. |
 | `workflow.pause_at` | string[] | `[]`, plus Premise-dependent pause | Stations requiring human sign-off; currently only `plan`, for `standard` and `full` changes. |
 | `workflow.always_escalate` | string[] | `[re-scope, break-glass-override, breaking-change]` | Decision categories that a general delegation does not decide; `[]` disables this list. |
@@ -126,7 +127,7 @@ With the default, rounds 1 and 2 require full review if reached. Round 3 is the 
 
 The retry bound applies to verify below-bar results and plan/tasks verifier flaws. `pause_at: [plan]` requires direction approval before verification. Choose a candidate or, for `standard` without formal candidates, approve the direction after reviewing any alternatives. Without an environment override, a change whose verified Premise is `ai-proposed` pauses at plan even when `pause_at` is absent or empty.
 
-Both `prospec change tasks` and `prospec change status tasks` enforce the same direction and verification checks as routing. With or without a pause, leaving a required plan or tasks station needs a recorded verifier PASS or WARN. Run `prospec status` to identify the missing report.
+Both `prospec change tasks` and `prospec change status tasks` enforce the same direction and verification checks as routing. Leaving plan or tasks requires a recorded verifier PASS or WARN with no outstanding corrections. With `max_verifier_confirmations: 2`, each station can confirm twice automatically. If the second confirmation returns WARN with new mandatory corrections, resolve any pending escalation or direction choice first. Then `prospec status` shows `AWAITING_HUMAN_VERIFIER_DECISION` even with the routine pause disabled. FLAWS follows the full-audit retry rules instead. Replaying an accepted report costs no round. Advice alone never triggers this halt.
 
 `PROSPEC_PAUSE_AT` decides alone when set, using comma-separated station names. An empty value or `none` disables the routine pause without releasing a pending material decision; use `none` on Windows, whose shells unset an empty variable. Invalid pause values are errors. A `.prospec.yaml` that exists but cannot be read or parsed as YAML causes a conservative pause, disclosed by `prospec status`; a validation error in another field does not prevent reading `workflow.pause_at`.
 

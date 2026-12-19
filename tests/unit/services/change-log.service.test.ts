@@ -161,7 +161,7 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
       return record();
     };
     const prepare = async (scale = 'standard') => {
-      seedReport(payload());
+      seedReport(payload({ verdict: 'WARN', mandatory: ['Correct dependency'] }));
       vol.writeFileSync(PATH, METADATA.replace('standard', scale));
       vol.writeFileSync(`${dir}/plan.md`, 'Original');
       vol.writeFileSync(`${dir}/delta-spec.md`, delta);
@@ -211,6 +211,17 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
       expect(vol.readFileSync(PATH, 'utf8')).toBe(bytes);
     });
 
+    it('refuses invented, repeated and gratuitous fixes without changing the log', async () => {
+      const report = await prepare();
+      const before = vol.readFileSync(PATH, 'utf8');
+      for (const items of [['unknown'], ['Correct dependency', 'unknown'], ['Correct dependency', 'Correct dependency']]) {
+        await expect(submit({ ...report, fixes: items.map(item => ({ item, fixed: true })) })).rejects.toThrow(/mandatory/);
+      }
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(before);
+      const clean = await submit(payload());
+      await expect(submit({ ...report, base_attempt_id: clean.entry.attempt_id })).rejects.toThrow(PrerequisiteError);
+    });
+
     it('requires the same full-scale recommendation', async () => {
       const report = await prepare('full');
       vol.mkdirSync(`${dir}/candidates`, { recursive: true });
@@ -220,7 +231,7 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
           .map(dimension => ({ dimension, winner: 'tie', score_rationale: 'x' })),
       }));
       recommend('option-a');
-      const base = await submit(payload());
+      const base = await submit(payload({ verdict: 'WARN', mandatory: ['Correct dependency'] }));
       report.base_attempt_id = base.entry.attempt_id;
       expect(base.entry.audited_option).toBe('option-a');
       recommend('option-b');
@@ -279,10 +290,10 @@ describe('change-log service — planning verifier report (REQ-SERVICES-109)', (
     vol.writeFileSync(REPORT, JSON.stringify(tasksPayload));
     const tasksEntry = (await execute({ cwd: CWD, verifierReport: { skill: 'prospec-tasks', path: REPORT } })).entry;
     expect(tasksEntry.audited_plan_digest).toBeUndefined();
-    expect(tasksEntry.verifier_kind).toBeUndefined();
+    expect(tasksEntry.verifier_kind).toBe('full');
   });
 
-  it.each(['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction'])('refuses a composed entry forging %s', async (field) => {
+  it.each(['audited_plan_digest', 'signoff_plan_digest', 'verifier_kind', 'direction', 'mandatory', 'verifier_resolution'])('refuses a composed entry forging %s', async (field) => {
     seed();
     await expect(
       execute({ cwd: CWD, entry: { skill: 'prospec-plan', result: 'PASS', warnings: [], [field]: 'abc' } }),
@@ -1115,27 +1126,78 @@ describe('sign-off publication boundaries', () => {
       expect(await summary()).toContain('Plan Decision**: option-b (graded_by: human)');
     });
 
-    it('checks cumulative mandatory fixes against one authorization and one full base', async () => {
+    it.each([
+      ['verifier_kind', undefined],
+      ['attempt_id', 'other'],
+      ['accepted', undefined],
+      ['accepted.request_id', 'other'],
+      ['result', 'FAIL'],
+      ['audited_plan_digest', undefined],
+      ['direction.request_id', 'other'],
+      ['direction.selected_option', 'option-b'],
+    ] as const)('rejects an ineligible confirmation base (%s) without writing', async (field, value) => {
+      pause('standard');
+      const direction = await choose('plan');
+      const item = 'Correct the dependency';
+      const { entry } = await publish({ ...direction, mandatory: [item] }, { verdict: 'WARN' });
+      vol.writeFileSync(REPORT, JSON.stringify({
+        kind: 'confirmation', base_attempt_id: entry.attempt_id, direction,
+        plan_sha256: direction.plan_sha256, delta_sha256: direction.delta_sha256,
+        fixes: [{ item, fixed: true }], diff_check: 'Checked edits', spec_check: 'Clause holds',
+        evidence: 'Checked dependency', verdict: 'PASS',
+      }));
+      const { doc, metadata } = readChangeMetadata(PATH, 'add-widget');
+      const base = metadata.quality_log!.length - 1;
+      const key = ['quality_log', base, ...field.split('.')];
+      expect(doc.getIn(['quality_log', base, 'attempt_id'])).toBe(entry.attempt_id);
+      const original = doc.toString();
+      if (value === undefined) expect(doc.deleteIn(key)).toBe(true);
+      else doc.setIn(key, value);
+      const invalid = doc.toString();
+      expect(invalid).not.toBe(original);
+      vol.writeFileSync(PATH, invalid);
+      await expect(record()).rejects.toThrow(/Confirmation requires mandatory corrections|Plan confirmation requires a current accepted audit/);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(invalid);
+      vol.writeFileSync(PATH, original);
+      await expect(record()).resolves.toMatchObject({ entry: { verifier_kind: 'confirmation', result: 'PASS' } });
+    });
+
+    it('checks only the preceding report under the same authorization, binding decisions to that attempt', async () => {
       pause('standard');
       const direction = await choose('plan');
       const { entry } = await publish({ ...direction, mandatory: ['first'] }, { verdict: 'WARN' });
       expect(entry.audited_option).toBeUndefined();
       expect(await summary()).not.toContain('Plan Decision');
-      const confirm = (items: string[], mandatory: string[], auth = direction) => {
+      const confirm = (base: string, items: string[], mandatory: string[], decision = {}, auth = direction) => {
         vol.writeFileSync(REPORT, JSON.stringify({
-          kind: 'confirmation', base_attempt_id: entry.attempt_id, plan_sha256: auth.plan_sha256, delta_sha256: auth.delta_sha256,
+          kind: 'confirmation', base_attempt_id: base, plan_sha256: auth.plan_sha256, delta_sha256: auth.delta_sha256,
           fixes: items.map(item => ({ item, fixed: true })), direction: { ...auth, mandatory },
-          diff_check: 'Checked against base', spec_check: 'All clauses hold', evidence: 'Checked fixes', verdict: mandatory.length ? 'WARN' : 'PASS',
+          diff_check: 'Checked against base', spec_check: 'Edited clauses hold', evidence: 'Checked fixes', verdict: mandatory.length ? 'WARN' : 'PASS',
         }));
-        return record();
+        return execute({ cwd: CWD, change: 'add-widget', verifierReport: { skill: 'prospec-plan', path: REPORT, ...decision } });
       };
-      await expect(confirm(['unrelated'], [])).rejects.toThrow(/mandatory/);
-      await confirm(['first'], ['second']);
-      await expect(confirm(['second'], [])).rejects.toThrow(/mandatory/);
-      await confirm(['first', 'second'], []);
+      const first = entry.attempt_id!;
+      await expect(confirm(first, ['unrelated'], [])).rejects.toThrow(/mandatory/);
+      const held = await confirm(first, ['first'], ['second']);
+      const prior = held.entry.attempt_id!;
+      expect(held.confirmation).toEqual({ attemptId: prior, halted: true, count: 1, limit: 1, mandatory: ['second'] });
+      const decision = { resolveAttempt: prior, resolution: 'Correct the second item' };
+      const before = vol.readFileSync(PATH, 'utf8');
+      for (const invalid of [{}, { ...decision, resolveAttempt: first }, { ...decision, resolution: ' ' }]) {
+        await expect(confirm(prior, ['second'], [], invalid)).rejects.toThrow(/resolution/);
+      }
+      await expect(confirm(first, ['second'], [], decision)).rejects.toThrow(PrerequisiteError);
+      await expect(confirm(prior, ['first', 'second'], [], decision)).rejects.toThrow(/mandatory/);
+      await expect(publish(direction, { evidence: 'replacement' })).rejects.toThrow(/resolution/);
+      expect(vol.readFileSync(PATH, 'utf8')).toBe(before);
+      const resolved = await confirm(prior, ['second'], [], decision);
+      expect(resolved.entry.verifier_resolution).toEqual({ attempt_id: prior, reason: decision.resolution });
+      expect(resolved.confirmation).toBeUndefined();
+      expect(await confirm(prior, ['second'], [], decision)).toMatchObject({ replay: true, entry: resolved.entry });
+      await expect(confirm(prior, ['second'], [], { ...decision, resolution: 'changed' })).rejects.toThrow(/resolution/);
       expect(await summary()).toContain('Plan Decision**: plan (graded_by: human)');
       const next = await choose('plan', true);
-      await expect(confirm(['first', 'second'], [], next)).rejects.toThrow(/full audit/);
+      await expect(confirm(prior, ['second'], [], {}, next)).rejects.toThrow(/full audit/);
     });
   });
 

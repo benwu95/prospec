@@ -1,7 +1,7 @@
 import { resolveFullLensRounds, reviewHistory } from '../lib/review-scope.js';
 import { isAiProposedPremise, readPremiseAssessment } from '../lib/premise.js';
 import { readAbandonHistory } from '../lib/abandon-history.js';
-import { planningFlawsStreak, verifyBelowBarStreak, reduceEscalationHistory } from '../lib/escalation.js';
+import { planningFlawsStreak, verifyBelowBarStreak, reduceEscalationHistory, verifierConfirmation } from '../lib/escalation.js';
 export { planningFlawsStreak, verifyBelowBarStreak } from '../lib/escalation.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -22,12 +22,13 @@ import {
   resolveAlwaysEscalate,
   resolveBasePaths,
   resolveMaxStationRetries,
+  resolveMaxVerifierConfirmations,
   resolvePauseAt,
 } from '../lib/config.js';
 import { PAUSE_AT_ENV_VAR, type AlwaysEscalateCategory, type PauseStation, type ProspecConfig } from '../types/config.js';
 import { isDraftableFinding } from '../lib/draftable-findings.js';
 import { assessCurrentDrift } from '../lib/drift-assessment.js';
-import { EVIDENCE_SCOPE, FINGERPRINT_VERSION } from '../types/change.js';
+import { EVIDENCE_SCOPE, FINGERPRINT_VERSION, forbiddenArtifacts } from '../types/change.js';
 import { readFileIfExists } from '../lib/fs-utils.js';
 import { findUnsyncedModules, knowledgeSyncReasons } from '../lib/knowledge-sync.js';
 import {
@@ -93,6 +94,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
   const fallback = config === null ? await readWorkflowFallback(cwd) : null;
   const pauseSetting = config ?? fallback?.setting;
   const fullLensRounds = resolveFullLensRounds(config);
+  const { limit, diagnostic } = resolveMaxVerifierConfirmations(config);
   const configuredPause = resolvePauseAt(pauseSetting, env);
   // An unreadable config cannot narrow the categories, so it keeps every one.
   const alwaysEscalate = resolveAlwaysEscalate(pauseSetting);
@@ -129,7 +131,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
           errors.push({ name, error: 'Incomplete-location error: abandoned metadata remains in the active directory; inspect its source and archive artifacts' });
           continue;
         }
-        const facts = await collectFacts(changeDir, name, metadata, cwd, config, pauseFor);
+        const facts = await collectFacts(changeDir, name, metadata, cwd, config, pauseFor, limit);
         const route = routeChange(facts);
         route.review = { fullLensRounds, rounds: reviewHistory(metadata.quality_log) };
         if (config?.test_evidence?.scope === 'change') {
@@ -186,6 +188,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
 
   return {
     clean: isClean,
+    ...(diagnostic ? { diagnostic } : {}),
     changes,
     errors,
     ...(history.attempts.length > 0 ? { abandoned: history.attempts } : {}),
@@ -255,6 +258,7 @@ async function collectFacts(
   cwd: string,
   config: ProspecConfig | null,
   pauseFor: (aiProposedPremise: boolean) => PauseStation[],
+  maxConfirmations: number,
 ): Promise<ChangeRouteFacts> {
   const issue = normalizeIssueRef(metadata.issue);
   // Through the one absent-means-full mapping, by the same tier gates select by.
@@ -272,6 +276,10 @@ async function collectFacts(
   const pauseAtPlan = pauseFor(isAiProposedPremise(premise)).includes('plan');
   const direction = metadata.status === 'plan'
     ? capturePlanDirection(changeDir, metadata, pauseAtPlan, escalationHistory)
+    : undefined;
+  const { status } = metadata;
+  const confirmation = (status === 'plan' || status === 'tasks') && !forbiddenArtifacts(scale).includes(`${status}.md`)
+    ? verifierConfirmation(metadata.quality_log, `prospec-${status}`, maxConfirmations)
     : undefined;
 
   return {
@@ -293,6 +301,7 @@ async function collectFacts(
     escalationHistory,
     pauseAtPlan,
     direction: direction?.assessment,
+    confirmation,
     planSignedOff: direction !== undefined &&
       hasPlanSignoffAfterVerifier(metadata.quality_log, escalationHistory, { scale, digest: direction.digest }),
     planChangedSinceVerifier: direction !== undefined && planChangedSinceVerifier(metadata.quality_log, direction.digest),

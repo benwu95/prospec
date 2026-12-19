@@ -71,13 +71,15 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 
 驗證不會把 `ai-proposed` 的原始來源改名。可重現 bug 需記錄步驟、預期／實際行為與結論，因此可縮短訪談。CLI 只檢查結構，不認證來源或證據真實性，也不執行重現步驟。Auto-draft 的前提會維持 pending，直到查證完成。
 
-## Plan 驗證
+## Plan 與 tasks 驗證
 
-在 `standard` 與 `full` 規模下，`prospec-plan` 和 `prospec-ff` 都以五維架構稽核開始驗證 plan。首次 `PASS` 或 `WARN` 即固定 `plan.md` 與 `delta-spec.md` 的比較基準。不成立或互相矛盾的敘述必須修正。精確度、測試或範圍方面的建議連同緩解方式寫入報告的 warnings。Risk Assessment 參照 `quality_log` 裡的這些警告，因此只有建議時，兩檔維持原樣，無須再開一輪。
+`standard` 與 `full` 變更的 plan verifier 會從五個面向稽核 `plan.md` 與 `delta-spec.md`。即使沒有修改，完整稽核也須逐句檢查每個 REQ 的 Spec 條列，才能讓計畫通過。不成立或互相矛盾的敘述必須修正。Risk Assessment 參照 `quality_log` 中的建議和緩解方式。tasks verifier 從四個面向稽核 `tasks.md`，`quick` 變更也適用。即使任務結構正確，誤引函式名稱等事實錯誤仍可能需要修正。
 
-修正後，確認者逐項核對所有必修項目，並比對兩檔自同一基準以來的累積差異。Skill 會說明實際採用的方式，是委派給新的子代理，或在同一個 context 內分兩階段隔離檢查。結束規劃前，即使沒有修正，稽核或確認者也要逐句檢查每個 REQ 的 Spec 條列，只有不成立或矛盾的子句需要修改。新發現的必修項目記為 `WARN`，修正後沿用同一基準再次確認。若原項目未修妥或符合其他 `FLAWS` 條件，則依既有重試與 escalation 規則回到完整稽核。
+兩站確認時只檢查同站上一份已受理報告的必修項目，以及該版之後的新增、修改和刪除內容。`prospec-ff` 也適用。未改動的文字可作為查證依據。plan verifier 只重新分類確認範圍內的 Spec 子句。Skill 會說明實際採用的方式，是委派給新的子代理，或在同一個 context 內分兩階段隔離檢查。
 
-若修訂 story、調整範圍、改選方案、簽核決定改變行為，或無法取得比較基準，須重新完整稽核。等目前版本已有 `PASS` 或 `WARN` 紀錄，且必修項目全部確認完畢，才能請求簽核或進入 tasks。CLI 檢查報告結構與版本，由 Skill 判斷是否還有必修項目。
+純建議無須確認。新發現的必修項目記為 `WARN`。原項目未修妥或有結構性缺陷時判為 `FLAWS`，依既有重試與 escalation 規則回到完整稽核。若修訂 story、調整範圍、改選方案、簽核決定改變行為，或無法確認前一版內容，也須重新完整稽核。
+
+預設每站每次完整稽核後可自動確認一次。達到[設定上限](../reference/configuration.zh-TW.md#workflow)時若仍有新必修項目，agent 會等你裁決整批項目後才再次送驗，改做完整稽核也一樣。已知錯誤必須修正。若判為誤判或決定如何處置風險，verifier 會獨立核實理由。之後每次確認若又發現必修項目，都須重新裁決。目前版本已有 `PASS` 或 `WARN` 紀錄且沒有待確認的必修項目，才能前進。
 
 ## 接續進行中的變更
 
@@ -86,6 +88,7 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 | 看到的狀態或提示 | 處理方式 |
 |---|---|
 | `PLAN_VERIFIER_PENDING` 或 `TASKS_VERIFIER_PENDING` | 分別執行 `prospec-plan` 或 `prospec-tasks`。即使未設定人工暫停，必要的站別仍須記錄 verifier 的 PASS 或 WARN。若需簽核的 plan 在稽核後有改動，須重新提交報告。 |
+| `AWAITING_HUMAN_VERIFIER_DECISION` | 決定清單中每一項的處理方式。agent 會用 `--resolve-attempt` 和 `--resolution` 隨下一份報告記錄整批裁決。 |
 | `AWAITING_HUMAN_PLAN_SIGNOFF` | 在驗證前選定方向，或處理新增的決策。等待期間不計入重試次數。 |
 | 狀態為 `tasks`，下一站是 `implement` | 開始實作尚未勾選的程式任務。完成後先同步 Knowledge 與產生檔，用 `prospec check --record-tests --change <name>` 記錄測試，再執行 `prospec change status implemented --change <name>`。 |
 | 審查證據缺漏或已過期 | 針對目前內容執行 `prospec-review`。`prospec check --record-review` 要求最近一次已接受的 review merge 為 PASS，且程式碼、delta-spec 與 `review.md` 仍與該次紀錄相符。 |
@@ -110,7 +113,7 @@ Prospec 生成 16 個 Skills —— 14 個涵蓋完整 SDD 生命週期，外加
 
 除了設計、介面、狀態、優點、風險、適用情境、估算、現在與實作後的改選代價，表格還會針對這次決策提出具體問題。例如，更新出錯後能還原昨天的設定嗎？採用快照需要保留舊副本，記錄每次變更則能重播到更新前。表後摘要會解釋得失、推薦依據及改選條件。只有 `full` 或明確要求 Best-of-N 的 `standard` 才會產生正式候選方案並另列量測表。
 
-若 agent 推薦 A 而你選 B，agent 會將選擇記在 `plan_directions`，依 B 完成 plan.md 與 delta-spec.md，只驗證 B。範圍內的必修項目由 agent 修正並確認，通過後直接進入 tasks，無須再次簽核。修改文件後仍須重新驗證。若要放棄已承諾的相容性等重大取捨，agent 會請你決定。改選方向須重新完整稽核。
+若 agent 推薦 A 而你選 B，agent 會將選擇記在 `plan_directions`，依 B 完成 plan.md 與 delta-spec.md，只驗證 B。所有必修項目確認完畢後，agent 可直接進入 tasks，無須再次簽核方向。修改文件後仍須重新驗證。若要放棄已承諾的相容性等重大取捨，agent 會請你決定。改選方向須重新完整稽核。
 
 概括授權仍把 `workflow.always_escalate` 指定的決策留給你。預設包含重新界定範圍、Break-Glass override 與破壞既有需求承諾的變更。最後取得 S/A 時，agent 會呈現 diff 與證據，須經你明確核准才會 commit、push 或歸檔。
 

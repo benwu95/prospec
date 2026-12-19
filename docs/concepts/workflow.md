@@ -84,13 +84,15 @@ New standard/full changes start with a pending `## Premise` in proposal.md and `
 
 Verification never relabels an `ai-proposed` origin. Reproducible bugs use evidence with steps, expected/actual behavior and a conclusion; this can shorten the interview. CLI validation checks structure, not source authenticity or evidence truth, and runs no reproduction steps. Auto-drafts remain pending until their premise is investigated.
 
-## Plan verification
+## Plan and tasks verification
 
-For `standard` and `full` changes, plan verification in `prospec-plan` and `prospec-ff` begins with a five-dimension architecture audit. The first `PASS` or `WARN` fixes the comparison base for `plan.md` and `delta-spec.md`. A false statement or contradiction requires correction. Advice on precision, tests or scope goes into the report warnings with mitigations. Risk Assessment references those warnings in `quality_log`, so advice alone leaves both files unchanged and needs no extra round.
+For `standard` and `full` changes, the plan verifier audits five dimensions of `plan.md` and `delta-spec.md`. Before a full audit can clear the plan, it checks every clause in every REQ’s Spec bullets, even if no edits were needed. False statements and contradictions require correction. Risk Assessment references advice and mitigations in `quality_log`. The tasks verifier audits four dimensions of `tasks.md`, including for `quick` changes. A factual error such as a misnamed function can require a correction even when the task structure is sound.
 
-After corrections, confirmation checks every requested fix and the cumulative changes to both files against that same base. The Skill reports whether it used a fresh delegate or isolated the checks in two phases within one context. Before planning can finish, even without fixes, the auditor or checker examines every clause in every REQ's Spec bullets. Only false or contradictory clauses require edits. New required fixes produce a `WARN` and another confirmation against the same base. An unresolved fix or other `FLAWS` returns to full audit under the existing retry and escalation rules.
+Both stations, including in `prospec-ff`, confirm only the preceding accepted report’s required fixes and the additions, edits and deletions since that version. Unchanged text can supply evidence. The plan verifier reclassifies only Spec clauses in scope. The Skill discloses whether it used a fresh delegate or two isolated phases in one context.
 
-Start a new full audit after a story amendment, a change in scope or candidate, a sign-off decision that changes behavior, or loss of the comparison base. Ask for sign-off or advance to tasks only when the current version has a recorded `PASS` or `WARN` and all required corrections are confirmed. The CLI checks report structure and version, while the Skill determines whether any mandatory work remains.
+Advice alone needs no confirmation. New required fixes produce `WARN`. An unresolved fix or structural defect produces `FLAWS` and returns to full audit under the existing retry and escalation rules. Restart with a full audit if the story, scope or candidate changes, a sign-off changes behavior, or the previous version cannot be established.
+
+By default each station can confirm once automatically after each full audit. If new required fixes remain at the [configured limit](../reference/configuration.md#workflow), the agent waits for your decision on the entire list before another check, even a replacement full audit. Correct known falsehoods. The verifier independently checks the reasons for any claimed false positive or risk decision. Each further confirmation with new required fixes needs a fresh decision. Advancement requires a current `PASS` or `WARN` with no outstanding corrections.
 
 ## Resuming a change
 
@@ -99,6 +101,7 @@ Run `prospec status` and read the next station and its gates together. The metad
 | What you see | What to do |
 |---|---|
 | `PLAN_VERIFIER_PENDING` or `TASKS_VERIFIER_PENDING` | Run `prospec-plan` or `prospec-tasks` respectively. Each required station needs a recorded verifier PASS or WARN even without a human pause. A paused plan edited after the audit needs a new report. |
+| `AWAITING_HUMAN_VERIFIER_DECISION` | Decide how to resolve every listed item. The agent records your decision with the next report using `--resolve-attempt` and `--resolution`. |
 | `AWAITING_HUMAN_PLAN_SIGNOFF` | Choose a direction before verification or resolve a new decision. Waiting consumes no retry. |
 | Status `tasks`, next `implement` | Start work on the unchecked code tasks. To finish, sync Knowledge and generated files, record tests with `prospec check --record-tests --change <name>`, then run `prospec change status implemented --change <name>`. |
 | Review evidence is missing or stale | Run `prospec-review` on the current inputs. `prospec check --record-review` needs a PASS from the latest accepted review merge matching the code, delta-spec and `review.md`. |
@@ -123,7 +126,7 @@ In plan Phase 4, review the scope and assumptions. A single `standard` approach 
 
 Alongside design, interface, state, advantages, risks, fit, estimates and reversal costs now and later, the table asks questions specific to this decision. For example, can you recover yesterday's settings after a bad update? A snapshot needs a surviving copy. An event log can replay the changes. The summary explains the trade-off, the evidence for the recommendation and when to switch. Only `full` or explicitly requested `standard` Best-of-N generates formal candidates and a separate metrics table.
 
-If the agent recommends A and you choose B, the agent records your choice in `plan_directions`, finishes plan.md and delta-spec.md for B and verifies only B. It handles in-scope fixes and confirmations, then continues to tasks without asking twice. Edits require current verification. A material change, such as dropping promised compatibility, requires a new decision. Changing direction starts a fresh full audit.
+If the agent recommends A and you choose B, the agent records your choice in `plan_directions`, finishes plan.md and delta-spec.md for B and verifies only B. After all corrections are confirmed, the agent can continue to tasks without another direction approval. Edits require current verification. A material change, such as dropping promised compatibility, requires a new decision. Changing direction starts a fresh full audit.
 
 A general delegation leaves `workflow.always_escalate` decisions to you. The defaults cover re-scoping, Break-Glass overrides and breaking changes to existing requirements. At the final S/A handoff the agent presents the diff and evidence and needs explicit approval to commit, push or archive.
 

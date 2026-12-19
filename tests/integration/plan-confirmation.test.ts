@@ -1,10 +1,13 @@
 import * as fs from 'node:fs';
 import { vol } from 'memfs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DECISION_DIMENSIONS, PLAN_VERIFIER_DIMENSIONS, type PlanConfirmation } from '../../src/types/station.js';
+import { DECISION_DIMENSIONS, PLAN_VERIFIER_DIMENSIONS, TASKS_VERIFIER_DIMENSIONS, type PlanConfirmation } from '../../src/types/station.js';
 import { readChangeMetadata } from '../../src/lib/change-metadata.js';
 import { sha256 } from '../../src/lib/repo-state.js';
 import { execute } from '../../src/services/change-log.service.js';
+import { execute as status } from '../../src/services/status.service.js';
+import { execute as createTasks } from '../../src/services/change-tasks.service.js';
+import { execute as advance } from '../../src/services/change-status.service.js';
 
 vi.mock('node:fs', async () => {
   const memfs = await import('memfs');
@@ -60,7 +63,7 @@ async function prepare(retries = 2): Promise<PlanConfirmation> {
     }));
   }
   const item = 'Cover offline expiry';
-  const base = await record(audit('WARN', item));
+  const base = await record({ ...audit('WARN', item), mandatory: [item] });
   const plan = 'Expire entries on the next successful refresh.\n';
   vol.writeFileSync(`${DIR}/plan.md`, plan);
   return {
@@ -71,6 +74,23 @@ async function prepare(retries = 2): Promise<PlanConfirmation> {
     evidence: 'The revised plan still requires a successful refresh.',
   };
 }
+
+it('directs both routes and writers to a full audit when an unpaused recommendation changes', async () => {
+  const confirmation = await prepare();
+  const decision = `${DIR}/candidates/decision.json`;
+  const previous = JSON.parse(String(vol.readFileSync(decision, 'utf8')));
+  vol.writeFileSync(decision, JSON.stringify({ ...previous, recommended_option: 'option-b' }));
+  const before = metadata();
+  await expect(record(confirmation)).rejects.toThrow(/same selection/);
+  const route = (await status(OPTIONS)).changes[0]!;
+  expect(route.code).toBe('PLAN_VERIFIER_PENDING');
+  const suggestion = route.blockingGates.join(' ');
+  await expect(createTasks(OPTIONS)).rejects.toMatchObject({ suggestion });
+  await expect(advance({ ...OPTIONS, to: 'tasks' })).rejects.toMatchObject({ suggestion });
+  expect(metadata()).toBe(before);
+  expect(suggestion).toMatch(/full audit if .*recommendation.*changed/);
+  expect(suggestion).not.toContain('record a scoped confirmation');
+});
 
 it('counts a failed confirmation with full failures and consumes one grant only on a new accepted retry', async () => {
   const confirmation = await prepare();
@@ -102,7 +122,7 @@ it('counts a failed confirmation with full failures and consumes one grant only 
 
 it.each(['full', 'confirmation', 'signoff'])('never overwrites a newer FLAWS from a transient metadata read during %s', async kind => {
   const report = await prepare();
-  const pass = { ...report, verdict: 'PASS', fixes: [{ item: 'Offline expiry', fixed: true }] };
+  const pass = { ...report, verdict: 'PASS', fixes: [{ item: 'Cover offline expiry', fixed: true }] };
   if (kind === 'signoff') await record(pass);
   const stale = String(metadata());
   await record(audit('FLAWS', 'Later review rejected this plan'));
@@ -170,4 +190,75 @@ it('replays the committed failed confirmation and trigger after post-rename clea
     replay: true, entry: { attempt_id: attempt }, escalation: { ordinal: 1, event_id: `retry:${attempt}` },
   });
   expect(metadata()).toBe(committed);
+});
+
+describe('quick tasks confirmation', () => {
+  const tasks = `${DIR}/tasks.md`;
+  const item = 'Correct the command name';
+  const submit = (report: object, decision = {}) => {
+    vol.writeFileSync(REPORT, JSON.stringify(report));
+    return execute({ ...OPTIONS, verifierReport: { skill: 'prospec-tasks', path: REPORT, ...decision } });
+  };
+
+  async function pending() {
+    vol.fromJSON({
+      [META]: `name: ${OPTIONS.change}\ncreated_at: 2026-12-01T00:00:00.000Z\nstatus: tasks\nscale: quick\n`,
+      [CONFIG]: 'version: "2.13.0"\nproject: { name: fixture }\nworkflow: { max_station_retries: 1 }\n',
+      [tasks]: '- [ ] T1 Run commands\n',
+    });
+    const { entry } = await submit({
+      verdict: 'WARN', mandatory: [item], evidence: 'Invalid command',
+      dimensions: Object.fromEntries(TASKS_VERIFIER_DIMENSIONS.map(name => [name, { result: 'PASS', rationale: 'checked' }])),
+    });
+    const revised = '- [ ] T1 Run prospec status\r\n';
+    vol.writeFileSync(tasks, revised);
+    return {
+      kind: 'confirmation', base_attempt_id: entry.attempt_id, tasks_sha256: sha256(revised),
+      fixes: [{ item, fixed: true }], verdict: 'WARN', mandatory: ['Correct the new path'],
+      diff_check: 'Command name corrected', evidence: 'New path missing',
+    };
+  }
+
+  it('rejects stale hashes and concurrent task edits before publication', async () => {
+    const report = await pending();
+    const before = metadata();
+    await expect(submit({ ...report, tasks_sha256: sha256('stale') })).rejects.toThrow(/tasks.md/);
+    const write = fs.promises.writeFile;
+    vi.spyOn(fs.promises, 'writeFile').mockImplementation(async (file, data, options) => {
+      await write(file, data, options);
+      if (String(file).startsWith(`${META}.tmp.`)) vol.appendFileSync(tasks, 'changed');
+    });
+    await expect(submit(report)).rejects.toMatchObject({
+      details: { persistence: { accepted_persisted: false } },
+    });
+    expect(metadata()).toBe(before);
+    expect(vol.readFileSync(tasks, 'utf8')).toContain('changed');
+  });
+
+  it('replays the committed decision and escalation exactly once after failed cleanup', async () => {
+    const report = await pending();
+    const held = await submit(report);
+    const resolveAttempt = held.entry.attempt_id!;
+    const decision = { resolveAttempt, resolution: 'Correct all paths' };
+    const failed = {
+      ...report, base_attempt_id: resolveAttempt, verdict: 'FLAWS',
+      fixes: [{ item: report.mandatory[0], fixed: false }], evidence: 'Still missing',
+    };
+    const remove = fs.promises.rmdir;
+    vi.spyOn(fs.promises, 'rmdir').mockImplementation(async dir => {
+      if (String(dir) === CLAIM) throw new Error('claim cleanup failed');
+      await remove(dir);
+    });
+    await expect(submit(failed, decision)).rejects.toMatchObject({
+      details: { persistence: { accepted_persisted: true, event_persisted: true } },
+    });
+    const committed = metadata();
+    const replay = await submit(failed, decision);
+    expect(replay).toMatchObject({
+      replay: true, escalation: { ordinal: 1 },
+      entry: { result: 'FAIL', verifier_resolution: { attempt_id: resolveAttempt, reason: decision.resolution } },
+    });
+    expect(replay.confirmation).toBeUndefined();
+    expect(metadata()).toBe(committed);
+  });
 });

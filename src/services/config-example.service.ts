@@ -1,4 +1,4 @@
-import { readTemplateSource } from '../lib/template.js';
+import { renderTemplate } from '../lib/template.js';
 
 export interface ConfigExampleResult {
   /** The complete annotated `.prospec.yaml` reference text. */
@@ -13,5 +13,5 @@ export interface ConfigExampleResult {
  * specific project, so it is safe to run before `prospec init`.
  */
 export async function execute(): Promise<ConfigExampleResult> {
-  return { content: readTemplateSource('references/config-example.yaml.hbs') };
+  return { content: renderTemplate('references/config-example.yaml.hbs', {}) };
 }

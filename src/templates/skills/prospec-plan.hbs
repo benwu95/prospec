@@ -142,7 +142,7 @@ Each requirement in delta-spec.md must include **Feature** and **Story** routing
 ### Phase 6: Architecture Verification (site-specific: dependency/layering)
 
 **Step 1 — Load Rubric & Rules:**
-If a commitment would change, stop and apply Phase 4’s new-decision rule. Complete in-scope corrections autonomously.
+If a commitment would change, stop and apply Phase 4’s new-decision rule. Complete in-scope corrections autonomously until a decision is required. Check the rubric’s Confirmation loop before dispatch, including on re-entry.
 Read [`references/plan-verifier-rubric.md`](references/plan-verifier-rubric.md) **on demand at this step**. Follow its Verdict & Severity Contract throughout, including on re-entry. Apply `prospec constitution show --station plan` and `{{knowledge_base_path}}/_conventions.md` for the 5 orthogonal dimensions:
 1. **Project Layering & Dependency Direction**: inspect the Call Chain for dependency-direction/layering violations.
 2. **Blast Radius & Ripple Effects**
@@ -157,7 +157,7 @@ Snapshot plan.md, delta-spec.md and external inputs per rubric before each full 
 
 **Step 3 — Record the Verdict (machine sink) & Break-Glass Override:**
 After receipt, immediately before submission, recheck all inputs against the snapshot and discard stale reports per rubric. Record every valid verdict in `quality_log` via `prospec change log --skill prospec-plan --verifier-report <file>`. Never relay the verdict by hand.
-- **PASS/WARN**: retain the full plan audit base before edits. Follow the rubric's confirmation loop and final Spec check. Advice alone needs no further check.
+- **PASS/WARN**: retain both exact texts for this accepted attempt before edits. Follow the rubric’s Confirmation loop and final Spec check. On `AWAITING_HUMAN_VERIFIER_DECISION` stop for the batch decision. Advice alone needs no further check.
 - **FLAWS**: Revise and re-verify. Later sink-stamped PASS/WARN supersedes FAIL; Exit Gate notes cannot. Use guidance below; a grant permits one attempt, not verifier PASS or advancement.
   - **Re-compare first**: when a round's FLAWS are, for the second time, new problems that earlier fixes for FLAWS introduced into the same mechanism (the initial draft is not such a fix), stop patching it and re-compare the alternatives, external approaches included — under `full` through the existing candidate selection and `prospec validate candidates`. Do this only within an attempt the station may still make; once the CLI escalates, present the comparison as evidence for the developer's decision. List each alternative's new gate dependencies; one still interpreting the same tool's output is the same mechanism.
   - **Then triage each finding against the proposal**: one that holds only under a requirement the proposal does not state goes to Risk Assessment as an open scope question (mitigation: awaits the developer's decision) and is not added to the plan — no new decision point: name it in the Output Summary; a boundary finding on an input with no defined legal range, once a fix already patched it, is such a scope question too — define the range in a prerequisite change and stop patching its consumers; otherwise, one that holds as stated and meets a rubric FLAWS condition or violates an acceptance scenario or safety condition is fixed; any other limitation that leaves every scenario intact goes to Risk Assessment with its mitigation. Re-verify after each.

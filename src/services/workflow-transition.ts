@@ -3,7 +3,7 @@ import { forbiddenArtifacts, isStatusBefore, type ChangeStatus } from '../types/
 import { ConfigNotFound, PrerequisiteError } from '../types/errors.js';
 import { checkAcceptanceReadiness } from '../lib/acceptance-baseline.js';
 import type { captureChangeMetadata } from '../lib/change-metadata.js';
-import { resolveConfigPath, resolveMaxStationRetries, validateConfig } from '../lib/config.js';
+import { resolveConfigPath, resolveMaxStationRetries, resolveMaxVerifierConfirmations, validateConfig } from '../lib/config.js';
 import { reduceEscalationHistory } from '../lib/escalation.js';
 import { captureFileInputs } from '../lib/fs-utils.js';
 import type { requirePremise } from '../lib/premise.js';
@@ -51,7 +51,7 @@ export function prepareTransition(
       const paused = resolveDirectionPause(settings.config, premise.assessment);
       direction = capturePlanDirection(changeDir, metadata, paused, history);
     }
-    requireTransition(metadata, target, history, direction?.assessment);
+    requireTransition(metadata, target, history, direction?.assessment, resolveMaxVerifierConfirmations(settings.config).limit);
   }
 
   function recheck(): void {

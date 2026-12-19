@@ -144,6 +144,9 @@ workflow:
   # Maximum consecutive failures in a station recovery loop (verify B/C/D, plan FLAWS,
   # tasks FLAWS) before escalating to human with ESCALATE_TO_HUMAN. Defaults to 3.
   max_station_retries: 3
+  # Automatic confirmations per station and full audit (positive safe integer).
+  # At the limit, outstanding corrections require an explicit developer decision.
+  max_verifier_confirmations: {{maxVerifierConfirmations}}
   # Pause in `plan` before verification to authorize a direction on standard
   # and full changes. `[]` adds no pause. Use `[plan]` to opt in. Unset in the
   # environment, a change whose verified Premise is `ai-proposed` pauses at plan

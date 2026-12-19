@@ -104,9 +104,13 @@ export function registerChangeLogCommand(program: Command): void {
     .addOption(
       new Option(
         '--verifier-report <file>',
-        'JSON report for a full plan audit, scoped plan confirmation or tasks verification. Records FLAWS as FAIL. Excludes --result and the composed-entry fields.',
+        'JSON report for a full audit or scoped confirmation at plan or tasks. Records FLAWS as FAIL. Excludes --result and the composed-entry fields.',
       ).conflicts(['result', 'warning', 'grade', 'dimension', 'criticalsFound', 'criticalsFixed', 'majors']),
     )
+    .addOption(new Option('--resolve-attempt <id>', 'Pending verifier attempt. Requires --verifier-report and --resolution')
+      .conflicts(['result', 'signoff']))
+    .addOption(new Option('--resolution <reason>', 'Explicit developer decision on all outstanding corrections')
+      .conflicts(['result', 'signoff']))
     .addOption(new Option('--warning <text>', 'Warning detail (repeatable)').argParser(collect).default([]))
     .addOption(new Option('--grade <grade>', 'Grade for a log entry (prospec-verify grades require `prospec verify record`)').choices(VERIFY_GRADES))
     .addOption(
@@ -129,6 +133,8 @@ export function registerChangeLogCommand(program: Command): void {
         skill: string;
         result?: (typeof GATE_RESULTS)[number];
         verifierReport?: string;
+        resolveAttempt?: string;
+        resolution?: string;
         signoff?: string;
         warning: string[];
         grade?: (typeof VERIFY_GRADES)[number];
@@ -160,6 +166,8 @@ export function registerChangeLogCommand(program: Command): void {
                   verifierReport: {
                     skill: options.skill,
                     path: options.verifierReport,
+                    resolveAttempt: options.resolveAttempt,
+                    resolution: options.resolution,
                     ...(options.date !== undefined ? { date: options.date } : {}),
                   },
                 }
