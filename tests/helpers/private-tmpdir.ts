@@ -1,7 +1,8 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll } from 'vitest';
+import { afterAll, beforeAll } from 'vitest';
 
 const TMP_VARS = ['TMPDIR', 'TEMP', 'TMP'] as const;
 
@@ -15,10 +16,18 @@ const TMP_VARS = ['TMPDIR', 'TEMP', 'TMP'] as const;
  * a private root has neither problem.
  */
 export function usePrivateTmpdir(label: string): string {
-  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), `prospec-test-${label}-`)));
-  const saved = TMP_VARS.map((name) => [name, process.env[name]] as const);
-  for (const name of TMP_VARS) process.env[name] = root;
+  // Suites compose paths during collection, when neither setup nor teardown runs.
+  const root = path.join(realpathSync(os.tmpdir()), `prospec-test-${label}-${randomBytes(8).toString('hex')}`);
+  const saved = new Map<string, string | undefined>();
+  beforeAll(() => {
+    mkdirSync(root, { mode: 0o700 });
+    for (const name of TMP_VARS) {
+      saved.set(name, process.env[name]);
+      process.env[name] = root;
+    }
+  });
   afterAll(() => {
+    if (!saved.size) return;
     for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;

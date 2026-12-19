@@ -25,6 +25,33 @@ function deps(reads: TestCountResult[], run: QueuedRun = { kind: 'ran' }) {
   return { read, runQueued, log };
 }
 
+describe('localTestCounts — rewrite mode', () => {
+  it('prefers a usable report to collection', async () => {
+    const d = { ...deps([usable]), collect: vi.fn() };
+    expect(await localTestCounts(d)).toEqual({ kind: 'counts', result: usable });
+    expect(d.collect).not.toHaveBeenCalled();
+    expect(d.runQueued).not.toHaveBeenCalled();
+  });
+
+  it('explains a rejected report and collects once without a queued run or a second read', async () => {
+    const d = { ...deps([unusable('stale')]), collect: vi.fn(async () => COUNTS) };
+    expect(await localTestCounts(d)).toEqual({ kind: 'counts', result: usable });
+    expect(d.log).toHaveBeenCalledWith(expect.stringMatching(/stale.*collect/));
+    expect(d.read).toHaveBeenCalledOnce();
+    expect(d.collect).toHaveBeenCalledOnce();
+    expect(d.runQueued).not.toHaveBeenCalled();
+  });
+
+  it('stops all writes on collection failure, even when the initial read threw', async () => {
+    const d = { ...deps([]), collect: vi.fn().mockRejectedValue(new Error('missing \u001b[31ma.test.ts')) };
+    d.read.mockImplementationOnce(() => { throw new Error('unreadable'); });
+    const result = await localTestCounts(d);
+    expect(result).toMatchObject({ kind: 'stop', exitCode: 1, lines: [expect.stringContaining('missing [31ma.test.ts')] });
+    expect(d.log).toHaveBeenCalledWith(expect.stringContaining('unreadable'));
+    expect(d.runQueued).not.toHaveBeenCalled();
+  });
+});
+
 describe('localTestCounts — reuse, else one queued run', () => {
   it('reuses a usable report and starts no run', async () => {
     const d = deps([usable]);
@@ -227,13 +254,13 @@ describe('judgeLocalReport — the real local report path', () => {
     const d = workTreeDigest(root);
     writeReport(root, { workTreeDigest: 'digest' in d ? d.digest : 'none' });
     const runQueued = vi.fn(async (): Promise<QueuedRun> => ({ kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE, lines: [] }));
-    const outcome = await localTestCountsFor(root, { runQueued, log: vi.fn() });
+    const outcome = await localTestCountsFor(root, 'check', { runQueued, log: vi.fn() });
     expect(outcome).toMatchObject({ kind: 'counts', result: { counts: { 'tests.total': 2 } } });
     expect(runQueued).not.toHaveBeenCalled();
   });
 
   it('localTestCountsFor stops with the busy exit code when this root has no usable report and the queue is busy', async () => {
-    const outcome = await localTestCountsFor(repo(), { runQueued: async () => ({ kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE, lines: ['● busy'] }), log: vi.fn() });
+    const outcome = await localTestCountsFor(repo(), 'check', { runQueued: async () => ({ kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE, lines: ['● busy'] }), log: vi.fn() });
     expect(outcome).toEqual({ kind: 'stop', exitCode: TEST_QUEUE_BUSY_EXIT_CODE, lines: ['● busy'] });
   });
 
