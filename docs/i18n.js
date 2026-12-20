@@ -54,7 +54,7 @@
     'hero.model': '三個元件：<b>Skills</b> 指引各站的判斷工作，<b>AI Knowledge</b> 保存專案脈絡，<b>CLI</b> 負責確定性的狀態轉換、檢查與 spec sync。',
 
     // ---- proof (terminal transcript) ----
-    'proof.aria': '終端機對話：開發者請 agent 為公開 API 加上流量限制；Prospec 在 gates 通過後自主前進、更新 Knowledge、達到 grade A，並於 commit 與 archive 前停在 Tastemaker sign-off。',
+    'proof.aria': '終端機對話中，開發者請 agent 為公開 API 加上流量限制。Prospec 在 gates 通過後自主前進，更新 Knowledge 並取得 A 級，接著等待開發者最終核准（Tastemaker sign-off）才會 commit 與封存。',
     'proof.bar': '你的 AI agent — prospec',
     'proof.l1': '<span class="who">你 ▸ </span>請 prospec 為公開 API 加上流量限制',
     'proof.l2': 'agent 接手需求並執行 <span class="hl">prospec-ff</span> …',
@@ -64,24 +64,24 @@
     'proof.s2': '記錄通過的測試 → <span class="hl">prospec-review</span>',
     'proof.s3': '記錄審查證據 → <span class="hl">prospec-verify</span>',
     'proof.s4': '最終 verify → <span class="grade">GRADE A ✓</span>',
-    'proof.s5': 'Tastemaker sign-off → commit + <span class="hl">prospec-archive</span>？(Y/n)',
-    'proof.s5note': '✓ 已歸檔',
+    'proof.s5': '開發者最終核准 → commit + <span class="hl">prospec-archive</span>？(Y/n)',
+    'proof.s5note': '✓ 已封存',
     'proof.l5': '規格已更新 · 變更已封存',
 
     // ---- workflow ----
     'v2.eyebrow': '流程能力',
-    'v2.h2': '變更要符合哪些條件才能前進？',
-    'v2.lede': '執行 <code>prospec status</code>，查看工作停在哪一站、接著要執行哪個 Skill，以及還缺哪些證據。',
+    'v2.h2': '哪些決定由你來做？',
+    'v2.lede': '執行 <code>prospec status</code>，查看下一步、缺少的證據，以及哪些事項需要你決定。',
     'v2.c1.k': '規劃',
-    'v2.c1.h': '確認必修項目',
-    'v2.c1.p': 'plan 與 tasks 的確認只檢查上一份報告的必修項目和該版之後的變動。依預設，確認一次後若仍有新必修項目，就由你決定如何處理。',
-    'v2.c2.k': '執行',
-    'v2.c2.h': '轉站前檢查報告',
-    'v2.c2.p': 'CLI 會在適用的 plan 和 tasks 關卡檢查是否已記錄 PASS 或 WARN。即使不要求人工簽核，缺少報告時仍須執行指定的 Skill。',
-    'v2.c3.k': '品質',
-    'v2.c3.h': '確保證據對應目前版本',
-    'v2.c3.p': '審查前先同步 Knowledge 並記錄通過的測試。只有最近一次 review merge 通過，且程式碼、delta-spec 和審查報告仍相符，CLI 才接受這份審查證據。',
-    'v2.upgrade.note': '已經在使用 Prospec？請先更新 CLI，再執行 <code>prospec upgrade</code>。詳見<a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.zh-TW.md">升級指南</a>。',
+    'v2.c1.h': '先選方向，再驗證方案',
+    'v2.c1.p': '需要核准時，agent 會說明各方案的取捨，再驗證你選定的方案。依預設，plan 或 tasks 複查一次後若仍有必要修正項目，就由你決定如何處理。',
+    'v2.c2.k': '審查',
+    'v2.c2.h': '減少重複驗證',
+    'v2.c2.p': '審查期間可設定只測試修正範圍。最終驗證仍需完整測試。若輸入與測試指令相符，可選擇沿用同一變更先前通過的完整測試結果。',
+    'v2.c3.k': '封存',
+    'v2.c3.h': '選擇封存時機',
+    'v2.c3.p': '先預覽已驗證的變更並檢查衝突，再選擇要一起封存的項目。若記錄證據時已允許合併後沿用，封存前就能逐件確認審查與完整測試結果是否仍然有效。',
+    'v2.upgrade.note': '請先將 CLI 升級至 2.14.0 以上，再執行 <code>prospec upgrade</code>。<a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.zh-TW.md">升級指南</a> · <a href="https://github.com/benwu95/prospec/releases/tag/2.14.0">發佈說明</a>',
 
     // ---- why (ledger) ----
     'why.eyebrow': '§01 · 問題',
@@ -110,16 +110,16 @@
     'how.eyebrow': '§02 · 運作原理',
     'how.h2': '這次變更如何幫助下一次開發',
     'how.lede': '每一站都從 <code>prospec status</code> 與變更檔案開始。交接前，將只留在對話中的決定寫入變更檔案，新 session 就能接手。若需求涵蓋多站，也能在同一個 session 繼續。',
-    'how.diagramAria': 'Prospec 生命週期的流程圖。線性管線依序執行 Explore、Story、Plan、Tasks、Implement、Knowledge Update、Review、Verify 與 Archive；Learn 則定期執行。Knowledge Update 餵入 AI Knowledge，Archive 讓 Feature Specs 畢業，Learn 餵入 Constitution 與 Playbook。三項資產都會作為 context 迴流到下一次變更的 Plan。',
+    'how.diagramAria': 'Prospec 生命週期的流程圖。線性管線依序執行 Explore、Story、Plan、Tasks、Implement、Knowledge Update、Review、Verify 與 Archive；Learn 則定期執行。Knowledge Update 更新 AI Knowledge，Archive 將需求納入正式規格，Learn 經人工核准後更新 Constitution 與 Playbook。下一次規劃會參考這三項資料。',
     'how.dg.cap1': '單一變更 —— EXPLORE 到 ARCHIVE',
     'how.dg.periodic': '定期執行',
     'how.dg.cap2': '每次變更持續累積',
     'how.dg.store1': '每次更新更豐富',
-    'how.dg.store2': '歸檔時畢業',
+    'how.dg.store2': '封存時納入正式規格',
     'how.dg.store3': '規則持續累積',
     'how.dg.cap3': '↺  下一次變更從更豐富的基準起步',
     'how.hint': '金色階段 —— <b>Knowledge Update · Review · Verify · Archive · Learn</b> —— 把證據轉成專案記憶。金色箭頭代表迴圈：每次變更的成果都會餵入下一次。<span class="aside">在窄螢幕上可左右捲動圖表。</span>',
-    'how.compound': '<b>相稱於規模：</b><code>quick</code> 變更會跳過 Plan（<code>story → tasks</code>），可由 Draft-First 自主選擇、interactive 模式確認，或 auto-draft 指派。Proven backfill 依序經過 <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>；proven backfill 的 code review 是 optional。Forward-change scales 保留 TDD、對抗式審查與 Constitution 稽核。Knowledge Update 在 review 之前執行，已記錄的審查與測試證據已涵蓋它。',
+    'how.compound': '<b>相稱於規模：</b><code>quick</code> 變更會跳過 Plan（<code>story → tasks</code>），可由 Draft-First 自主選擇、interactive 模式確認，或 auto-draft 指派。Proven backfill 依序經過 <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>；proven backfill 的 code review 是 optional。Forward-change scales 保留 TDD、對抗式審查與 Constitution 稽核。審查前先更新 Knowledge。審查與測試證據預設涵蓋 Knowledge。專案可將 Knowledge 排除在測試輸入之外，也可將兩者的檢查範圍限定於本次變更。',
     'how.principlesAria': '六大核心原則',
     'how.p1': '<b>按需載入知識</b>先讀索引，再取用所需細節',
     'how.p2': '<b>Spec is Source of Truth</b>寫程式碼前先記錄在規格中',
@@ -191,7 +191,8 @@
     'verify.seal': '已蓋章',
     'verify.dimA.h': '先對抗式審查，再驗證',
     'verify.dimA.lead': 'Review 找出缺陷，Verify 依需求和專案規則評分。',
-    'verify.dimA.p': '<code>prospec-review</code> 每個迴圈都從 full review 開始。後續輪次若修正範圍明確、只影響單一模組且契約不變，可採 focused review。critical 和 major 都必須解決，修正 critical 前須獨立確認並建立回歸測試。只要有 critical 或 major 需要修正，就必須同批修完所有未解決的 minor。大範圍或不明確的修正交由你決定。兩種模式都在首次通過且沒有未解決 critical 或 major 的那一輪停止，列出剩餘 minor。完成 Knowledge Update 並驗證更新後的輸入，才能以 grade S/A 交接 commit。Prospec 只提示，不會自動 commit。',
+    'verify.dimA.p': '預設第 1、2 輪由 <code>prospec-review</code> 審查完整 diff。從第 3 輪起，若修正範圍明確、只影響單一模組且契約不變，可採 focused review。每個迴圈最多 5 輪。只要該輪通過且沒有未解決的 critical 或 major，就停止審查並列出剩餘的 minor。',
+    'verify.dimA.fixes': '修正 critical 前須獨立確認並建立回歸測試。修正 critical 或 major 時，同批處理所有未解決的 minor。修正範圍過大或不明確時，交由你決定。更新 Knowledge 並取得 S 或 A 後，由你決定是否 commit。',
     'verify.dimB.h': '依 Constitution 稽核',
     'verify.dimB.lead': '專案規則同時指引自動檢查與 agent 判斷。',
     'verify.dimB.p': '專案規則採用 RFC-2119 嚴重度：違反 <span class="bar">MUST</span> → FAIL、違反 <span class="bar">SHOULD</span> → WARN、<span class="bar">MAY</span> → 資訊性。<code>prospec-verify</code> 結合 CLI 證據與 agent 判斷，處理需要解讀的規則。',
@@ -206,7 +207,7 @@
     'brownfield.eyebrow': '§06 · 在你的程式碼現況上接手',
     'brownfield.h2': 'Brownfield 優先，並對任何 agent 開放。',
     'brownfield.c1.h': '<span class="num" aria-hidden="true">↩</span> 把既有程式碼回填成規格',
-    'brownfield.c1.p': '成熟的程式碼庫會累積大量沒有規格描述的行為。Backfill 是一條一等、雙 skill 的流程，反向萃取這些行為，並把它 graduate 進規格信任區（只有 Archive 能寫、經人工驗證的規格檔）—— 而且絕不手寫那個信任區。',
+    'brownfield.c1.p': '既有專案常有尚未寫入規格的行為。Backfill 透過兩個 Skills 從程式碼整理出行為規格。經人工確認後，由 Archive 將內容納入正式規格。',
     'brownfield.c1.li1': '<b>萃取</b> —— <code>prospec-backfill-spec</code> 讀程式碼、測試與歷史；無法推得的 intent 標為 <code>[NEEDS CLARIFICATION]</code>，絕不捏造。',
     'brownfield.c1.li2': '<b>審閱</b> —— 你解決每一個 clarification。這是人工關卡。',
     'brownfield.c1.li3': '<b>Promote → Knowledge Sync → final Verify → Archive</b> —— proven backfill 跳過 review provenance；同步 <code>prospec knowledge update --change</code> 回報的 modules ∪ <code>metadata.related_modules</code>，並在最終驗證前完成 stamp。S/A 確認已準備的輸入；後續輸入改動須重新驗證，再由 Archive 寫入信任區。',
@@ -226,7 +227,7 @@
     'skills.implement': '逐項實作任務',
     'skills.review': '對抗式審查 → fix 迴圈',
     'skills.verify': '5+1 維度稽核 + 品質等級 S/A/B/C/D',
-    'skills.archive': '歸檔 + 規格同步 + 知識閘門',
+    'skills.archive': '封存 + 規格同步 + 知識閘門',
     'skills.learn': '把反覆出現的教訓晉升 → 團隊規則',
     'skills.kgen': '分析專案 → 模組文件',
     'skills.kupdate': '依 delta-spec 增量更新',
@@ -243,7 +244,7 @@
     'faq.q2.q': '它會把我鎖進單一 AI 供應商嗎？',
     'faq.q2.a': '不會。Prospec 不綁定 AI agent。<code>agent sync</code> 會寫出 Claude Code（<code>CLAUDE.md</code> + <code>.claude/skills/</code>）以及給 Antigravity / Codex / Copilot 的 agents.md 標準（<code>AGENTS.md</code> + <code>.agents/skills/</code>）。知識是通用的 Markdown —— 切換 agent 不會讓你的專案記憶卡住。',
     'faq.q3.q': '如何跨 session 或 agent 接續工作？',
-    'faq.q3.a': 'Specs、專案規則、AI Knowledge 與變更紀錄保留在 repository 中。下一位 agent 讀取這些產物，再執行 <code>prospec status</code> 確認目前站點、下一個 Skill 與阻擋條件。這會接續已記錄的工作流程，不會還原先前的對話。',
+    'faq.q3.a': '回到開始這項變更的 worktree。Prospec 預設會讓 Git 忽略 <code>.prospec/changes/</code>，重新 clone 不會帶入進行中的變更。告訴下一位 agent 變更名稱，請它執行 <code>prospec status</code>。它會依據已記錄的決定和檔案接手，無法還原先前的對話。',
     'faq.q4.q': '它刻意<em>不</em>做什麼？',
     'faq.q4.a': 'MCP server 是唯讀的（沒有任何工具能改檔案；計算 knowledge 新鮮度時 git 會對暫存 index 複本執行專案設定的 clean filter 與以設定檔定義的 hooks），每個 process 只服務單一專案，且僅支援 stdio —— HTTP/SSE 刻意不納入。drift 檢查是確定性的，從不宣稱能判斷語意層的 spec↔code 一致性。Forward changes 保留 TDD、review 與 Constitution audit；proven backfill 則採 fidelity contract，code review 為 optional。',
     'faq.q5.q': 'Greenfield 還是 brownfield？',
@@ -257,6 +258,7 @@
     'final.p': '安裝一次，啟動任何 git repository，接著用自然語言描述你的第一個變更。',
     'final.ctaPrimary': '在 GitHub 上查看 <span class="arr" aria-hidden="true">→</span>',
     'final.ctaGhost': '閱讀文件',
+    'final.docsUrl': 'https://github.com/benwu95/prospec/blob/main/docs/README.zh-TW.md',
     'footer.repo.cliReference': 'CLI 參考',
 
     // ---- footer ----
@@ -311,6 +313,9 @@
   var copyEls = [].slice.call(document.querySelectorAll('[data-i18n-copy]'));
   copyEls.forEach(function (el) { el._enCopy = el.getAttribute('data-copy'); });
 
+  var linkEls = [].slice.call(document.querySelectorAll('[data-i18n-href]'));
+  linkEls.forEach(function (el) { el._enHref = el.getAttribute('href'); });
+
   var copyBtns = [].slice.call(document.querySelectorAll('.copy'));
 
   var enTitle = document.title;
@@ -332,6 +337,10 @@
     copyEls.forEach(function (el) {
       var k = el.getAttribute('data-i18n-copy');
       el.setAttribute('data-copy', isZh && zh[k] != null ? zh[k] : el._enCopy);
+    });
+    linkEls.forEach(function (el) {
+      var k = el.getAttribute('data-i18n-href');
+      el.setAttribute('href', isZh && zh[k] != null ? zh[k] : el._enHref);
     });
 
     var u = isZh ? ui.zh : ui.en;

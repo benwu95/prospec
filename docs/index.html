@@ -72,7 +72,7 @@
     {
       "@type":"Question",
       "name":"How does work resume across sessions or agents?",
-      "acceptedAnswer":{"@type":"Answer","text":"Specs, project rules, AI Knowledge, and change records stay in your repository. The next agent reads those artifacts and runs prospec status to identify the current station, next Skill, and blocking gates. This resumes the recorded workflow; it does not restore the previous conversation."}
+      "acceptedAnswer":{"@type":"Answer","text":"Return to the worktree where you started the change. By default, Prospec tells Git to ignore .prospec/changes/, so a fresh clone won’t include work in progress. Give the next agent the change name and ask it to run prospec status. The agent resumes from the recorded decisions and files. It can’t recover the previous chat."}
     },
     {
       "@type":"Question",
@@ -195,27 +195,27 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow" data-i18n="v2.eyebrow">Workflow capabilities</span>
-      <h2 data-i18n="v2.h2">What lets a change move forward?</h2>
-      <p class="lede" data-i18n="v2.lede">Run <code>prospec status</code> to see where work stopped, which Skill to run and what evidence is missing.</p>
+      <h2 data-i18n="v2.h2">What do you control?</h2>
+      <p class="lede" data-i18n="v2.lede">Run <code>prospec status</code> to see the next step, what’s missing and when the agent needs your input.</p>
     </div>
     <div class="pieces reveal">
       <article class="piece">
         <span class="pk" data-i18n="v2.c1.k">Planning</span>
-        <h3 data-i18n="v2.c1.h">Confirm required corrections</h3>
-        <p data-i18n="v2.c1.p">Plan and tasks confirmations check the previous report’s required fixes and what changed since then. By default, if new corrections remain after one confirmation, you decide how to proceed.</p>
+        <h3 data-i18n="v2.c1.h">Choose the plan to verify</h3>
+        <p data-i18n="v2.c1.p">When approval is required, the agent explains the trade-offs and verifies only the plan you choose. By default, Prospec rechecks a plan or task list once, then asks you to resolve any remaining required fixes.</p>
       </article>
       <article class="piece">
-        <span class="pk" data-i18n="v2.c2.k">Execution</span>
-        <h3 data-i18n="v2.c2.h">Check before advancing</h3>
-        <p data-i18n="v2.c2.p">The CLI checks for a recorded PASS or WARN at each required plan and tasks gate. If a report is missing, run the indicated Skill even when human sign-off is optional.</p>
+        <span class="pk" data-i18n="v2.c2.k">Review</span>
+        <h3 data-i18n="v2.c2.h">Avoid repeating work</h3>
+        <p data-i18n="v2.c2.p">Configure targeted tests for review fixes. Final verification requires a full suite. You can opt to reuse a passing full run for the same change if the inputs and command still match.</p>
       </article>
       <article class="piece">
-        <span class="pk" data-i18n="v2.c3.k">Quality</span>
-        <h3 data-i18n="v2.c3.h">Keep evidence current</h3>
-        <p data-i18n="v2.c3.p">Sync Knowledge and record passing tests before review. The CLI accepts review evidence only when the latest review merge passed for the same code, delta-spec and review report.</p>
+        <span class="pk" data-i18n="v2.c3.k">Archive</span>
+        <h3 data-i18n="v2.c3.h">Archive when you’re ready</h3>
+        <p data-i18n="v2.c3.p">Preview verified changes and check for conflicts before selecting a batch. With post-merge reuse enabled when you record evidence, Prospec can check which reviews and full test results still apply after a merge.</p>
       </article>
     </div>
-    <p class="note reveal" data-i18n="v2.upgrade.note">Already using Prospec? Update the CLI before running <code>prospec upgrade</code>. See the <a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.md">upgrade guide</a>.</p>
+    <p class="note reveal" data-i18n="v2.upgrade.note">These Skills require CLI 2.14.0 or later. Update the CLI, then run <code>prospec upgrade</code>. <a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.md">Upgrade guide</a> · <a href="https://github.com/benwu95/prospec/releases/tag/2.14.0">Release notes</a></p>
   </div>
 </section>
 
@@ -334,7 +334,7 @@
     <p class="flow__hint" data-i18n="how.hint">The gold stages — <b>Knowledge Update · Review · Verify · Archive · Learn</b> — turn evidence into project memory. The gold arrows are the loop: each change's results feed into the next. <span class="aside">Scroll the diagram sideways on a narrow screen.</span></p>
 
     <div class="compound__note reveal">
-      <p data-i18n="how.compound"><b>Scale-aware:</b> a <code>quick</code> change skips Plan (<code>story → tasks</code>), whether selected autonomously in Draft-First, confirmed in interactive mode, or assigned by auto-draft. Proven backfill follows <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>; code review is optional for proven backfill. Forward-change scales keep TDD, adversarial review, and Constitution audits. Knowledge Update runs before review, so the recorded review and test evidence already covers it.</p>
+      <p data-i18n="how.compound"><b>Scale-aware:</b> a <code>quick</code> change skips Plan (<code>story → tasks</code>), whether selected autonomously in Draft-First, confirmed in interactive mode, or assigned by auto-draft. Proven backfill follows <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>; code review is optional for proven backfill. Forward-change scales keep TDD, adversarial review, and Constitution audits. Knowledge Update runs before review. By default, review and test evidence include Knowledge. Projects can exclude it from test inputs or limit both checks to the change’s scope.</p>
     </div>
 
     <div class="principles reveal" aria-label="Six core principles" data-i18n-aria-label="how.principlesAria">
@@ -489,7 +489,8 @@
         <div class="dim">
           <div class="dim__h"><span class="di">A</span><h3 data-i18n="verify.dimA.h">Adversarial review, then verify</h3></div>
           <p class="dim-lead" data-i18n="verify.dimA.lead">Review checks for defects. Verify grades the change against its requirements and project rules.</p>
-          <p data-i18n="verify.dimA.p"><code>prospec-review</code> starts each loop with full review. Later rounds can focus on bounded fixes in one module if contracts stay unchanged. Resolve criticals and majors, with independent confirmation and a regression test for criticals. Each critical or major fix batch must include all unresolved minors. Escalate broad or ambiguous fixes. In either mode, stop at the first passing round with no open criticals or majors and list remaining minors. Complete Knowledge Update and validate the resulting inputs before the grade S/A commit handoff. Prospec prompts; it never auto-commits.</p>
+          <p data-i18n="verify.dimA.p">By default, <code>prospec-review</code> checks the full diff in rounds one and two. From round three, a focused review is possible for a bounded fix in one module with unchanged contracts. Each loop allows at most five rounds. Stop at the first passing round with no open critical or major findings and list remaining minors.</p>
+          <p data-i18n="verify.dimA.fixes">Confirm critical findings independently and add regression tests. Fix all open minors in the same batch as any critical or major fixes. Escalate broad or ambiguous fixes. After Knowledge Update and verification at S or A, you decide whether to commit.</p>
         </div>
         <div class="dim">
           <div class="dim__h"><span class="di">B</span><h3 data-i18n="verify.dimB.h">Constitution-guided audits</h3></div>
@@ -615,7 +616,7 @@
       </details>
       <details>
         <summary><span class="q">Q3</span><span data-i18n="faq.q3.q">How does work resume across sessions or agents?</span><span class="pm" aria-hidden="true">+</span></summary>
-        <div data-i18n="faq.q3.a">Specs, project rules, AI Knowledge, and change records stay in your repository. The next agent reads those artifacts and runs <code>prospec status</code> to identify the current station, next Skill, and blocking gates. This resumes the recorded workflow; it does not restore the previous conversation.</div>
+        <div data-i18n="faq.q3.a">Return to the worktree where you started the change. By default, Prospec tells Git to ignore <code>.prospec/changes/</code>, so a fresh clone won’t include work in progress. Give the next agent the change name and ask it to run <code>prospec status</code>. The agent resumes from the recorded decisions and files. It can’t recover the previous chat.</div>
       </details>
       <details>
         <summary><span class="q">Q4</span><span data-i18n="faq.q4.q">What does it deliberately <em>not</em> do?</span><span class="pm" aria-hidden="true">+</span></summary>
@@ -657,7 +658,7 @@
     </div>
     <div class="final__cta reveal">
       <a class="btn btn--primary" href="https://github.com/benwu95/prospec" data-i18n="final.ctaPrimary">View on GitHub <span class="arr" aria-hidden="true">→</span></a>
-      <a class="btn btn--ghost" href="https://github.com/benwu95/prospec/blob/main/docs/README.md" data-i18n="final.ctaGhost">Read the documentation</a>
+      <a class="btn btn--ghost" href="https://github.com/benwu95/prospec/blob/main/docs/README.md" data-i18n="final.ctaGhost" data-i18n-href="final.docsUrl">Read the documentation</a>
     </div>
   </div>
 </section>
