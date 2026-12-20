@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
+import type { HistoricalTree } from './git-tree-inputs.js';
 import { acceptedInputs, archiveFileAt, type ArchiveInputs, type ArchiveInputSet } from './archive-inputs.js';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -14,7 +15,7 @@ import { parseDocument, isMap, isScalar } from 'yaml';
 import { readEvidenceIdentity, recognizedEvidenceScope } from '../types/evidence-scope.js';
 import { inEvidenceScope, DEFAULT_BASE_DIR, DEFAULT_KNOWLEDGE_TOKEN_BUDGET, KNOWLEDGE_SIZE_RULES, isShippedBudgetField, overBudgetUnits, type ShippedBudgetField } from '../types/config.js';
 import { withoutFencedBlocks } from './markdown-fences.js';
-import { GIT_READ_TIMEOUT_MS, PATHSPEC_ENV, gitRead, gitReadOptional, gitReadRecords, fixedGitEnv, hiddenIndexShape, parseIndexRecord, readIndexEntries } from './git-read.js';
+import { conversionPaths, gitConfigEnv, GIT_READ_TIMEOUT_MS, PATHSPEC_ENV, gitRead, gitReadOptional, gitReadRecords, fixedGitEnv, hiddenIndexShape, parseIndexRecord, readIndexEntries } from './git-read.js';
 import { moduleSourceDigest, type SourceDigestEntry } from './source-digest.js';
 import { mergeContent } from './content-merger.js';
 import { ARCHIVE_NATIVE_GLOB, ABANDONED_NATIVE_GLOB, compareLanguagePolicy, type LanguagePolicyComparison } from './language-policy.js';
@@ -1072,7 +1073,6 @@ export function collectKnowledgeSize(
  *  stores its target, a tree (040000) or a gitlink (160000) is not a file at all —
  *  `cat-file --filters` would print the tree or the commit object, not the content. */
 const REGULAR_BLOB_MODES: ReadonlySet<string> = new Set(['100644', '100755']);
-const CHECKOUT_CONVERSION_ATTRIBUTES = new Set(['crlf', 'ident', 'filter', 'eol', 'text', 'working-tree-encoding']);
 
 /** Validate the unvalidated `knowledge.size_ratchet` value (the schema accepts any
  *  shape so a typo cannot fail every command that loads the config). */
@@ -1161,20 +1161,6 @@ function indexPathsIgnoringCase(cwd: string, paths: string[], limits: RatchetGit
 
 type RatchetGitLimits = { timeout: number; killSignal: NodeJS.Signals };
 type RatchetBlob = { item: KnowledgeSizeItem; lookup: string; oid: string };
-
-function conversionPaths(output: Buffer, paths: ReadonlySet<string>): string[] {
-  if (output.length === 0) return [];
-  const fields = output.toString('utf8').split('\0');
-  if (fields.pop() !== '' || fields.length % 3 !== 0) throw new Error('incomplete Git attribute record');
-  const filtered: string[] = [];
-  for (let i = 0; i < fields.length; i += 3) {
-    const file = fields[i]!;
-    const attribute = fields[i + 1]!;
-    if (!paths.has(file) || !attribute) throw new Error('invalid Git attribute record');
-    if (CHECKOUT_CONVERSION_ATTRIBUTES.has(attribute)) filtered.push(file);
-  }
-  return filtered;
-}
 
 function ratchetBlobSize(blob: Buffer): KnowledgeSizeItemRatchet {
   const lf = blob.toString('utf8').replace(/\r/g, '');
@@ -1265,7 +1251,7 @@ function applySizeRatchet(
     };
     const captureBytes = (args: string[], input?: string, env?: NodeJS.ProcessEnv) =>
       read((limits) => gitCaptureBytes(cwd, args, { ...limits, input, env }));
-    const capture = (args: string[]) => captureBytes(args)?.toString('utf8') ?? null;
+    const capture = (args: string[], env?: NodeJS.ProcessEnv) => captureBytes(args, undefined, env)?.toString('utf8') ?? null;
     let projectPrefix: string | null | undefined;
     const getProjectPrefix = () => {
       if (projectPrefix === undefined) projectPrefix = read((limits) => readGitProjectPrefix(cwd, limits));
@@ -1289,7 +1275,7 @@ function applySizeRatchet(
     if (targets.length > 0) {
       // Paths are project-relative, and so is git's output when it runs in the project
       // directory — which is what keeps a project below the repository root right.
-      const ignoreCase = capture(['config', '--bool', '--default', 'false', 'core.ignorecase'])?.trim();
+      const ignoreCase = capture(['config', '--bool', '--default', 'false', 'core.ignorecase'], gitConfigEnv())?.trim();
       if (ignoreCase === undefined) return unresolvable('environment', 'the `core.ignorecase` probe failed');
       const lookups = new Map<KnowledgeSizeItem, string>();
       const measurable: KnowledgeSizeItem[] = [];
@@ -2717,7 +2703,8 @@ function nestedRootMatches(cwd: string, gitlinks: readonly string[], pattern: st
   return matches;
 }
 
-function changeModules(cwd: string, before: string | null, after: string | null, recheckIndex: () => void, gitlinks: readonly string[], head: string) {
+function changeModules(cwd: string, before: string | null, after: string | null, recheckIndex: () => void, gitlinks: readonly string[], head: string,
+  glob = (patterns: string[]) => listPathspecs(cwd, patterns)) {
   const maps = new Map<string, ModuleMap>();
   const globs = new Map<string, string[] | null>();
   const pathsFor = (raw: string | null, name: string) => {
@@ -2748,7 +2735,7 @@ function changeModules(cwd: string, before: string | null, after: string | null,
           if (!globs.has(pattern)) {
             // A failed recursive lookup or index recheck must not be retried within this capture.
             globs.set(pattern, null);
-            const matches = listPathspecs(cwd, [pattern]);
+            const matches = glob([pattern]);
             if (matches && gitlinks.length) {
               // Recursive listings omit active roots and silently skip inactive checkouts.
               const recursive = (pathspecs?: string[]) => readIndexEntries(cwd, {
@@ -2780,10 +2767,39 @@ function updateFrame(target: ReturnType<typeof createHash>, data: string | Buffe
   target.update(length).update(bytes);
 }
 
+function regularFileFrames(frame: (data: string | Buffer) => void, file: string, executable: boolean, bytes: Buffer): void {
+  frame(file); frame('regular'); frame(executable ? 'executable' : 'plain'); frame(bytes);
+}
+
+export function projectHistoricalInputs(
+  cwd: string, context: TestInputContext, paths: string[], tree: HistoricalTree, name: string, related: unknown,
+): ChangeEvidenceStates {
+  if (!tree.read('.prospec.yaml')?.equals(context.configBytes)) throw new Error('Historical configuration differs');
+  const map = path.join(resolveBasePaths(context.config, cwd).knowledgePath, 'module-map.yaml');
+  const raw = Array.isArray(related) && related.length
+    ? tree.read(path.relative(cwd, map).split(path.sep).join('/'))?.toString('utf8') ?? null : null;
+  const modules = changeModules(cwd, raw, raw, () => {}, [], '', tree.glob);
+  const files = new Map<string, string>();
+  for (const file of tree.entries.keys()) if (inEvidenceScope(file)) files.set(file, '');
+  const materialize = (members: string[]) => {
+    tree.prefetch?.(members);
+    for (const file of members) {
+      const bytes = tree.read(file);
+      const mode = tree.entries.get(file)?.mode;
+      if (!bytes || (mode !== '100644' && mode !== '100755')) throw new Error(`Unsupported historical input: ${file}`);
+      const hash = createHash('sha256');
+      regularFileFrames(data => updateFrame(hash, data), file, mode === '100755', bytes);
+      files.set(file, hash.digest('hex'));
+    }
+  };
+  const diff = { base: context.config.test_evidence!.base!, paths };
+  return projectChangeInputs(context, diff, modules, files, new Map(), [], true, materialize)(name, related);
+}
+
 function projectChangeInputs(
-  context: TestInputContext, diff: ReturnType<typeof observeChangeDiff>,
+  context: TestInputContext, diff: Pick<ReturnType<typeof observeChangeDiff>, 'base' | 'paths'>,
   modules: ReturnType<typeof changeModules>, files: ReadonlyMap<string, string>,
-  links: ReadonlyMap<string, LinkRoute>, gitlinks: readonly string[], clean: boolean,
+  links: ReadonlyMap<string, LinkRoute>, gitlinks: readonly string[], clean: boolean, materialize?: (files: string[]) => void,
 ): Projection {
   const dependencies = byteSorted(context.config.test_evidence?.dependencies ?? []);
   for (const file of dependencies) {
@@ -2807,6 +2823,7 @@ function projectChangeInputs(
       }
       const enclosing = gitlinks.filter((root) => [...selected].some((file) => pathspecCovers(root, file)));
       const members = byteSorted([...selected, ...enclosing]);
+      materialize?.(members);
       const scopeDigest = createHash('sha256').update(JSON.stringify({
         scope: CHANGE_EVIDENCE_SCOPE, name, base: diff.base, diff: diff.paths, declarations, dependencies,
         members, gitlinks: enclosing, links: members.filter((file) => links.has(file)).map((file) => [file, links.get(file)]),
@@ -2997,9 +3014,8 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
         continue;
       }
       if (!stat.isFile() && !stat.isSymbolicLink()) throw new Error(`Unsupported input kind: ${file}`);
-      frame(file); frame(stat.isSymbolicLink() ? 'symlink' : 'regular');
-      frame(stat.isSymbolicLink() ? 'link' : (stat.mode & 0o111) !== 0 ? 'executable' : 'plain');
       if (stat.isSymbolicLink()) {
+        frame(file); frame('symlink'); frame('link');
         const { target, route } = resolveRoute(absolute, file, relative);
         let confirmedByPlatform: boolean;
         try { confirmedByPlatform = realpathSync.native(target) === realpathSync.native(absolute); } catch (error) {
@@ -3033,7 +3049,7 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
           testReason ??= `Symlink crosses Knowledge exclusion: ${file}`;
         }
         frame(readlinkSync(absolute, { encoding: 'buffer' }));
-      } else frame(readFileSync(absolute));
+      } else regularFileFrames(frame, file, (stat.mode & 0o111) !== 0, readFileSync(absolute));
       const after = lstatSync(absolute);
       if (stat.ino !== after.ino || stat.mode !== after.mode || stat.size !== after.size || stat.mtimeMs !== after.mtimeMs || stat.ctimeMs !== after.ctimeMs) {
         throw new Error(`Input changed during capture: ${file}`);
@@ -3045,6 +3061,8 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
     const repository = { digest: hash.digest('hex'), clean: state.changed.length === 0, ...(gitlinkKeys.length > 0 ? { gitlinks: gitlinkKeys } : {}) };
     if (change) {
       let project: Projection | undefined;
+      let mergeBasis: EvidenceStates['mergeBasis'];
+      let replay: EvidenceStates['replay'];
       validateTest(() => {
         if (!diff) return;
         if (JSON.stringify(diff) !== JSON.stringify(observeChangeDiff(cwd, change))) {
@@ -3058,10 +3076,18 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
         recheckIndex();
         const mapAfter = readModuleMapRaw(resolveBasePaths(change.config, cwd).knowledgePath);
         const modules = changeModules(cwd, mapBefore, mapAfter, recheckIndex, expandedLinks, diff.head);
-        project = projectChangeInputs(change, diff, modules, fileDigests, links, expandedLinks, repository.clean);
+        const observed = diff;
+        const projectWith = (paths: string[]) => projectChangeInputs(change, { ...observed, paths },
+          modules, fileDigests, links, expandedLinks, repository.clean);
+        project = projectWith(diff.paths);
+        if (change.config.test_evidence?.reuse_after_merge) {
+          const { head, tip, ancestor, paths } = observed;
+          mergeBasis = { head, tip, ancestor, paths };
+          replay = (name, related, original) => projectWith(byteSorted([...paths, ...original]))(name, related);
+        }
       });
       const missing = unavailableChange(testReason ?? 'Change evidence requires a target', repository.clean);
-      return { repository, test: missing.test, forChange: project ?? (() => missing), inventory };
+      return { repository, test: missing.test, forChange: project ?? (() => missing), inventory, mergeBasis, replay };
     }
     if (policy && gitlinkKeys.some((file) => excluded(file) || policy!.excluded_path.startsWith(`${inputPath(file)}/`))) {
       testReason ??= 'Knowledge exclusion intersects a Git submodule';

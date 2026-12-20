@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TestEvidenceReuseSchema, type TestEvidenceIdentity } from './change.js';
+import { TestEvidenceReuseSchema, type MergeBasis, type TestEvidenceIdentity } from './change.js';
 
 /**
  * Drift report schemas — validates prospec-report.json (REQ-TYPES-027)
@@ -502,7 +502,16 @@ export interface ChangeEvidenceStates {
   test: TestInputState;
 }
 
+export interface MergeDecision {
+  target: string;
+  scope: string;
+  review: { reused: boolean; reason: string };
+  test: { reused: boolean; reason: string };
+}
+
 export interface EvidenceStates {
+  mergeBasis?: MergeBasis;
+  replay?: (name: string, related: unknown, paths: string[]) => ChangeEvidenceStates;
   forChange?: (changeName: string, relatedModules: unknown) => ChangeEvidenceStates;
   repository: InputSnapshot;
   test: TestInputState;
@@ -512,6 +521,7 @@ export interface EvidenceStates {
 
 /** Read-only adjudication and its observation-bound write precondition. */
 export interface CurrentDriftAssessment {
+  mergeDecisions?: Record<string, MergeDecision>;
   report: DriftReport;
   snapshot: InputSnapshot;
   recheck: () => boolean;

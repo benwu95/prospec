@@ -59,13 +59,14 @@ export {
   whenThenBullets,
 };
 export type { BlockTerminator, Bullet, DeltaBlock, DeltaBlockTruncation };
-import { ChangeMetadataSchema, PLAN_SIGNOFF_OPTIONS, type ChangeStatus, type PlanSignoffOption } from '../types/change.js';
+import { GitOidSchema, ChangeMetadataSchema, PLAN_SIGNOFF_OPTIONS, type ChangeStatus, type PlanSignoffOption } from '../types/change.js';
 import { capturePlanDirection } from './plan-direction.js';
 import { parseDecision } from '../lib/artifact-validators.js';
 import { readCandidateFiles } from '../lib/plan-candidates.js';
 import type { ProspecConfig } from '../types/config.js';
 import { assessCurrentDrift } from '../lib/drift-assessment.js';
-import type { CurrentDriftAssessment } from '../types/drift-report.js';
+import { unavailableMerge } from '../lib/merged-evidence.js';
+import type { CurrentDriftAssessment, MergeDecision } from '../types/drift-report.js';
 import { HistoryError, PrerequisiteError } from '../types/errors.js';
 import type { ModuleMap } from '../types/module-map.js';
 import type { FeatureEntry } from '../types/feature-map.js';
@@ -75,6 +76,7 @@ import { WriteError } from '../types/errors.js';
 // --- Interfaces ---
 
 export interface ArchiveOptions {
+  merged?: string[];
   pending?: boolean;
   /** Filter changes by this status (default: 'verified') */
   status?: ChangeStatus;
@@ -111,6 +113,8 @@ interface BatchItem {
 }
 
 export interface ArchiveResult {
+  syncError?: string;
+  mergeDecisions?: Record<string, MergeDecision>;
   batch?: { total: number; blocked: number; stale: number; items: BatchItem[]; syncError?: string };
   evidenceScopes?: Record<string, EvidenceScope>;
   archived: ArchivedChange[];
@@ -1486,6 +1490,15 @@ function inspectBatch(candidates: ChangeEntry[], archive: ArchiveInputSet) {
 export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   const cwd = options.cwd ?? process.cwd();
   const targetStatus = options.status ?? 'verified';
+  const mappings = new Map<string, string>();
+  for (const mapping of options.merged ?? []) {
+    const [name, oid, extra] = mapping.split('=');
+    if (!name || !oid || extra !== undefined || !GitOidSchema.safeParse(oid).success ||
+        options.pending || !options.names?.includes(name) || mappings.has(name)) {
+      throw new PrerequisiteError('Invalid --merged mapping', 'Use --merged <name>=<full-oid> once per selected change in a named archive');
+    }
+    mappings.set(name, oid);
+  }
   const dryRun = options.dryRun ?? false;
 
   if (options.pending && (!dryRun || options.names?.length || options.allowIncomplete || targetStatus !== 'verified')) {
@@ -1539,12 +1552,13 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
     batch?.items.set(name, { name, state: 'blocked', requirements: [] });
   }
 
-  const selection = { allChanges, candidates, refused, notFound, batch, archive };
+  const selection = { allChanges, candidates, refused, notFound, batch, archive, mappings };
   const preview = batch && !dryRun ? await archivePass(cwd, { ...options, dryRun: true }, selection) : undefined;
   return archivePass(cwd, options, selection, preview);
 }
 
 interface ArchiveSelection {
+  mappings: ReadonlyMap<string, string>;
   archive: ArchiveInputSet;
   allChanges: ChangeEntry[];
   candidates: ChangeEntry[];
@@ -1605,6 +1619,12 @@ async function archivePass(
   }
 
   const allowIncomplete = options.allowIncomplete ?? false;
+  const mergeDecisions: Record<string, MergeDecision> = Object.create(null);
+  for (const [name, target] of selection.mappings) {
+    const previewBlocked = preview && batch?.items.get(name)?.state !== 'ready';
+    mergeDecisions[name] = (previewBlocked && preview.mergeDecisions?.[name]) || unavailableMerge(target,
+      'Target did not reach evidence assessment', configObj?.test_evidence?.scope ?? 'repository');
+  }
   const evidenceScopes: Record<string, EvidenceScope> = Object.create(null);
   if (configObj?.test_evidence?.scope === 'change') {
     const targets = new Set([...candidates, ...refused].map(change => change.name));
@@ -1660,8 +1680,11 @@ async function archivePass(
       const createdDate = String(change.metadata.created ?? change.metadata.created_at ?? 'unknown');
       let assessment: CurrentDriftAssessment;
       try {
-        if (batch && dryRun) previewDrift ??= assessCurrentDrift(cwd, archive);
-        assessment = await (previewDrift ?? assessCurrentDrift(cwd, archive));
+        const target = selection.mappings.get(change.name);
+        if (batch && dryRun) previewDrift ??= assessCurrentDrift(cwd, archive, selection.mappings);
+        assessment = await (previewDrift ?? assessCurrentDrift(cwd, archive, target ? new Map([[change.name, target]]) : undefined));
+        const decision = assessment.mergeDecisions?.[change.name];
+        if (decision) mergeDecisions[change.name] = decision;
       }
       catch (error) {
         refused.push({ name: change.name, status: change.status, reason: `current assessment unavailable: ${error instanceof Error ? error.message : String(error)}` });
@@ -1954,12 +1977,13 @@ async function archivePass(
       }
     }
   } catch (error) {
-    if (!batch) throw error;
+    if (!batch && !selection.mappings.size) throw error;
     syncError = error instanceof Error ? error.message : String(error);
   }
 
   const items = batch && [...batch.items.values()];
   return {
+    ...(!batch && syncError && { syncError }),
     ...(items && { batch: {
       ...(syncError && { syncError }),
       total: items.length,
@@ -1968,6 +1992,7 @@ async function archivePass(
       items,
     } }),
     archived,
+    ...(selection.mappings.size && { mergeDecisions }),
     ...(Object.keys(evidenceScopes).length && { evidenceScopes }),
     skipped,
     skippedReasons,

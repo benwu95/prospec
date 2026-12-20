@@ -123,9 +123,17 @@ Alternatively, `test_evidence.scope: change` requires a direct full branch or re
 `base` ref and a unique merge base with HEAD. Review and tests cover the shared working-tree diff
 from that ancestor, the target's declared `related_modules` and explicit `dependencies` files.
 Declare shared files and a full-suite test command because undeclared inputs may affect results
-without invalidating evidence. A scope change requires fresh validation. Only the target's
+without invalidating evidence. Ordinary checks require fresh validation when scope changes. Only the target's
 certified full-suite result permits reuse. Keep the full verification context current and
 run Knowledge checks, document review and independent pre-merge CI under every policy.
+
+Under change scope, set `test_evidence.reuse_after_merge: true` before recording evidence
+to allow named archive to compare the original nonempty diff after a Git merge.
+Pending discovery still uses ordinary checks. For a stale candidate, preview with
+`prospec archive <names...> --dry-run --merged <name>=<full-oid>` and keep the same mappings
+for execution. Resolve REQ overlaps first. The CLI checks review and full tests independently
+against the second parent, merge result and current inputs. Unprovable equivalence leaves
+the ordinary check in force for that kind. All other gates and pre-merge CI still apply.
 
 Under either scope a `--scoped` run (`test_evidence.scoped_command`, recorded `tier: scoped`)
 satisfies review merge only. Implemented and verify require a full run.

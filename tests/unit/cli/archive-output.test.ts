@@ -51,6 +51,40 @@ function emptyResult(overrides: Partial<ArchiveResult> = {}): ArchiveResult {
 }
 
 describe('archive-output', () => {
+  it('keeps merge decisions and guidance on the outcome stream with safe single-line values', () => {
+    const name = 'x\u0007';
+    const decision = {
+      target: 'abc\u001b', scope: 'change\u0007',
+      review: { reused: true, reason: 'equal\u0007' },
+      test: { reused: false, reason: 'missing\nproof' },
+    };
+    const result = emptyResult({
+      dryRun: true,
+      archived: [{ name: 'ok', sourcePath: '/p', archivePath: '/a', summaryGenerated: true }],
+      refused: [{ name, status: 'verified', reason: 'stale' }],
+      mergeDecisions: { [name]: decision, ok: decision },
+    });
+    formatArchiveOutput(result, 'quiet');
+    expect(stdout()).toBe('');
+    expect(stderr()).toContain('--merged x=abc');
+    expect(stderr()).toContain('scope=change');
+    expect(stderr()).toContain('review: reused — equal');
+    expect(stderr()).toContain('test: not reused — missing proof');
+    expect(stderr()).toContain('full test');
+    expect(stderr()).not.toContain('ok=');
+    expect(stderr()).not.toContain('\u0007');
+    expect(stderr()).not.toContain('\u001b');
+    formatArchiveOutput(result, 'normal');
+    expect(stdout()).toContain('--merged ok=abc');
+    expect(stdout()).toContain('same --merged');
+    expect(stdout()).not.toContain('x=abc');
+    formatArchiveOutput({ ...result, dryRun: false, refused: [], syncError: 'failure\u0007' }, 'quiet');
+    expect(stderr()).toContain('--merged ok=abc');
+    expect(stderr()).toContain('failure');
+    expect(stderr()).toContain('Do not replay');
+    expect(stderr()).not.toContain('\u0007');
+  });
+
   it('attributes the batch worklist and keeps exact recovery steps visible on sync failure', () => {
     const result = emptyResult({ batch: {
       total: 2, blocked: 1, stale: 1, syncError: 'product.md\u0007 error',

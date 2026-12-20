@@ -122,6 +122,32 @@ describe('detectTestCommand', () => {
 });
 
 describe('resolveProjectTestCommand', () => {
+  it('resolves only historical files and keeps command precedence', () => {
+    vol.fromJSON({ '/project/Cargo.toml': '', '/project/package.json': '{"scripts":{"test":"live"}}' });
+    const files = new Map<string, Buffer>();
+    const config: ProspecConfig = { project: { name: 'test' } };
+    const resolve = (tech_stack?: ProspecConfig['tech_stack']) =>
+      resolveProjectTestCommand({ ...config, tech_stack }, '/project', file => files.get(file));
+    expect(resolve({ package_manager: 'yarn' })).toBeNull();
+    files.set('Makefile', Buffer.from('test: build'));
+    expect(resolve()).toBe('make test');
+    files.set('package.json', Buffer.from('{"scripts":{"test":"suite"}}'));
+    files.set('pnpm-lock.yaml', Buffer.alloc(0));
+    expect(resolve()).toBe('pnpm test');
+    files.set('go.mod', Buffer.alloc(0));
+    expect(resolve()).toBe('go test ./...');
+    expect(resolve({ package_manager: 'yarn' })).toBe('yarn test');
+    expect(resolve({ package_manager: 'yarn', test_command: 'custom' })).toBe('custom');
+  });
+
+  it.each(['Cargo.toml', 'package.json', 'Makefile'])('propagates an unreadable historical %s', filename => {
+    const config: ProspecConfig = { project: { name: 'test' } };
+    expect(() => resolveProjectTestCommand(config, '/project', file => {
+      if (file === filename) throw new Error('missing blob');
+      return undefined;
+    })).toThrow('missing blob');
+  });
+
   it('prefers explicit tech_stack.test_command over all manifests', () => {
     vol.fromJSON({
       '/project/Cargo.toml': '',

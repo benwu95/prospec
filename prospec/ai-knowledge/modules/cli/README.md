@@ -51,7 +51,7 @@
 
 ## Pitfalls
 
-- Evidence diagnostics follow index membership: intended new inputs need staging before stamps/records; edits of indexed working-tree inputs do not. The shared lib hint owns this wording, while delegation/preservation retain untracked protection.
+- Use the shared evidence hint. Stage new files before stamps. Delegation and preservation still cover untracked files.
 
 - Story creation requires repeatable `--related-module` or `--no-related-modules`; freeze/amend reject creation options. Related-modules correction accepts a complete registered list or explicit empty, with missing/conflicting declarations refused.
 
@@ -71,11 +71,11 @@
 - `review merge`, `verify record`, `change log` JSON uses stdout for success and stderr for action errors (exit 1). Commander/preAction errors stay plain. Preserve grants, partial writes and replay. Merge accepts `--focus <file>` and reports `reviewScope`. Status projects prefix and rounds.
 
 - Ordinary status routing excludes Handlebars and stays under 250 dependency modules; recognized saved-report assessment runs canonical rendering with a separate 300-module ceiling. Both paths retain the four unrelated-heavy-dependency exclusions.
-- S/A and status point to `archive --pending --dry-run`. Only named targets execute. Fence refusals print sanitized paths and closure instructions, empty blocks their ending line or entry end.
+- S/A and status point to `archive --pending --dry-run`. Named archive accepts repeated `--merged name=oid`. Show both verdicts. Fence refusals show sanitized paths and closure, empty blocks the end line.
 - Evidence formatters project service facts, never derive validity or suggest a commit-only rebaseline. Review findings and JSON digest retain original commands; `Repro (JSON)` is artifact storage only. Human output still uses `sanitizeTerminal`; reader/writer CLI builds must support the new header.
 
 - No business logic in cli — always delegate to services; `.action()` callbacks are async → `await` + try/catch with `handleError()`.
-- Use `function` and `this.optsWithGlobals()` for subcommands. Commander binds shared flags to the parent. Finalize must see archive’s `--dry-run` and reject `--pending`.
+- Use `function` and `this.optsWithGlobals()` for subcommands. Commander binds shared flags to the parent. Finalize honors `--dry-run`, rejects `--pending` and `--merged`.
 - Success → stdout, errors → stderr; `mcp serve` keeps stdout byte-clean (JSON-RPC channel — any write corrupts the session; contract test spies on `process.stdout.write`).
 - `check --strict` ∧ hasFail → exit 1; WARN/skipped do not affect it, and skipped carries its reason. Record-review/tests exit before drift grading; typed metadata publication errors exit 1 and, with `--json`, emit structured stderr, while legacy recorded:false output stays unchanged. `--auto-draft` conflicts with recording modes and runs after report publication; failed drafts exit 1 without discarding the report. `change auto-draft` exits 1 for any failed group while reporting others. Normal `--json` writes `prospec-report.json`; normal stdout remains human-readable.
 - `change direction` records requests and replies. `change log` takes results, reports or signatures. Pair `--resolve-attempt` and `--resolution` only on halted reports. Review counts are audit-only. `verify record` lists single-line advisories separately from warnings. Use `--dimension name=result` (`PASS`/`WARN`/`FAIL` uppercase, other states lowercase, invalid values rejected by Commander) or `--dimensions <file>` JSON with per-entry evidence and grading context. Only the flag form declares that context run-level (`--graded-by` enum-validated by the parser, `--executor` non-empty — both refused alongside `--dimensions`), and `check --graded-by` rides `--record-review` the same way; the two verdict sources are mutually exclusive, refused at BOTH layers — `Option.conflicts()` (a usage error, not `handleError`'s "unexpected error") and the service (`PrerequisiteError`); `learn upsert --lesson` takes exactly ONE JSON object per call — an array fails schema validation in the service (`PrerequisiteError`) — a non-strict schema that silently DROPS unknown keys such as `status` (ledger status is a human hand edit); `--related-module` exists ONLY on `change story`, and `--issue` on `change story` and `change auto-draft` (whose refusal of an existing directory, `AlreadyExistsError`, is service-layer as well) — a missed `--issue` means rebuilding the change; `change related-modules` amends `related_modules`.

@@ -51,9 +51,19 @@ const REPOSITORY_SELECTING_ENV = [
 const SYMBOLIC_REF_READ_OPTIONS = new Set(['-q', '--short']);
 /** `reflog show` is `log -g`: of log's options only a format is admitted (`--output=<file>` writes). */
 const REFLOG_SHOW_OPTION = /^--format=/;
-const GIT_READ_MAX_BUFFER = 256 * 1024 * 1024;
+export const GIT_READ_MAX_BUFFER = 256 * 1024 * 1024;
 /** A submodule change is always its short `Subproject commit` form, never hidden by an ignore setting. */
 export const PRESERVATION_DIFF_FLAGS = ['--binary', '--full-index', '--no-ext-diff', '--no-textconv', '--no-renames', '--submodule=short', '--ignore-submodules=none'] as const;
+
+// GIT_CONFIG redirects only the config subcommand. Evidence probes must see the
+// same configuration as checkout, including GIT_CONFIG_GLOBAL and command overrides.
+export function gitConfigEnv(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'GIT_CONFIG') delete env[key];
+  }
+  return env;
+}
 
 /** The inherited environment without the repository-selecting variables, plus `extra`. */
 export function fixedGitEnv(extra: Readonly<Record<string, string>> = {}): NodeJS.ProcessEnv {
@@ -147,7 +157,10 @@ export function gitReadBuffer(cwd: string, sub: GitReadSubcommand, args: readonl
  * path that UTF-8 cannot represent fails closed instead of being altered.
  */
 export function gitReadRecords(cwd: string, sub: GitReadSubcommand, args: readonly string[] = []): string[] {
-  const raw = gitReadBuffer(cwd, sub, args);
+  return decodeGitRecords(gitReadBuffer(cwd, sub, args));
+}
+
+export function decodeGitRecords(raw: Buffer): string[] {
   const decoded = raw.toString('utf8');
   if (!Buffer.from(decoded).equals(raw)) throw new Error('Git output cannot be represented losslessly');
   if (decoded !== '' && !decoded.endsWith('\0')) throw new Error('Incomplete NUL Git capture');
@@ -285,4 +298,20 @@ export function gitSnapshot(dir: string, sub: GitSnapshotSubcommand, args: reado
     stdio: 'pipe',
     env: fixedGitEnv({ GIT_DIR: path.join(real, '.git') }),
   });
+}
+
+const CHECKOUT_CONVERSION_ATTRIBUTES = new Set(['crlf', 'ident', 'filter', 'eol', 'text', 'working-tree-encoding']);
+
+export function conversionPaths(output: Buffer, paths: ReadonlySet<string>): string[] {
+  if (output.length === 0) return [];
+  const fields = output.toString('utf8').split('\0');
+  if (fields.pop() !== '' || fields.length % 3 !== 0) throw new Error('incomplete Git attribute record');
+  const filtered: string[] = [];
+  for (let i = 0; i < fields.length; i += 3) {
+    const file = fields[i]!;
+    const attribute = fields[i + 1]!;
+    if (!paths.has(file) || !attribute) throw new Error('invalid Git attribute record');
+    if (CHECKOUT_CONVERSION_ATTRIBUTES.has(attribute)) filtered.push(file);
+  }
+  return filtered;
 }

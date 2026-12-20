@@ -38,11 +38,13 @@ tech_stack:
 # Keep exclude_knowledge false. Use a direct refs/heads/ or refs/remotes/ base and
 # list shared inputs as exact indexed files. Each target adds its declared modules
 # to the shared working-tree diff. Undeclared inputs can escape detection. Run full CI.
+# For named archive --merged, enable reuse_after_merge before recording evidence.
 # test_evidence:
 #   exclude_knowledge: false
 #   scope: change
 #   base: refs/remotes/origin/main
 #   dependencies: [package.json]
+#   reuse_after_merge: false
 
 paths:
   base_dir: {{base_dir}}

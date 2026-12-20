@@ -72,6 +72,7 @@ so that verify's test dimension is a machine verdict instead of an agent's self-
 - WHEN the target is outside a git work tree, THEN no turn is taken and the writer follows its capture path unqueued
 - WHEN the run was interrupted by a signal, or the session reports it not started or lost, THEN the attempt is finalized non-passing with that reason, and an interrupting signal is carried on the result for the CLI's exit code
 - WHEN recording under change scope, THEN resolve target scope before and after execution and recheck before publishing success. Preserve configuration, command, timeout, metadata and full capture stability during the run. A scope or input mismatch precludes success and never erases an actual failure.
+- WHEN publishing opted-in test proof under REQ-TYPES-123, THEN require a stable successful full run and bind the proof to its linked attempt in the same update.
 
 #### REQ-CLI-022: prospec check --record-tests flag
 `prospec check` adds `--record-tests` (run the test command, record the outcome, exit), reusing `--change <name>` for disambiguation. It is a non-check mode that never grades drift, so `--strict`'s exit code is unaffected. Every repo-sourced string in the new output path passes `sanitizeTerminal()`. `--escaped-defects` is not a flag: it is refused as an unknown option, and the normal --json report destination remains prospec-report.json.

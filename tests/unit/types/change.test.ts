@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CHANGE_SCALES,
+  MergeProofSchema,
   TestPolicySchema,
   NewTestAttemptSchema,
   TestAttemptSchema,
@@ -1237,4 +1238,16 @@ describe('test policy evidence contracts', () => {
       expect(TestProvenanceSchema.parse({ command: 'test', exit_code: 0, digest: 'abc', date: 'today', test_policy: policy }).test_policy).toEqual(policy);
     }
   });
+});
+
+it('isolates unsupported merge proofs from ordinary evidence', () => {
+  const oid = 'a'.repeat(40);
+  const proof = { version: 1, head: oid, tip: oid, ancestor: oid, paths: ['gone'], binding: 'f'.repeat(64) };
+  const record = { digest: 'hash', command: 'test', exit_code: 0, date: 'today' };
+  expect(MergeProofSchema.parse(proof)).toEqual(proof);
+  for (const invalid of [{ version: 2 }, { head: 'abc' }, { paths: [] }, { binding: '' }]) {
+    const value = { ...record, merge_proof: { ...proof, ...invalid } };
+    expect(TestProvenanceSchema.safeParse(value).success).toBe(true);
+    expect(NewTestProvenanceSchema.safeParse(value).success).toBe(false);
+  }
 });

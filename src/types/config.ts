@@ -395,6 +395,7 @@ const TestEvidenceConfigSchema = z.object({
   /** Opt-in reuse of the same change's certified full run (REQ-TYPES-121): a passing
    *  gate attaches a full-run reuse payload, so verify may cite it instead of re-running. */
   reuse_full_run: z.boolean().optional(),
+  reuse_after_merge: z.boolean().optional(),
   scope: z.enum(['repository', 'change']).optional(),
   base: z.string().refine(isBranchRef, 'expected a full refs/heads/ or refs/remotes/ branch ref').optional(),
   dependencies: z.array(z.string().refine(file => file.trim() !== '' && isNormalizedProjectPath(file)

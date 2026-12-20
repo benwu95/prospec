@@ -333,16 +333,18 @@ describe('collectKnowledgeSize — size ratchet on a real repository', () => {
   // looked up under the index's own spelling. `core.ignorecase` is set explicitly, so the
   // case runs on a case-sensitive filesystem (Linux CI) as well.
   describe('with core.ignorecase', () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
     const renameDir = (from: string, to: string): void => {
       const dir = path.join(project, 'prospec/ai-knowledge/modules');
       renameSync(path.join(dir, from), path.join(dir, `${from}.tmp`));
       renameSync(path.join(dir, `${from}.tmp`), path.join(dir, to));
     };
 
-    it('measures a directory renamed only in case under its index path', () => {
+    it.each([false, true])('measures a directory renamed only in case under its index path (redirected config=%s)', redirected => {
       git(root, 'config', 'core.ignorecase', 'true');
       renameDir('x', 'X');
       const rel = 'prospec/ai-knowledge/modules/X/README.md';
+      if (redirected) vi.stubEnv('GIT_CONFIG', os.devNull);
       const src = collect({ base: 'base' });
       expect(itemAt(src, rel).ratchet).toEqual({ base: { tokens: 100, lines: 1 } });
       expect(findingAt(src, rel)).toMatchObject({ severity: 'warn' });

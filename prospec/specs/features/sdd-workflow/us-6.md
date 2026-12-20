@@ -76,6 +76,7 @@ The CLI delegates archive and post-judgment finalize to archive.service. Finaliz
 - WHEN a feature is explicitly marked status: deprecated, THEN finalize may write body-derived zero counters; no counter is supplied by the caller.
 - WHEN a feature is marked deprecated and finalize successfully writes the product map, THEN the generated list excludes the deprecated feature.
 - WHEN `archive --pending --dry-run` runs alone as a selection mode, THEN show the read-only pending diagnostics of REQ-SERVICES-137. Reject `--pending` without `--dry-run` or combined with names, `--allow-incomplete` or `finalize` before any writes.
+- WHEN named archive receives repeatable `--merged <name>=<full-oid>`, THEN reject malformed, duplicate or unselected mappings and combinations with pending discovery or finalize before mutation. For valid mappings report target, scope, separate review and test decisions, reasons and next steps in preview and execution under existing output rules.
 
 #### REQ-SERVICES-071: archive.service dry-run mode and refusal reporting
 Archive and finalize dry-run modes execute the same planning and refusal decisions as real execution without writing files or directories. Finalize's current mutation set includes finalized history, counter reconciliation and the product Feature Map refresh. Existing claim, source/history readiness, input recheck, transfer recovery and per-file refusal semantics remain in force; a refused reconciliation or declined product sync plans no mutation for that target.
@@ -204,6 +205,7 @@ The knowledge-sync gaps and the reasons they map to live in a shared `lib` helpe
 - WHEN rendering a WorkflowReason from evaluateArchiveEntryGate, THEN its reason reads `<CODE>: <message> — <remediation>`
 - WHEN the candidate is a proven backfill (`scale: backfill` with `backfill-draft.md`), THEN archive passes `taskCompletionApplicable: false` so the absent `tasks.md` never refuses it
 - WHEN judging provenance, THEN apply the configured identity per target. Sibling edits to effective inputs invalidate that evidence. Under change scope, unrelated changes outside the selection alone leave it current and archive reports the target scope.
+- WHEN named targets request merge replay, THEN apply REQ-LIB-122 only to opted-in matching targets before ordinary provenance adjudication. Recheck the decision and observed Git anchors before writes. Preserve full-suite eligibility, newer failures, the latest grade, Knowledge, delta-spec and conflict checks, including REQ-SERVICES-137 batch revalidation.
 
 ---
 
@@ -235,5 +237,21 @@ Archive admission accepts only regular files for present proposal.md, delta-spec
 The archive skill uses pending diagnostics and confirms an explicit target set before any execution. It retains the CLI's per-item results and one attributed graduation worklist.
 - WHEN processing a batch, THEN resolve overlaps before selecting affected work, compare the actual results with the preview and complete each published item's summary and semantic graduation before its exact-bundle finalize. Retain Knowledge rechecks and lesson harvest.
 - WHEN reporting or retrying, THEN separate completed, blocked and unfinished work. Retry only safe unpublished targets by name, continue published ones at their unfinished step by original identity, skip completed items and require inspection when progress is uncertain.
+- WHEN guiding post-merge archive, THEN explain project opt-in before recording, explicit named targets, preview, per-kind fallback and remaining gates without assuming a branch or host. Preserve independent CI requirements.
+
+---
+
+#### REQ-TYPES-123: Optional merge replay inputs
+The optional boolean test_evidence.reuse_after_merge enables merge replay only for change scope. Existing defaults and repository evidence retain their original semantics.
+- WHEN recording eligible review and successful full-test provenance with the option enabled, THEN each may carry its own versioned merge_proof linking the change, kind, attempt, original scope and content identities, observed HEAD, base tip, unique merge base and nonempty effective diff paths including deletions. The scope identity binds the base ref, module declarations and dependencies.
+- WHEN replay data is missing, malformed, unsupported or inconsistent, THEN deny that replay without invalidating otherwise usable ordinary evidence. Never synthesize historical proof for legacy records.
+
+---
+
+#### REQ-LIB-122: Historical input equivalence for archive
+Archive may supply a reconstructed projection for each eligible evidence kind independently. Commit lineage is necessary but insufficient.
+- WHEN linking a target, THEN require a two-parent merge on the first-parent chains of the configured branch tip and checkout HEAD, the recorded tip and HEAD ancestral to the first and second parents respectively, and consistent unique fork points. Require both the feature-side and landed project diff path sets to reproduce the recorded effective diff using REQ-LIB-120 exclusions.
+- WHEN comparing the second parent, merge result and current inputs, THEN project each with the recorded diff, adding any current working diff paths on the live side. Re-expand membership using each version’s declarations, dependencies, modes and contents, bind configuration and the applicable test command, and require agreement with the original scope and kind-specific digest at all three points. Permit unrelated committed changes outside the selection.
+- WHEN a link or input is unprovable, including ambiguous rewritten history, or an identity differs, THEN return the reason and retain the ordinary projection for that kind. Keep repository captures and independent checks intact. Do not change the checkout, refs or real index.
 
 ---

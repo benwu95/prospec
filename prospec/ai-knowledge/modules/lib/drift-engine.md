@@ -6,13 +6,13 @@
 
 | File | Purpose |
 |------|---------|
-| `drift-sources.ts` | Drift collectors' filesystem/git I/O; an unavailable source returns `{available:false, reason}` so its check skips. Also the git timestamp collector and the module source digests (`collectModuleDigests`, over the snapshot's `SourceInventory` or `captureSourceInventory`), `computeChangeDigest`, and the target-scoped gate reader `collectChangeTestEvidence` (+ `readTestEvidenceRecord`, the ONE metadata→test-facts mapping it shares with `collectTestProvenance`) |
-| `drift-checker.ts` | Pure evaluators over those structures + `runChecks` (23 checks; `artifact-language`/`spec-counters`/`language-policy-drift`/`unsupported-module-path` are WARN-only); `evaluateChangeTestEvidence` — the status-independent single-change test policy (`pass`/`exempt`/`refuse`) both lifecycle gates and `evaluateTestProvenance` share |
+| `drift-sources.ts` | File and Git collectors report `{available:false, reason}` to skip. Timestamps, `collectModuleDigests` over `SourceInventory` or `captureSourceInventory`, `computeChangeDigest`. Both test collectors share `readTestEvidenceRecord`. |
+| `drift-checker.ts` | Pure `runChecks` (23 checks). WARN only for artifact language, spec counters, language policy drift and unsupported module paths. Gates and drift share `evaluateChangeTestEvidence`. |
 | `drift-assessment.ts` | `assessCurrentDrift` observes bytes, membership, config and all shipped-skill roots (even absent ones). In `.prospec/changes/`, archive collectors share `ArchiveInputSet` for the four core files and skip rejected entries. Other roots retain normal link handling. Recheck both before writes. `assessCurrentTestEvidence` rechecks one change’s config, command, metadata, draft and snapshot without collectors or suite |
-| `test-runner.ts` | The one `shell: false` command runner: `check --record-tests` (the fact `test-provenance` grades) and `prospec exclusive`; `DEFAULT_TEST_TIMEOUT_MS` unless given a cap |
+| `test-runner.ts` | `shell: false` for test recording and `prospec exclusive`. Cap defaults to `DEFAULT_TEST_TIMEOUT_MS`. |
 | `constitution-parser.ts` | `## Principles` rule inventory + RFC-2119 severities + `stations:` (cut out before `check:`/`covers:`, `null` = undeclared); `locateConstitutionRules` is the one section/rule-block walk the station slicer shares |
 | `source-digest.ts` | Pure: `moduleSourceDigest` (versioned, length-prefixed, path-ordered) and `isCurrentDigestFormat` |
-| `generated-artifacts.ts` | `BUNDLED_TEMPLATES_SOURCE`, the templates bundler's output location — single-sourced with `scripts/bundle-templates.ts`, its only consumer |
+| `generated-artifacts.ts` | `BUNDLED_TEMPLATES_SOURCE` for scripts/bundle-templates.ts |
 
 ## Public API
 
@@ -35,7 +35,8 @@
 
 ## Pitfalls
 
-- `computeEvidenceStates` retains the full snapshot. Default tests share it. Knowledge exclusion binds raw config and command to `test-inputs-v1`. Change mode uses `forChange(name, related_modules)` over merge-base diff, modules and dependencies. Git matches nested checkout roots in temporary indexes. `scope_digest` binds declarations, members and links. Hash contents and config per kind, plus command for tests. No fallback.
+- Default tests share the full snapshot. Knowledge exclusion binds config and command to `test-inputs-v1`. Change scope combines merge-base diff, modules and dependencies via `forChange`. Git matches nested roots in temporary indexes. Bind declarations, members, links, bytes and config, plus command for tests.
+- Named archive can supply `merged-evidence.ts` projections independently for review and full tests. Check bindings and first-parent chains. `git-tree-inputs.ts` isolates indexes and checks spelling, attribute blobs and external checkout rules. Use `gitConfigEnv` for effective Git settings. Compare the feature parent, merge result and live selection including new diff paths. Keep ordinary inputs on any uncertainty. Recheck anchors and the original gates before transfer.
 
 - Drift findings are codepoint-sorted (`localeCompare` breaks byte-identity, tie-breaks included); an unavailable source → `skipped`, never a vacuous pass (`import-direction`: JS/TS ESM only). Import files come from the snapshot's inventory via `inventoryFileSource` and one shared `createProjectFileSelector` per run; without an inventory the collector captures one. Index members only, sensitive/config exclusions applied, literal project-root paths skipped. Sparse/unmerged/non-UTF-8 inventory makes the source unavailable. canonical-doc-drift never throws (per-doc try/skip; an absent doc is skipped).
 - `collectReqDefinitions` derives its id set from `indexSpec` ([Spec Reading](./spec-reading.md)) — the same index the REQ-scoped read serves — so what counts as a definition cannot change for one and not the other. Consequence: a REQ heading inside a fenced EXAMPLE is no longer a definition, which is why a mention of one is a dangling reference.
