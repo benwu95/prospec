@@ -82,6 +82,7 @@ so that "review must precede verify" turns from process prose into a machine-che
 - WHEN recording a fresh baseline, THEN require implemented or verified, no pending escalation, and the latest accepted review merge with PASS matching the review.md receipt and artifact digest. Require its review input digest over the configured review snapshot and delta identity to match. Missing or changed proof does not mint a baseline.
 - WHEN merging a review, THEN include the review inputs in attempt identity and retain their digest on acceptance where provable. Preserve old metadata readability and require a new merge for a new stamp when proof is absent.
 - WHEN change scope applies, THEN bind merge acceptance and recording to the same target review identity under REQ-LIB-120 plus the existing separate delta observation. Recheck the selection and captured inputs before publishing. Do not use the test digest as review proof.
+- WHEN recording opted-in review proof under REQ-TYPES-123, THEN bind it to the accepted review provenance in the same metadata update and recheck the capture before publication.
 
 #### REQ-CLI-012: prospec check --record-review flag
 `prospec check` adds `--record-review` (records the review baseline then exits) and `--change <name>` (targets record-review when multiple changes run in parallel), alongside `--json`/`--strict`/`--init-ci`; it also adds `--graded-by <fresh-subagent|in-session>` (validated against the two-value enum) which, with `--record-review`, records the review convergence's grading context into `review_provenance.graded_by`; when the flags are absent, behavior is completely identical to the current one.
@@ -113,6 +114,7 @@ Existing check, verify, archive and status output explains evidence scope, actua
 - WHEN the setting is absent, THEN preserve existing output. In both public documentation languages and shipped guidance explain the opt-in prerequisites, shared working-tree diff, dependency risk, scope changes, certified full-run reuse and independent CI requirement.
 
 #### REQ-LIB-120: Change-scoped review and test inputs
+When ordinary scope changes, fresh evidence remains necessary for ordinary assessments. Only archive can additionally request the separate equivalence assessment of REQ-LIB-122.
 The change policy projects review and test fingerprints from the same validated repository capture, preserving the full capture for independent checks. The project accepts responsibility for declaring shared inputs and running full pre-merge CI.
 - WHEN selecting paths, THEN use the project-relative Git working-tree diff against the unique merge base of HEAD and the configured ref, including deletions and both sides of renames with rename detection off. Apply the existing evidence bookkeeping exclusions. All changes in the worktree share this diff.
 - WHEN adding module inputs, THEN union the target's explicitly declared module paths with the diff and configured dependency files, using the module path classifier over the original declarations and Git for supported globs. Use effective index members without Knowledge-specific exclusions. An explicit empty module list needs no map.
