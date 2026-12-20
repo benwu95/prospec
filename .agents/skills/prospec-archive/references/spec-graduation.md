@@ -4,6 +4,12 @@
 
 ---
 
+## Batch graduation and recovery
+
+Join exceptions by change → Feature → REQ. Compare preview and results. Check semantic overlaps and quick impacts against the diff.
+
+Retry only safe unpublished items by name after a new preview. Skip completed items. Resume published work by original archiveIdentity at its unfinished step. Never replay transfer. Inspect history and shared sync failures first. Stop uncertain items.
+
 ## The Five CLI Worklists
 
 ### 1. Graduation Worklist (`pendingConvergence`)

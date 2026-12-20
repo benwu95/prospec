@@ -228,6 +228,7 @@ Entry Points, Dependencies, and Config Files have no per-language override — t
 | `prospec change auto-draft [options]` | Scaffold fix changes from drift findings (or an explicit `--target`) without hand-copying the report |
 | `prospec spec show <feature> [options]` | Read-only targeted REQ or Story slice from Feature Specs for token efficiency |
 | `prospec constitution show --station <s> \| --rule <name>` | Read-only Constitution slice for one station (from the rules' `stations:` declarations), or one rule; fails open to the whole file |
+| `prospec archive --pending --dry-run` | Preview all verified changes, blockers and the distinct count with stale evidence. |
 | `prospec archive <name...> [--dry-run]` | Archive verified changes: move directory, generate summary, and mechanically sync specs |
 | `prospec archive finalize <name> [--bundle <identity>] [--dry-run]` | Post-archive finalization: copy final summary to audit trail, reconcile spec counters and refresh the product Feature Map |
 | `prospec history paths [--json]` | Read-only source and canonical history roots |
@@ -325,6 +326,14 @@ Review preserves artifact→metadata ordering; verify preserves metadata→evide
     - **Fail-open**: with no `## Principles`, no `stations:` declaration, or no rule for the station, stdout is the whole file byte-for-byte, stderr carries one `WARN` naming the reason, and the exit is 0 — the output is never empty. As in every formatter, CR and other control bytes are stripped, so a CRLF file is not byte-identical.
     - Nothing is added to stdout (no trailing newline); stderr names how many undeclared rules a slice kept and ends with `tokens: slice <n> / full <m> (estimateTokens)` (`tokens: full <m>` on fail-open). An unknown station or rule exits 1 listing the valid names.
     - Measured with that `tokens:` line on this repository (2026-09-27): the Constitution is 3,949 tokens; the story / plan / tasks / review slices are 1,797 / 1,627 / 1,649 / 1,627.
+
+- **`prospec archive --pending --dry-run`**
+  - A normal S/A `verify record` points here. `status --json` exposes `verifiedCount` and each verified change's `archiveWaitDays` in UTC calendar days since its latest S/A, or `null` for a missing, invalid or future date.
+  - This read-only local preview rejects names, `--allow-incomplete` and `finalize`. An empty set reports zero. Blockers cause exit 1. Confirmed review, test or delta baseline mismatches count once per change. Missing or unprovable evidence and failed tests alone do not count as stale.
+  - Archive requires readable regular files for `metadata.yaml`, `proposal.md`, `delta-spec.md` and `tasks.md` when present. Scale-specific omissions remain valid. Replace any symlink at these paths before retrying. Pending discovery excludes changes whose metadata cannot establish `verified` status. Name the change in a dry run for the diagnostic. Attachment symlinks are copied verbatim.
+  - In a quick proposal, put one declaration per line under `## Spec Impact`, for example `- MODIFIED REQ-CLI-001` or `- REQ-CLI-002 + ADDED`. The CLI reads a leading declaration in either order. Check free-form prose and semantic overlaps manually.
+  - Resolve overlapping REQs in delta routes or quick Spec Impact before selection. Confirm names and run `prospec archive a b`. The CLI preflights the named set and rechecks each target before writing. Earlier writes can stale later evidence. Retain the results for review by change, Feature and REQ.
+  - Inspect history and shared sync failures before retrying. Retry only safe unpublished items by name. Resume published items from the original bundle and complete summary and semantic review before each `prospec archive finalize <name> --bundle <identity>`. Stop when progress is uncertain.
 
 - **`prospec archive <name...> [--dry-run]`**
   - **Purpose**: Archive a `verified` change. For legacy records, `--allow-incomplete` waives only `metadata-completeness`. A pending escalation or a latest grade of B, C or D still blocks archive.

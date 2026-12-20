@@ -87,12 +87,20 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
 
   console.log(pc.bold('In-progress changes (deterministic routing from _status-lifecycle.md)'));
 
+  if (report.verifiedCount) {
+    console.log(`${report.verifiedCount} verified — preview with prospec archive --pending --dry-run`);
+  }
+
   for (const change of report.changes) {
     console.log('');
     console.log(
       `${pc.green('●')} ${sanitizeTerminal(change.name)}  ${pc.dim(`[${change.scale}]`)}`,
     );
     console.log(`  status:  ${pc.cyan(change.status)} (completed station: ${change.current})`);
+    if (change.archiveWaitDays !== undefined) {
+      const days = change.archiveWaitDays;
+      console.log(`  archive wait: ${days === null ? 'unknown' : `${days} UTC day${days === 1 ? '' : 's'}`}`);
+    }
     if (change.review) {
       const history = change.review.rounds.map(describeReviewRound);
       console.log(`  review:  prefix=${change.review.fullLensRounds}${history.length ? ' · ' + history.join(' · ') : ''}`);

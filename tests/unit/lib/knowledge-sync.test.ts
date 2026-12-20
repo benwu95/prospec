@@ -245,6 +245,13 @@ describe('findUnsyncedModules', () => {
     }
   });
 
+  it('uses the archive delta and never falls back to a later disk version for missing inputs', async () => {
+    vol.fromJSON({ [`${CHANGE}/delta-spec.md`]: delta({ ADDED: [req('REQ-LIB-01')] }) });
+    const inputs = { 'delta-spec.md': Buffer.from(delta({ ADDED: [req('REQ-LIB-02')] })) };
+    expect((await findUnsyncedModules(CHANGE, meta(), CWD, null, inputs)).malformedIds).toEqual(['REQ-LIB-02']);
+    expect((await findUnsyncedModules(CHANGE, meta(), CWD, null, {})).malformedIds).toEqual([]);
+  });
+
   it('retains unspecified scope without a module map and still checks malformed delta ids', async () => {
     vol.fromJSON({ [`${CHANGE}/delta-spec.md`]: delta({ ADDED: [req('REQ-LIB-01')] }) });
     expect(await findUnsyncedModules(CHANGE, meta(), CWD, null)).toEqual({

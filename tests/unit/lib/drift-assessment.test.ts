@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { readArchiveSet } from '../../../src/lib/archive-inputs.js';
+import { renameSync, symlinkSync, chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -11,10 +12,11 @@ import { DRIFT_CHECK_IDS } from '../../../src/types/drift-report.js';
 import { ConfigInvalid } from '../../../src/types/errors.js';
 import { REVIEW_MERGE_TEST_EVIDENCE_POLICY } from '../../../src/types/station.js';
 const gitCalls = vi.hoisted(() => ({ count: 0, exclusions: 0, logOne: 0, recording: 0, updateIndex: 0, adds: 0, failConfig: false, addAfterListing: false, observedAddition: false, addOnStatus: 0, statusCount: 0, spawns: 0 }));
-const configRace = vi.hoisted(() => ({ onFirstConfigRead: null as (() => void) | null, onFirstMetadataRead: null as (() => void) | null }));
+const configRace = vi.hoisted(() => ({ observed: [] as string[], onFirstConfigRead: null as (() => void) | null, onFirstMetadataRead: null as (() => void) | null }));
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof import('node:fs')>();
   return { ...actual, readFileSync: ((p: unknown, ...rest: unknown[]) => {
+    if (String(p).includes('/.prospec/changes/')) configRace.observed.push(String(p));
     const out = (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
     if (configRace.onFirstConfigRead && String(p).endsWith('.prospec.yaml')) {
       const hook = configRace.onFirstConfigRead; configRace.onFirstConfigRead = null; hook();
@@ -68,6 +70,59 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('current assessment', () => {
+  it.each(['proposal.md', 'tasks.md', 'metadata.yaml', 'delta-spec.md'])('isolates unsafe sibling %s throughout archive collection and recheck', async file => {
+    const dir = path.join(root, '.prospec/changes/y');
+    if (file !== 'metadata.yaml') write('.prospec/changes/y/metadata.yaml', 'name: y\nstatus: verified\n');
+    write('outside.txt', 'not an archive input');
+    mkdirSync(dir, { recursive: true });
+    const link = path.join(dir, file);
+    symlinkSync(path.join(root, 'outside.txt'), link);
+    configRace.observed.length = 0;
+    const a = await assessCurrentDrift(root, readArchiveSet(root));
+    expect(a.recheck()).toBe(true);
+    expect(configRace.observed).not.toContain(link);
+    write('outside.txt', 'ignored change');
+    expect(a.recheck()).toBe(true);
+    write('.prospec/changes/x/tasks.md', '- [x] T1 complete');
+    expect(a.recheck()).toBe(false);
+  });
+
+  it.each(['changes root', 'attachment'])('does not observe rejected core bytes via a linked %s', async kind => {
+    const changes = path.join(root, '.prospec/changes');
+    write('.prospec/changes/y/metadata.yaml', 'status: verified\n');
+    write('.prospec/private', 'before');
+    symlinkSync('../../private', path.join(changes, 'y/tasks.md'));
+    if (kind === 'changes root') {
+      renameSync(changes, changes + '-real');
+      symlinkSync('changes-real', changes, 'dir');
+    } else {
+      symlinkSync('../y/tasks.md', path.join(changes, 'x/attachment'));
+    }
+    const assessment = await assessCurrentDrift(root, readArchiveSet(root));
+    expect(assessment.recheck()).toBe(true);
+    write('.prospec/private', 'after');
+    expect(assessment.recheck()).toBe(true);
+    write('.prospec/changes/x/attachment-data', 'new');
+    expect(assessment.recheck()).toBe(false);
+  });
+
+  it('still observes ordinary document links outside archive inputs', async () => {
+    write('.prospec/document', 'original');
+    mkdirSync(path.join(root, 'prospec'));
+    symlinkSync('../.prospec/document', path.join(root, 'prospec/document'));
+    const assessment = await assessCurrentDrift(root, readArchiveSet(root));
+    expect(assessment.recheck()).toBe(true);
+    write('.prospec/document', 'changed');
+    expect(assessment.recheck()).toBe(false);
+  });
+
+  it('does not certify an archive view after its inputs change', async () => {
+    const inputs = readArchiveSet(root);
+    write('.prospec/changes/x/tasks.md', '- [x] T1 complete');
+    const a = await assessCurrentDrift(root, inputs);
+    expect(a.recheck()).toBe(false);
+  });
+
   it('collects the full existing registry without writes', async () => {
     const before = readFileSync(path.join(root, '.prospec/changes/x/metadata.yaml'));
     const a = await assessCurrentDrift(root);

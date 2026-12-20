@@ -12,6 +12,7 @@ import { resolveLogLevel } from '../log-level.js';
  *
  * Usage:
  *   prospec archive <name...> [--dry-run]
+ *   prospec archive --pending --dry-run
  *
  * Deterministic archive mutations (REQ-CLI-024): move the change bundle to
  * `.prospec/archive/{date}-{name}/`, generate the summary scaffold, sync
@@ -23,20 +24,26 @@ export function registerArchiveCommand(program: Command): void {
   const archive = program
     .command('archive')
     .description("Archive verified changes: move to .prospec/archive/, sync Feature Specs, sync product.md's Feature Map + feature-map.yaml")
-    .argument('<names...>', 'change name(s) under .prospec/changes/ to archive')
+    .argument('[names...]', 'change name(s) required for archive execution')
+    .option('--pending', 'preview all verified changes (requires --dry-run, no names or --allow-incomplete)')
     .option('--dry-run', 'compute and print every planned mutation without writing anything')
     .option(
       '--allow-incomplete',
       'exempt the metadata-completeness Entry-Gate condition only (for a pre-schema record); pending escalations and known grades below A still block archive',
     )
-    .action(async (names: string[], opts: { dryRun?: boolean; allowIncomplete?: boolean }) => {
+    .action(async (names: string[], opts: { pending?: boolean; dryRun?: boolean; allowIncomplete?: boolean }) => {
       const globalOpts = program.opts<GlobalOptions>();
       const logLevel = resolveLogLevel(globalOpts);
+
+      if (opts.pending ? (!opts.dryRun || names.length || opts.allowIncomplete) : !names.length) {
+        archive.error('Provide change names or use archive --pending --dry-run without names or --allow-incomplete');
+      }
 
       try {
         const { execute } = await import('../../services/archive.service.js');
         const result = await execute({
           names,
+          pending: opts.pending,
           dryRun: opts.dryRun ?? false,
           allowIncomplete: opts.allowIncomplete ?? false,
         });
@@ -47,6 +54,7 @@ export function registerArchiveCommand(program: Command): void {
         // is to answer "would this run be clean?", and a preview that exits 0 on a
         // run that will refuse answers it wrong (REQ-CLI-034).
         const unhonored =
+          result.batch?.syncError !== undefined ||
           result.refused.length > 0 ||
           result.notFound.length > 0 ||
           result.skipped.length > 0 ||
@@ -75,9 +83,10 @@ export function registerArchiveCommand(program: Command): void {
     .action(async function (this: Command, name: string) {
       const globalOpts = program.opts<GlobalOptions>();
       const logLevel = resolveLogLevel(globalOpts);
+      const { dryRun, bundle, pending } = this.optsWithGlobals<{ dryRun?: boolean; bundle?: string; pending?: boolean }>();
+      if (pending) this.error('archive finalize does not accept --pending');
       try {
         const { executeFinalize } = await import('../../services/archive.service.js');
-        const { dryRun, bundle } = this.optsWithGlobals<{ dryRun?: boolean; bundle?: string }>();
         const result = await executeFinalize({ name, bundle, dryRun: dryRun ?? false });
         formatArchiveFinalizeOutput(result, logLevel);
       } catch (err) {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
-import { vol } from 'memfs';
+import { fs as memfs, vol } from 'memfs';
 import {
   scanChanges,
   filterByStatus,
@@ -1883,7 +1883,7 @@ describe('scanChanges error and edge branches', () => {
     vol.fromJSON({
       '/project/.prospec/changes/feat/metadata.yaml': 'status: verified\n',
     });
-    vi.spyOn(fs.promises, 'readdir').mockRejectedValue(new Error('EACCES denied'));
+    vi.spyOn(memfs, 'readdirSync').mockImplementationOnce(() => { throw new Error('EACCES denied'); });
 
     const err = await scanChanges('/project').catch((e) => e);
     expect(err).toBeInstanceOf(ScanError);
@@ -1895,7 +1895,7 @@ describe('scanChanges error and edge branches', () => {
     vol.fromJSON({
       '/project/.prospec/changes/feat/metadata.yaml': 'status: verified\n',
     });
-    vi.spyOn(fs.promises, 'readdir').mockRejectedValueOnce('boom-string');
+    vi.spyOn(memfs, 'readdirSync').mockImplementationOnce(() => { throw 'boom-string'; });
 
     await expect(scanChanges('/project')).rejects.toThrow(/boom-string/);
   });

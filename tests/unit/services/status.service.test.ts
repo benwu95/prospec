@@ -96,6 +96,29 @@ it('labels unsupported records without echoing their fields or inferring freshne
   expect(vol.readFileSync(file, 'utf8')).toBe(before);
 });
 
+it('counts verified changes and measures UTC days from the latest graduating grade', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date('2026-03-02T23:59:00Z'));
+    const entry = (date: string, grade = 'S') =>
+      `  - { skill: prospec-verify, date: "${date}", result: PASS, warnings: [], grade: ${grade} }\n`;
+    const rows = {
+      a: entry('2026-01-01') + entry('2026-02-28', 'A') + entry('2026-03-01', 'B'),
+      b: entry('2026-02-31'), c: entry('2026-03-03'), d: '', e: entry('2026-03-02'), f: '',
+    };
+    vol.fromJSON(Object.fromEntries(Object.entries(rows).map(([name, log]) => [
+      `${CWD}/.prospec/changes/${name}/metadata.yaml`,
+      metadataYaml({ name, status: name === 'f' ? 'story' : 'verified', extra: log && 'quality_log:\n' + log }),
+    ])));
+    const report = await execute({ cwd: CWD });
+    expect(report.errors).toEqual([]);
+    expect(report.verifiedCount).toBe(5);
+    expect(report.changes.map(change => change.archiveWaitDays)).toStrictEqual([2, null, null, null, 0, undefined]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('status.service — clean states', () => {
   it('reports clean when .prospec/changes/ does not exist', async () => {
     vol.fromJSON({ [`${CWD}/.prospec.yaml`]: 'project:\n  name: test\n' });

@@ -1,3 +1,4 @@
+import type { ArchiveInputs } from './archive-inputs.js';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -324,11 +325,12 @@ export async function findUnsyncedModules(
   metadata: KnowledgeSyncMetadata,
   cwd: string,
   config: ProspecConfig | null,
+  archive?: ArchiveInputs,
 ): Promise<KnowledgeSyncGaps> {
   const { knowledgePath, specsPath } = config
     ? resolveBasePaths(config, cwd)
     : { knowledgePath: path.resolve(cwd, 'prospec/ai-knowledge'), specsPath: path.resolve(cwd, 'prospec/specs') };
-  const delta = await readFileIfExists(path.join(changeDir, 'delta-spec.md'));
+  const delta = archive ? archive['delta-spec.md']?.toString('utf8') ?? '' : await readFileIfExists(path.join(changeDir, 'delta-spec.md'));
   const { affected, deltaSourced, malformedIds, moduleMapUnreadable } = affectedModules(
     knowledgePath, metadata.related_modules ?? [], delta ?? '', !!delta && isProvenBackfill(changeDir, metadata.scale),
   );

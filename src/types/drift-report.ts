@@ -289,6 +289,7 @@ export const DriftFindingSchema = z.object({
   detail: z.string().min(1),
   /** knowledge-size findings only — structured facts behind `detail` (additive, optional). */
   knowledge_size: KnowledgeSizeFindingSchema.optional(),
+  evidence_stale: z.literal(true).optional(),
   ratchet_unresolvable: z.object({ cause: KnowledgeSizeRatchetCauseSchema }).optional(),
 });
 

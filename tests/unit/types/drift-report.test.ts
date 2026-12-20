@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DRIFT_CHECK_IDS, DriftReportSchema } from '../../../src/types/drift-report.js';
+import { DRIFT_CHECK_IDS, DriftFindingSchema, DriftReportSchema } from '../../../src/types/drift-report.js';
 
 /**
  * The version-controlled ordered baseline of every check id. Growth is
@@ -46,6 +46,13 @@ const baseReport = {
   semantic: { status: 'not-checked' as const },
   summary: { fail_count: 0, warn_count: 0, skipped_count: 0 },
 };
+
+it('preserves a confirmed evidence mismatch without requiring it from older reports', () => {
+  const finding = { check: 'test-provenance', severity: 'fail', source_path: 'metadata.yaml', detail: 'mismatch' };
+  expect(DriftFindingSchema.parse(finding)).toEqual(finding);
+  const stale = { ...finding, evidence_stale: true };
+  expect(DriftFindingSchema.parse(stale)).toEqual(stale);
+});
 
 describe('DriftReportSchema', () => {
   it('accepts a well-formed all-pass report', () => {

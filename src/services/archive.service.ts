@@ -18,10 +18,12 @@ import { readConfig, resolveBasePaths, resolveMaxStationRetries } from '../lib/c
 import { parseYaml, stringifyYaml } from '../lib/yaml-utils.js';
 import { parseTaskLine } from '../lib/task-markers.js';
 import { isArchivedSpec, isSafeResourceName, loadModuleMap, loadFeatureSpecContent, readFeatureSpec, resolveContainedTarget } from '../lib/knowledge-reader.js';
+import { readArchiveSet, requireArchiveInputs, sameArchiveInputs, type ArchiveInputs, type ArchiveInputSet } from '../lib/archive-inputs.js';
 import { reqIdToPrefix } from '../lib/drift-sources.js';
 import { findUnsyncedModules } from '../lib/knowledge-sync.js';
+import { adjudicateChangeCheck } from '../lib/change-gate.js';
 import { evaluateArchiveEntryGate } from '../lib/archive-gate.js';
-import { matchReqHeading, readSpecCounters, indexSpec, hasChangeHistorySection, locateSpecSections, parseSpecSlices, type SpecContent, type SpecIndex } from '../lib/spec-headings.js';
+import { REQ_ID_SOURCE, matchReqHeading, readSpecCounters, indexSpec, hasChangeHistorySection, locateSpecSections, parseSpecSlices, type SpecContent, type SpecIndex } from '../lib/spec-headings.js';
 import { hasUnclosedFence, withoutFencedBlocks } from '../lib/markdown-fences.js';
 import { constitutionFallbackModuleMap } from '../lib/drift-checker.js';
 import { renderTemplate } from '../lib/template.js';
@@ -68,11 +70,12 @@ import { HistoryError, PrerequisiteError } from '../types/errors.js';
 import type { ModuleMap } from '../types/module-map.js';
 import type { FeatureEntry } from '../types/feature-map.js';
 import { formatWorkflowReason } from '../types/status.js';
-import { ScanError, WriteError } from '../types/errors.js';
+import { WriteError } from '../types/errors.js';
 
 // --- Interfaces ---
 
 export interface ArchiveOptions {
+  pending?: boolean;
   /** Filter changes by this status (default: 'verified') */
   status?: ChangeStatus;
   /** Specific change names to archive (if empty, archive all matching) */
@@ -92,7 +95,23 @@ export interface ChangeEntry {
   status: string;
 }
 
+interface BatchTarget {
+  reqId: string;
+  feature?: string;
+  source: 'delta-spec' | 'Spec Impact';
+}
+
+interface BatchItem {
+  name: string;
+  requirements: BatchTarget[];
+  state: 'ready' | 'blocked' | 'published';
+  identity?: string;
+  changed?: boolean;
+  stale?: boolean;
+}
+
 export interface ArchiveResult {
+  batch?: { total: number; blocked: number; stale: number; items: BatchItem[]; syncError?: string };
   evidenceScopes?: Record<string, EvidenceScope>;
   archived: ArchivedChange[];
   skipped: string[];
@@ -316,44 +335,21 @@ export interface SpecSyncResult {
 /**
  * Scan .prospec/changes/ for all change directories with metadata.yaml.
  */
-export async function scanChanges(cwd: string): Promise<ChangeEntry[]> {
-  const changesDir = path.join(cwd, '.prospec', 'changes');
-
-  if (!fs.existsSync(changesDir)) {
-    return [];
-  }
-
-  let entries: string[];
-  try {
-    entries = await fs.promises.readdir(changesDir);
-  } catch (err) {
-    throw new ScanError(changesDir, err instanceof Error ? err.message : String(err));
-  }
-
+export async function scanChanges(cwd: string, archive = readArchiveSet(cwd)): Promise<ChangeEntry[]> {
   const changes: ChangeEntry[] = [];
-
-  for (const entry of entries) {
-    const changeDir = path.join(changesDir, entry);
+  for (const [entry, result] of archive) {
+    const changeDir = path.join(cwd, '.prospec', 'changes', entry);
     const metadataPath = path.join(changeDir, 'metadata.yaml');
-
-    // Skip non-directories
-    const stat = await fs.promises.stat(changeDir).catch(() => null);
-    if (!stat?.isDirectory()) continue;
-
-    // Skip directories without metadata.yaml
-    if (!fs.existsSync(metadataPath)) continue;
-
-    // Discovery pass over EVERY change directory — deliberately lenient, like
-    // the drift collectors. Enforcing the schema here would let one malformed
-    // sibling hide every archivable change.
+    const bytes = result.ok ? result.inputs['metadata.yaml'] : result.metadata;
+    if (!bytes) continue;
     try {
-      const content = await fs.promises.readFile(metadataPath, 'utf-8');
+      const content = bytes.toString('utf8');
       const metadata = parseYaml<Record<string, unknown>>(content, metadataPath);
       changes.push({
         name: entry,
         dir: changeDir,
         metadata,
-        status: String(metadata.status ?? 'unknown'),
+        status: typeof metadata.status === 'string' ? metadata.status : 'unknown',
       });
     } catch {
       // Skip changes with unparseable metadata
@@ -394,11 +390,11 @@ export async function moveToArchive(
  * A recommendation alone cannot establish a human decision. Legacy archives may
  * predate the metadata schema, so retain their lenient sign-off reader.
  */
-function resolvePlanDecisionLine(meta: Record<string, unknown>, archiveDir: string, history: EscalationHistory): string | undefined {
+function resolvePlanDecisionLine(meta: Record<string, unknown>, archiveDir: string, history: EscalationHistory, inputs: ArchiveInputs): string | undefined {
   if (meta.plan_directions !== undefined) {
     const parsed = ChangeMetadataSchema.safeParse(meta);
     if (!parsed.success) return undefined;
-    const { assessment } = capturePlanDirection(archiveDir, parsed.data, false, history);
+    const { assessment } = capturePlanDirection(archiveDir, parsed.data, false, history, false, inputs);
     if (assessment.state === 'complete' && assessment.selection) return `${assessment.selection} (graded_by: human)`;
     if (assessment.state !== 'unneeded') return undefined;
   }
@@ -435,23 +431,16 @@ export async function generateSummary(
   changeName: string,
   createdDate: string,
   maxStationRetries: number,
+  inputs = requireArchiveInputs(archiveDir),
 ): Promise<{ content: string; affectedModules: string[] }> {
-  // Read proposal.md for User Story
-  const proposalPath = path.join(archiveDir, 'proposal.md');
-  let userStory = 'N/A';
-  if (fs.existsSync(proposalPath)) {
-    const proposalContent = await fs.promises.readFile(proposalPath, 'utf-8');
-    userStory = extractUserStory(proposalContent);
-  }
-
-  // Read delta-spec.md for REQ IDs and affected modules
-  const deltaSpecPath = path.join(archiveDir, 'delta-spec.md');
+  const proposal = inputs['proposal.md'];
+  const userStory = proposal ? extractUserStory(proposal.toString('utf8')) : 'N/A';
   let reqTable = 'No delta-spec.md found.';
   let moduleTable = 'No delta-spec.md found.';
   const affectedModules: string[] = [];
 
-  if (fs.existsSync(deltaSpecPath)) {
-    const deltaContent = await fs.promises.readFile(deltaSpecPath, 'utf-8');
+  if (inputs['delta-spec.md']) {
+    const deltaContent = inputs['delta-spec.md'].toString('utf8');
     const reqs = extractRequirements(deltaContent);
     const modules = extractAffectedModules(deltaContent);
     affectedModules.push(...modules.map((m) => m.name));
@@ -467,23 +456,16 @@ export async function generateSummary(
     }
   }
 
-  // Read tasks.md for completion stats
-  const tasksPath = path.join(archiveDir, 'tasks.md');
-  let taskStats = 'N/A';
-  if (fs.existsSync(tasksPath)) {
-    const tasksContent = await fs.promises.readFile(tasksPath, 'utf-8');
-    taskStats = calculateTaskStats(tasksContent);
-  }
-
-  // Read metadata for quality grade and the external-tracker registration
-  const metadataPath = path.join(archiveDir, 'metadata.yaml');
-  const history = reduceEscalationHistory(readArchivedQualityLog(metadataPath, changeName), maxStationRetries);
+  const tasks = inputs['tasks.md'];
+  const taskStats = tasks ? calculateTaskStats(tasks.toString('utf8')) : 'N/A';
+  const meta = inputs['metadata.yaml']
+    ? parseYaml<Record<string, unknown>>(inputs['metadata.yaml'].toString('utf8'), path.join(archiveDir, 'metadata.yaml'))
+    : undefined;
+  const history = reduceEscalationHistory(parseArchivedQualityLog(meta?.quality_log, changeName), maxStationRetries);
   let qualityGrade = 'Unverified';
   let issue: string | undefined;
   let planDecision: string | undefined;
-  if (fs.existsSync(metadataPath)) {
-    const metaContent = await fs.promises.readFile(metadataPath, 'utf-8');
-    const meta = parseYaml<Record<string, unknown>>(metaContent, metadataPath);
+  if (meta) {
     if (meta.quality_grade) {
       qualityGrade = String(meta.quality_grade);
     }
@@ -493,7 +475,7 @@ export async function generateSummary(
     // `- **Quality Grade**:` row below the real one. It also absorbs the lenient
     // read here (a non-string value reads as nothing registered).
     issue = normalizeIssueRef(meta.issue);
-    planDecision = resolvePlanDecisionLine(meta, archiveDir, history);
+    planDecision = resolvePlanDecisionLine(meta, archiveDir, history, inputs);
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -535,11 +517,9 @@ ${reqTable}
  * so the dry-run prediction must consult THIS, not the returned file list —
  * an all-unsafe-slug delta-spec writes no spec file yet still creates the dir.
  */
-async function readFeatureRoutes(artifactsDir: string): Promise<FeatureRoute[]> {
-  const deltaSpecPath = path.join(artifactsDir, 'delta-spec.md');
-  if (!fs.existsSync(deltaSpecPath)) return [];
-  const deltaContent = await fs.promises.readFile(deltaSpecPath, 'utf-8');
-  return extractFeatureRoutes(deltaContent);
+function readFeatureRoutes(inputs: ArchiveInputs, targets?: BatchTarget[]): FeatureRoute[] {
+  const delta = inputs['delta-spec.md'];
+  return delta ? extractFeatureRoutes(delta.toString('utf8'), targets) : [];
 }
 
 function determineTargetSlice(route: FeatureRoute, specIndex: SpecIndex): string | null {
@@ -593,8 +573,9 @@ export async function syncToFeatureSpecs(
    */
   changeName: string,
   dryRun = false,
+  inputs = requireArchiveInputs(archiveDir),
 ): Promise<SpecSyncResult> {
-  const routes = await readFeatureRoutes(archiveDir);
+  const routes = readFeatureRoutes(inputs);
   if (routes.length === 0) {
     return {
       files: [],
@@ -1410,6 +1391,95 @@ export async function syncFeatureMap(
   return featureMapPath;
 }
 
+const requirementId = new RegExp(`^${REQ_ID_SOURCE}$`);
+
+const impactAction = String.raw`(?:ADDED|ADD|MODIFIED|MODIFY|REMOVED|REMOVE)\b`;
+const impactId = `${REQ_ID_SOURCE}(?![\\w-])`;
+const impactIds = String.raw`${impactId}(?:\s*[,、，/]\s*${impactId})*`;
+const impactSeparator = String.raw`[\s+:：|—–()（）-]+`;
+const impactDeclaration = new RegExp(
+  `^(?:${impactAction}${impactSeparator}(${impactIds})|(${impactIds})${impactSeparator}${impactAction})`, 'i',
+);
+
+const impactStart = new RegExp(`^(?:${impactAction}|REQ-)`, 'i');
+
+function quickImpactIds(line: string): string[] | null {
+  // Only a leading declaration owns targets. Descriptions may cite unrelated requirements.
+  const text = line.trim()
+    .replace(/^(?:[-+*]|\d+[.)]|#{3,6}|\|)\s*/, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`]/g, '');
+  const match = impactDeclaration.exec(text);
+  if (!match) return impactStart.test(text) && /REQ-/i.test(text) ? null : [];
+  return (match[1] ?? match[2]!).split(/\s*[,、，/]\s*/);
+}
+
+function batchTargets(inputs: ArchiveInputs, quick: boolean) {
+  const requirements: BatchTarget[] = [];
+  const problems: string[] = [];
+  const proposal = inputs['proposal.md'];
+  readFeatureRoutes(inputs, requirements);
+  for (const target of requirements) {
+    if (!target.feature || !requirementId.test(target.reqId)) {
+      problems.push(`clarify delta-spec routing for ${target.reqId} before archive`);
+    }
+  }
+  if (quick && proposal) {
+    const source = proposal.toString('utf8').split('\n');
+    const lines = withoutFencedBlocks(source, { htmlComments: true });
+    let ambiguous = hasUnclosedFence(source);
+    let inImpact = false;
+    let declared = false;
+    const ids = new Set<string>();
+    for (const line of lines) {
+      if (/^ {0,3}#{1,2}\s/.test(line)) {
+        inImpact = /^ {0,3}##\s+Spec Impact\s*#*\s*$/i.test(line);
+        declared ||= inImpact;
+      } else if (inImpact) {
+        const targets = quickImpactIds(line);
+        if (!targets) ambiguous = true;
+        else for (const id of targets) ids.add(id);
+      }
+    }
+    if (ambiguous || (declared && !ids.size) || [...ids].some(id => !requirementId.test(id))) {
+      problems.push('clarify the REQ IDs in proposal.md Spec Impact before archive');
+    }
+    for (const reqId of ids) requirements.push({ reqId, source: 'Spec Impact' });
+  }
+  return { requirements, problems };
+}
+
+function inspectBatch(candidates: ChangeEntry[], archive: ArchiveInputSet) {
+  const items = new Map<string, BatchItem>();
+  const problems = new Map<string, string[]>();
+  const unreadable = new Set<string>();
+  const owners = new Map<string, Set<string>>();
+  for (const { name, metadata } of candidates) {
+    const item: BatchItem = { name, requirements: [], state: 'blocked' };
+    items.set(name, item);
+    try {
+      const entry = archive.get(name)!;
+      if (!entry.ok) throw new Error(entry.reason);
+      const targets = batchTargets(entry.inputs, metadata.scale === 'quick');
+      item.requirements = targets.requirements;
+      problems.set(name, targets.problems);
+      for (const { reqId } of item.requirements) {
+        if (!owners.has(reqId)) owners.set(reqId, new Set());
+        owners.get(reqId)!.add(name);
+      }
+    } catch (error) {
+      unreadable.add(name);
+      problems.set(name, [`cannot read archive targets — inspect the source and retry: ${String(error)}`]);
+    }
+  }
+  for (const [id, names] of owners) {
+    if (names.size < 2) continue;
+    const conflict = `resolve overlapping ${id} across ${[...names].join(', ')} before selecting these changes`;
+    for (const name of names) problems.get(name)!.push(conflict);
+  }
+  return { items, problems, unreadable };
+}
+
 /**
  * Main archive execution flow.
  */
@@ -1418,8 +1488,13 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   const targetStatus = options.status ?? 'verified';
   const dryRun = options.dryRun ?? false;
 
+  if (options.pending && (!dryRun || options.names?.length || options.allowIncomplete || targetStatus !== 'verified')) {
+    throw new PrerequisiteError('Invalid pending archive selection', 'Use archive --pending --dry-run alone');
+  }
+
   // 1. Scan all changes
-  const allChanges = await scanChanges(cwd);
+  const archive = readArchiveSet(cwd);
+  const allChanges = await scanChanges(cwd, archive);
 
   // 2. Filter by status
   let candidates = filterByStatus(allChanges, targetStatus);
@@ -1429,9 +1504,12 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   const refused: RefusedChange[] = [];
   const notFound: string[] = [];
   if (options.names && options.names.length > 0) {
-    for (const name of options.names) {
+    for (const name of new Set(options.names)) {
       const found = allChanges.find((c) => c.name === name);
-      if (!found) {
+      const entry = archive.get(name);
+      if (entry && !entry.ok && found?.status !== targetStatus) {
+        refused.push({ name, status: found?.status ?? 'unknown', reason: entry.reason });
+      } else if (!found) {
         // scanChanges silently drops a directory whose metadata.yaml is missing
         // or unparseable — an existing-but-broken target is refused with the
         // real diagnosis, never misreported as nonexistent.
@@ -1440,7 +1518,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
           refused.push({
             name,
             status: 'unknown',
-            reason: 'change directory exists but its metadata.yaml is missing or unparseable',
+            reason: 'change directory exists but its metadata.yaml is missing or unparseable, or the path is unsafe',
           });
         } else {
           notFound.push(name);
@@ -1456,9 +1534,37 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
     candidates = candidates.filter((c) => options.names!.includes(c.name));
   }
 
+  const batch = options.pending || new Set(options.names).size > 1 ? inspectBatch(candidates, archive) : undefined;
+  for (const name of [...notFound, ...refused.map(item => item.name)]) {
+    batch?.items.set(name, { name, state: 'blocked', requirements: [] });
+  }
+
+  const selection = { allChanges, candidates, refused, notFound, batch, archive };
+  const preview = batch && !dryRun ? await archivePass(cwd, { ...options, dryRun: true }, selection) : undefined;
+  return archivePass(cwd, options, selection, preview);
+}
+
+interface ArchiveSelection {
+  archive: ArchiveInputSet;
+  allChanges: ChangeEntry[];
+  candidates: ChangeEntry[];
+  refused: RefusedChange[];
+  notFound: string[];
+  batch?: Awaited<ReturnType<typeof inspectBatch>>;
+}
+
+async function archivePass(
+  cwd: string,
+  options: ArchiveOptions,
+  selection: ArchiveSelection,
+  preview?: ArchiveResult,
+): Promise<ArchiveResult> {
+  const { allChanges, candidates, batch, notFound } = selection;
+  const dryRun = options.dryRun ?? false;
+  const refused = [...(preview?.refused ?? selection.refused)];
   const archived: ArchivedChange[] = [];
-  const skipped: string[] = [];
-  const skippedReasons: Record<string, string> = Object.create(null);
+  const skipped = [...(preview?.skipped ?? [])];
+  const skippedReasons: Record<string, string> = Object.assign(Object.create(null), preview?.skippedReasons);
   const skippedDetails: Record<string, HistoryFailureDetails> = Object.create(null);
   const allAffectedModules = new Set<string>();
   const specFiles: string[] = [];
@@ -1471,6 +1577,11 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
   const missingChangeHistory: MissingChangeHistory[] = [];
   let productSpecDeclined: ProductSpecDecline | null = null;
   let specSyncWouldTouchFeaturesDir = false;
+  if (preview) {
+    droppedBehavior.push(...preview.droppedBehavior);
+    refusedRequirements.push(...preview.refusedRequirements);
+    Object.assign(skippedDetails, preview.skippedDetails);
+  }
 
   // Resolve specsPath from config (non-fatal if config is missing)
   // Feature Specs go to specs/features/ subdirectory
@@ -1506,11 +1617,34 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
     }
   }
 
+  // A preview observes a single repository snapshot. Each actual transfer needs fresh evidence.
+  let previewDrift: Promise<CurrentDriftAssessment> | undefined;
   for (const change of candidates) {
+    const item = batch?.items.get(change.name);
+    if (preview && item?.state !== 'ready') continue;
+    if (item) item.state = 'blocked';
+    const problems = batch?.problems.get(change.name) ?? [];
+    if (batch?.unreadable.has(change.name)) {
+      refused.push({ name: change.name, status: change.status, reason: problems.join('; ') });
+      continue;
+    }
     try {
+      const archive = dryRun ? selection.archive : readArchiveSet(cwd);
+      const selected = selection.archive.get(change.name)!;
+      const entry = archive.get(change.name);
+      if (!selected.ok || !entry?.ok) {
+        const reason = !selected.ok ? selected.reason : entry && !entry.ok ? entry.reason : 'archive inputs changed since selection';
+        refused.push({ name: change.name, status: change.status, reason });
+        continue;
+      }
+      const inputs = entry.inputs;
+      if (!sameArchiveInputs(selected.inputs, inputs)) {
+        refused.push({ name: change.name, status: change.status, reason: 'archive inputs or REQ targets changed after preflight — preview again' });
+        continue;
+      }
       let premise: ReturnType<typeof requirePremise>;
       try {
-        premise = requirePremise(change.dir, cwd);
+        premise = requirePremise(change.dir, cwd, undefined, inputs);
         const log = parseArchivedQualityLog(change.metadata.quality_log, change.name);
         const history = reduceEscalationHistory(log, resolveMaxStationRetries(configObj));
         const reason = archiveRefusal(change.status, history, lastVerifyGrade(log));
@@ -1525,18 +1659,22 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
       }
       const createdDate = String(change.metadata.created ?? change.metadata.created_at ?? 'unknown');
       let assessment: CurrentDriftAssessment;
-      try { assessment = await assessCurrentDrift(cwd); }
+      try {
+        if (batch && dryRun) previewDrift ??= assessCurrentDrift(cwd, archive);
+        assessment = await (previewDrift ?? assessCurrentDrift(cwd, archive));
+      }
       catch (error) {
         refused.push({ name: change.name, status: change.status, reason: `current assessment unavailable: ${error instanceof Error ? error.message : String(error)}` });
         continue;
       }
-      const currentMetadata = fs.readFileSync(path.join(change.dir, 'metadata.yaml'), 'utf8');
-      if (JSON.stringify(parseYaml(currentMetadata)) !== JSON.stringify(change.metadata)) {
-        refused.push({ name: change.name, status: change.status, reason: 'change metadata changed since selection — re-run archive' });
-        continue;
+      let deltaReason: string | undefined;
+      if (item) {
+        for (const check of ['review-provenance', 'test-provenance', 'delta-spec-provenance'] as const) {
+          const verdict = adjudicateChangeCheck(assessment.report, check, change.name);
+          if (check === 'delta-spec-provenance') deltaReason = verdict.findings.map(f => f.detail).join(' / ');
+          if (verdict.findings.some(finding => finding.evidence_stale)) item.stale = true;
+        }
       }
-
-
       // Entry Gate B — refuse a change the drift report says is not archivable,
       // before PREFLIGHT and before anything moves. --dry-run prints the same
       // refusal (this runs regardless of dryRun).
@@ -1550,6 +1688,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         { related_modules: relatedModules, scale },
         cwd,
         configObj,
+        inputs,
       );
       // Adjudicated for THIS change: a sibling's missing evidence never refuses
       // it. A PROVEN backfill (draft present) has no tasks.md by contract, so
@@ -1562,8 +1701,11 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         allowIncomplete,
         taskCompletionApplicable,
       });
-      if (gate.blocked) {
-        refused.push({ name: change.name, status: change.status, reason: gate.reasons.map(formatWorkflowReason).join('; ') });
+      if (gate.blocked || problems.length) {
+        const reasons = gate.reasons.map(reason =>
+          reason.code === 'DELTA_SPEC_STALE' && deltaReason ? deltaReason : formatWorkflowReason(reason),
+        );
+        refused.push({ name: change.name, status: change.status, reason: reasons.join('; ') });
         continue;
       }
 
@@ -1579,7 +1721,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
       // text is left exactly where it is, with its delta-spec still editable and
       // re-running the whole command as its recovery path.
       if (featuresPath) {
-        const preflight = await syncToFeatureSpecs(change.dir, featuresPath, change.name, true);
+        const preflight = await syncToFeatureSpecs(change.dir, featuresPath, change.name, true, inputs);
         if (preflight.refusedRequirements.length > 0 || preflight.droppedBehavior.length > 0) {
           refusedRequirements.push(...preflight.refusedRequirements);
           droppedBehavior.push(...preflight.droppedBehavior);
@@ -1596,7 +1738,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         refused.push({ name: change.name, status: change.status, reason: 'configuration changed during archive — retry with stable inputs' });
         continue;
       }
-      if (!assessment.recheck() || fs.readFileSync(path.join(change.dir, 'metadata.yaml'), 'utf8') !== currentMetadata) {
+      if (!previewDrift && !assessment.recheck()) {
         refused.push({ name: change.name, status: change.status, reason: 'archive inputs changed or are unprovable after preflight — nothing was written' });
         continue;
       }
@@ -1616,6 +1758,8 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
       if (fs.existsSync(archiveDir)) throw new WriteError(archiveDir, 'Archive directory already exists');
       let summaryGenerated = false;
       const prepare = async (artifactsDir: string): Promise<void> => {
+        const prepared = dryRun ? inputs : requireArchiveInputs(artifactsDir);
+        if (!sameArchiveInputs(inputs, prepared)) throw new WriteError(artifactsDir, 'archive inputs changed during transfer');
         // Generate summary
         {
           const { content, affectedModules } = await generateSummary(
@@ -1623,6 +1767,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
             change.name,
             createdDate,
             resolveMaxStationRetries(configObj),
+            prepared,
           );
           const summaryPath = path.join(dryRun ? archiveDir : artifactsDir, 'summary.md');
           if (dryRun) {
@@ -1641,9 +1786,9 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         // Spec writes remain in the executing project.
         if (featuresPath) {
           {
-            const sync = await syncToFeatureSpecs(artifactsDir, featuresPath, change.name, dryRun);
+            const sync = await syncToFeatureSpecs(artifactsDir, featuresPath, change.name, dryRun, prepared);
             if (sync.refusedRequirements.length || sync.droppedBehavior.length) throw new WriteError(featuresPath, 'Spec sync refused after preflight; source artifacts and staged history retained for inspection');
-          const syncedFiles = sync.files;
+            const syncedFiles = sync.files;
             specFiles.push(...syncedFiles);
             pendingConvergence.push(...sync.pendingConvergence);
             droppedBehavior.push(...sync.droppedBehavior);
@@ -1661,7 +1806,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
               }
               // Mirror the real run's ensureDir trigger (routes exist), not its
               // outcome (files written) — see readFeatureRoutes.
-              if ((await readFeatureRoutes(artifactsDir)).length > 0) {
+              if (readFeatureRoutes(prepared).length > 0) {
                 specSyncWouldTouchFeaturesDir = true;
               }
             }
@@ -1677,7 +1822,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         // check, so validating again here would only convert a reportable gap
         // into a silent skip.
         const metadataPath = path.join(artifactsDir, 'metadata.yaml');
-        if (fs.existsSync(metadataPath)) {
+        if (prepared['metadata.yaml']) {
           if (dryRun) {
             planned.push({
               action: 'update',
@@ -1685,7 +1830,7 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
               detail: 'set status: archived + archived_at',
             });
           } else {
-            const metaContent = await fs.promises.readFile(metadataPath, 'utf-8');
+            const metaContent = prepared['metadata.yaml'].toString('utf8');
             const meta = parseYaml<Record<string, unknown>>(metaContent, metadataPath);
             meta.status = 'archived';
             meta.archived_at = new Date().toISOString().slice(0, 10);
@@ -1702,6 +1847,10 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
         await transferBundle({ paths: historyPaths, kind: 'archive', identity: path.basename(archiveDir), changeName: change.name, sourceDir, cleanup: true, prepare });
       }
 
+      if (item) {
+        item.state = dryRun ? 'ready' : 'published';
+        if (!dryRun) item.identity = path.basename(archiveDir);
+      }
       archived.push({
         premise: premise.assessment,
         name: change.name,
@@ -1713,73 +1862,111 @@ export async function execute(options: ArchiveOptions): Promise<ArchiveResult> {
     } catch (err) {
       skipped.push(change.name);
       skippedReasons[change.name] = err instanceof HistoryError ? `${err.message}. ${err.suggestion}` : err instanceof Error ? err.message : String(err);
-      if (err instanceof HistoryError) skippedDetails[change.name] = err.details;
+      if (err instanceof HistoryError) {
+        skippedDetails[change.name] = err.details;
+        if (item && (err.details.phase === 'published' || err.details.phase === 'complete')) {
+          item.state = 'published';
+          item.identity = path.basename(err.details.finalDir);
+        }
+      }
+    } finally {
+      if (preview && item?.state === 'blocked') item.changed = true;
+      if (problems.length) {
+        const refusal = refused.find(entry => entry.name === change.name);
+        if (refusal) refusal.reason = [...problems, refusal.reason].filter(Boolean).join('; ');
+        else skippedReasons[change.name] = [...problems, skippedReasons[change.name]].join('; ');
+      }
     }
   }
 
-  // Sync product.md's Feature Map from Feature Specs (non-fatal). Dry-run cannot
-  // scan the post-sync spec state (nothing was written), so it predicts the ACTION
-  // from the same guards the real run uses, not the bytes. The existence probe IS
-  // knowable up front, though — spec-sync never creates product.md — so the preview
-  // says which of the two very different writes is coming.
-  if (archived.length > 0 && featuresPath && productSpecPath) {
-    if (dryRun) {
-      // Run generateProductSpec's OWN decision (never a second copy of it) against
-      // the state spec-sync WOULD leave on disk: an existing features dir, or the
-      // one the real run creates whenever a delta-spec had routes.
-      const productExists = fs.existsSync(productSpecPath);
-      const featuresWillExist = fs.existsSync(featuresPath) || specSyncWouldTouchFeaturesDir;
-      const declined = productExists
-        ? inspectProductSpecSync(fs.readFileSync(productSpecPath, 'utf-8'), featuresWillExist)
-        : null;
-      if (declined !== null) {
-        // A refusal is a planned NON-mutation: say it here rather than let the
-        // preview imply a write that will not happen.
-        planned.push({ action: 'skip', target: productSpecPath, detail: declined.detail });
-      } else {
-        planned.push({
-          action: 'write',
-          target: productSpecPath,
-          detail: productExists
-            ? 'splice the `## Feature Map` section of product.md — frontmatter (except last_updated) and every section outside it are preserved'
-            : 'bootstrap product.md from the product-spec-format skeleton (no existing file)',
-        });
-      }
-    } else {
-      try {
-        productSpecDeclined = (await generateProductSpec(featuresPath, productSpecPath, projectName))
-          .declined;
-      } catch (error) {
-        throw new WriteError(productSpecPath, `Product spec sync failed after history publication; retained bundles: ${archived.map(change => change.archivePath).join(', ')}; ${String(error)}`);
-      }
+  if (batch && previewDrift && archived.length && !(await previewDrift).recheck()) {
+    for (const item of batch.items.values()) {
+      if (item.state !== 'ready') continue;
+      item.state = 'blocked';
+      refused.push({ name: item.name, status: options.status ?? 'verified', reason: 'archive inputs changed during preview — preview again' });
     }
-    // feature-map.yaml is the sibling feature→module index — same scan point as
-    // product.md, bootstrap-once + no-clobber. Non-fatal, like product.md above.
-    if (knowledgePath) {
-      const featureMapPath = path.join(knowledgePath, 'feature-map.yaml');
+    archived.length = planned.length = specFiles.length = 0;
+    pendingConvergence.length = acknowledgedDrops.length = staleDeclarations.length = missingChangeHistory.length = 0;
+    allAffectedModules.clear();
+  }
+
+  let syncError: string | undefined;
+  try {
+    // Sync product.md's Feature Map from Feature Specs (non-fatal). Dry-run cannot
+    // scan the post-sync spec state (nothing was written), so it predicts the ACTION
+    // from the same guards the real run uses, not the bytes. The existence probe IS
+    // knowable up front, though — spec-sync never creates product.md — so the preview
+    // says which of the two very different writes is coming.
+    if (archived.length > 0 && featuresPath && productSpecPath) {
       if (dryRun) {
-        // syncFeatureMap's no-clobber probe, against the state spec-sync WOULD
-        // leave on disk: an existing dir, or the ensureDir the real run performs
-        // whenever a delta-spec had routes (even all-unsafe-slug ones).
-        if (!fs.existsSync(featureMapPath) && (fs.existsSync(featuresPath) || specSyncWouldTouchFeaturesDir)) {
+        // Run generateProductSpec's OWN decision (never a second copy of it) against
+        // the state spec-sync WOULD leave on disk: an existing features dir, or the
+        // one the real run creates whenever a delta-spec had routes.
+        const productExists = fs.existsSync(productSpecPath);
+        const featuresWillExist = fs.existsSync(featuresPath) || specSyncWouldTouchFeaturesDir;
+        const declined = productExists
+          ? inspectProductSpecSync(fs.readFileSync(productSpecPath, 'utf-8'), featuresWillExist)
+          : null;
+        if (declined !== null) {
+          // A refusal is a planned NON-mutation: say it here rather than let the
+          // preview imply a write that will not happen.
+          planned.push({ action: 'skip', target: productSpecPath, detail: declined.detail });
+        } else {
           planned.push({
             action: 'write',
-            target: featureMapPath,
-            detail: 'bootstrap feature-map.yaml (no-clobber)',
+            target: productSpecPath,
+            detail: productExists
+              ? 'splice the `## Feature Map` section of product.md — frontmatter (except last_updated) and every section outside it are preserved'
+              : 'bootstrap product.md from the product-spec-format skeleton (no existing file)',
           });
         }
       } else {
         try {
-          const moduleMap = loadModuleMap(knowledgePath, cwd) ?? constitutionFallbackModuleMap();
-          await syncFeatureMap(featuresPath, featureMapPath, moduleMap);
+          productSpecDeclined = (await generateProductSpec(featuresPath, productSpecPath, projectName))
+            .declined;
         } catch (error) {
-          throw new WriteError(featureMapPath, `Feature map sync failed after history publication; retained bundles: ${archived.map(change => change.archivePath).join(', ')}; ${String(error)}`);
+          throw new WriteError(productSpecPath, `Product spec sync failed after history publication; retained bundles: ${archived.map(change => change.archivePath).join(', ')}; ${String(error)}`);
+        }
+      }
+      // feature-map.yaml is the sibling feature→module index — same scan point as
+      // product.md, bootstrap-once + no-clobber. Non-fatal, like product.md above.
+      if (knowledgePath) {
+        const featureMapPath = path.join(knowledgePath, 'feature-map.yaml');
+        if (dryRun) {
+          // syncFeatureMap's no-clobber probe, against the state spec-sync WOULD
+          // leave on disk: an existing dir, or the ensureDir the real run performs
+          // whenever a delta-spec had routes (even all-unsafe-slug ones).
+          if (!fs.existsSync(featureMapPath) && (fs.existsSync(featuresPath) || specSyncWouldTouchFeaturesDir)) {
+            planned.push({
+              action: 'write',
+              target: featureMapPath,
+              detail: 'bootstrap feature-map.yaml (no-clobber)',
+            });
+          }
+        } else {
+          try {
+            const moduleMap = loadModuleMap(knowledgePath, cwd) ?? constitutionFallbackModuleMap();
+            await syncFeatureMap(featuresPath, featureMapPath, moduleMap);
+          } catch (error) {
+            throw new WriteError(featureMapPath, `Feature map sync failed after history publication; retained bundles: ${archived.map(change => change.archivePath).join(', ')}; ${String(error)}`);
+          }
         }
       }
     }
+  } catch (error) {
+    if (!batch) throw error;
+    syncError = error instanceof Error ? error.message : String(error);
   }
 
+  const items = batch && [...batch.items.values()];
   return {
+    ...(items && { batch: {
+      ...(syncError && { syncError }),
+      total: items.length,
+      blocked: items.filter(item => item.state === 'blocked').length,
+      stale: items.filter(item => item.stale).length,
+      items,
+    } }),
     archived,
     ...(Object.keys(evidenceScopes).length && { evidenceScopes }),
     skipped,
@@ -1906,9 +2093,10 @@ function calculateTaskStats(tasksContent: string): string {
  * Extract Feature routing info from delta-spec.md.
  * Parses **Feature** and **Story** fields under each REQ header.
  */
-function extractFeatureRoutes(deltaContent: string): FeatureRoute[] {
+function extractFeatureRoutes(deltaContent: string, targets?: BatchTarget[]): FeatureRoute[] {
   const routes: FeatureRoute[] = [];
   for (const entry of iterateDeltaEntries(deltaContent)) {
+    targets?.push({ feature: entry.feature, reqId: entry.reqId, source: 'delta-spec' });
     if (!entry.reqId || !entry.feature) continue;
     const spec = extractDeltaBlock(entry.body, 'Spec');
     const descriptionBody = buildDescriptionBody(entry.body);

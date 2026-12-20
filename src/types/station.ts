@@ -305,6 +305,7 @@ export type TestEvidenceDecision =
       reason: string;
       /** A recorded actual non-zero exit — refused before any exemption. */
       knownFailure: boolean;
+      evidenceStale?: true;
       /** The latest attempt's id when it is a failed attempt with an actual
        *  non-zero exit — the only refusal `review merge` counts. */
       failedAttemptId?: string;

@@ -16,6 +16,7 @@ import {
   hasPlanSignoffAfterVerifier,
   planChangedSinceVerifier,
   planVersionDigest,
+  capturePlanVersion,
   isPlanSignoffEntry,
   isReviewCloseEntry,
   isReviewRoundCountsEntry,
@@ -55,6 +56,12 @@ it('binds the parsed metadata to the bytes checked before publishing', () => {
 });
 
 describe('plan confirmation provenance', () => {
+  it('uses the accepted archive delta for the decision and checks the live copy separately', () => {
+    vol.fromJSON({ '/change/plan.md': 'plan', '/change/delta-spec.md': 'changed' });
+    const version = capturePlanVersion('/change', { 'delta-spec.md': Buffer.from('accepted') });
+    expect(version.digest).toBe(planVersionDigest('plan', 'accepted'));
+    expect(version.recheck()).toBe(false);
+  });
   const base = {
     skill: 'prospec-plan', date: '2026-12-12', result: 'WARN', warnings: [],
     verifier_verdict: 'WARN', verifier_kind: 'full', audited_plan_digest: 'base',
