@@ -29,6 +29,7 @@ When triggered, briefly describe:
 
 > Blocking precondition check before this skill runs. If any item FAILs, stop and tell the user what is missing — do not produce the scaffold.
 
+- Require explicit human approval of the current draft and feature slug. On every start or resume, run `prospec validate backfill-draft --change [name]` and inspect all reported markers.
 - `.prospec/changes/[name]/backfill-draft.md` exists and is route-compatible (`**Feature:**`/`**Story:**` headers + User Story + Acceptance Criteria candidates).
 - The draft has **no unresolved `[NEEDS CLARIFICATION]`** — promotion is a record of *confirmed* behavior; an unresolved marker means the user-review gate (`prospec-backfill-spec` Phase 5) is incomplete. FAIL → send the user back to resolve it; never carry it into the scaffold.
 - The candidate feature slug is confirmed and `prospec validate slug <candidate>` (Bash) PASSes.
@@ -49,22 +50,20 @@ Confirm the Entry Gate held. Cluster the draft's stories under the confirmed fea
 
 ### Phase 2: Scaffold + proposal.md
 
-Run `prospec change story [slug] --description "<one-liner>" --related-module <m>` (Bash; repeat
-`--related-module` per traced module from Phase 1 — explicit modules override the name-keyword
-auto-match, which knows nothing about the traced code). The CLI scaffolds the change directory,
-metadata.yaml (status: story), and a proposal.md skeleton.
+Run `prospec status --json`. Use the original directory `[name]` throughout, even if the feature slug differs.
 
-Then overwrite `proposal.md` per `references/proposal-format.md`: each draft story → an INVEST User Story (As a / I want / So that + WHEN/THEN Acceptance Scenarios from the draft's AC). Carry the draft's *So that* / role verbatim — they were confirmed at review. Edge Cases and FR/SC trace to the draft's behaviors. (`prospec-archive` Phase 3.5 graduates the Feature Spec from this proposal + the delta-spec below.)
+- **Start once** for a listed `review-backfill-draft`. Run `prospec change story [name] --from-backfill-draft --description "<one-liner>" --related-module <m>` (repeat `--related-module` for every traced module). The CLI preserves the draft and creates metadata (`status: story`, `scale: backfill`) then a proposal skeleton. Recheck Status after creation or interruption.
+- **Resume** only a matching backfill. Respect `PREMISE_INCOMPLETE` first. Follow Explore, record the substantive `retry_difference` under Premise in the same proposal, then rerun Status. At `PROMOTION_INCOMPLETE` check name, scale, traced modules and existing content against the reviewed draft. Fill only missing files or sections in proposal and delta-spec. Stop on any conflict, unexpected file, other route or error. Never recreate the change or replace authored text.
+
+Complete `proposal.md` per `references/proposal-format.md`: each draft story → an INVEST User Story (As a / I want / So that + WHEN/THEN Acceptance Scenarios from the draft's AC). Carry the draft's *So that* / role verbatim — they were confirmed at review. Edge Cases and FR/SC trace to the draft's behaviors. (`prospec-archive` Phase 3.5 graduates the Feature Spec from this proposal + the delta-spec below.)
 
 ### Phase 3: delta-spec.md
 
-Write `delta-spec.md` per `references/delta-spec-format.md`: each draft AC candidate → a REQ under `## ADDED` with `**Feature:**` (the confirmed slug) and `**Story:**` routing. Keep the feature-first REQ-id (`REQ-{FEATURE-SLUG}-NNN`) and its `**Feature:**` routing header; module classification belongs to the CLI. Every AC keeps its `file:line` citation so `prospec-verify` can re-confirm fidelity.
+Complete missing content in `delta-spec.md` per `references/delta-spec-format.md`: each draft AC candidate → a REQ under `## ADDED` with `**Feature:**` (the confirmed slug) and `**Story:**` routing. Keep the feature-first REQ-id (`REQ-{FEATURE-SLUG}-NNN`) and its `**Feature:**` routing header; module classification belongs to the CLI. Every AC keeps its `file:line` citation so `prospec-verify` can re-confirm fidelity.
 
 ### Phase 4: metadata.yaml (CLI-written)
 
-Run `prospec change scale backfill` then `prospec change status implemented` (Bash) — brownfield
-code pre-exists, so `implemented` is backfill's lifecycle entry point (a legal forward jump; no
-earlier transition runs). `name`/`related_modules`/`description` were already CLI-written at Phase 2.
+Run `prospec change status implemented --change [name]` once the proposal and delta-spec are complete. Phase 2 already set `scale: backfill` and `related_modules`.
 Never hand-serialize metadata.yaml. Finally run `prospec validate promote-scaffold --change [name]`
 (Bash) — the complete machine verdict for this scaffold: draft + proposal present, **no
 plan.md/tasks.md**, `scale: backfill` + `status: implemented`, and no uncommitted trust-zone writes.
@@ -103,7 +102,7 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 - **NEVER** add a behavior, count, or cross-module flow the draft did not already ground in `file:line` — promotion reshapes the fidelity-checked draft, it does not re-extract or fabricate
 - **NEVER** omit a traced module from `related_modules` — record the draft’s module evidence and follow the CLI-reported knowledge-sync scope
 - **NEVER** strip a REQ's `file:line` citation — `prospec-verify` needs it to re-confirm spec-fidelity
-- **NEVER** set `scale` to anything but `backfill`, or `status` to anything but `implemented` — promotion is the backfill lifecycle entry; other values misroute verify/archive
+- **NEVER** set `scale` to anything but `backfill`, or finish promotion before `status: implemented`. The initial `story` status marks incomplete promotion
 
 ## Error Handling
 

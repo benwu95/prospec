@@ -183,3 +183,11 @@ describe('normalizeStationName', () => {
     expect(normalizeStationName('')).toBeNull();
   });
 });
+
+it('keeps pending drafts outside the station order', () => {
+  const report: import('../../../src/types/status.js').StatusReport = {
+    clean: false, changes: [], errors: [],
+    backfillDrafts: [{ name: 'sample', action: 'review-backfill-draft' }],
+  };
+  expect(normalizeStationName(report.backfillDrafts![0]!.action)).toBeNull();
+});

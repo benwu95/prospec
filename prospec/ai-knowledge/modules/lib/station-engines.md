@@ -13,7 +13,7 @@
 | `verify-grade.ts` / `constitution-audit.ts` | `verifyGrades` shares scope, caps, budgets and graduation. Rule audit + `assessConstitutionApplicability` (proven backfill, unique complete known rules → informational debt) |
 | `review-circuit-breaker.ts` | `ReviewCircuitBreaker` checks persistent test failures first, then oscillation, fix-induced ratio and the critical threshold. |
 | `lessons-ledger.ts` | Ledger upsert + scoring + playbook TTL and catalog over one `splitPlaybookBlocks` rule (retirement-marked entries skipped; `selectPlaybookEntries` lists every active entry, matching only the Source line's `modules=N (…)` list) |
-| `artifact-validators.ts` | Artifact structural verdicts (promote-scaffold covers promotion's own product, `delta-spec.md`, not only the artifacts backfill forbids); the plan `candidates` verdict — `checkCandidateSet` (schema, name, membership for validation, direction and version signatures) plus `validateCandidates` metrics over the injected dependency rules and `moduleAttributor` |
+| `artifact-validators.ts` | `backfill-draft.ts` checks a lone draft for bytes and facts. Promote-scaffold requires `delta-spec.md` and forbids plan/tasks; the plan `candidates` verdict — `checkCandidateSet` (schema, name, membership for validation, direction and version signatures) plus `validateCandidates` metrics over the injected dependency rules and `moduleAttributor` |
 | `lens-yield.ts` | Project registry aliases into canonical yield groups, protect must-run recommendations, and canonicalize accepted supplied declarations (`canonicalizeDeclaredLenses`); preserve custom names and original finding identities |
 
 ## Public API

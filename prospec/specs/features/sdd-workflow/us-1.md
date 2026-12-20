@@ -6,7 +6,7 @@ so that I can clearly describe user stories, acceptance criteria, and functional
 
 **Acceptance Scenarios:**
 - WHEN running `prospec change story {name}` with explicit `--related-module <module>` options or `--no-related-modules`, THEN create `.prospec/changes/{name}/` containing `proposal.md` and `metadata.yaml` (status: story)
-- WHEN the change name already exists THEN prompt that it exists and terminate
+- WHEN ordinary Story creation finds an existing change directory THEN report the collision and preserve the directory
 - WHEN describing requirements THEN guide writing multiple independent INVEST User Stories (with priority and WHEN/THEN acceptance scenarios)
 - WHEN a new-contract standard/full proposal is authored, THEN complete its sourced premise before planning; re-entry updates the same proposal and preserves the acceptance amendment contract
 
@@ -16,9 +16,10 @@ so that I can clearly describe user stories, acceptance criteria, and functional
 ### Behavior Specifications
 
 #### REQ-CHNG-001: Create Change Directory
-Create the `.prospec/changes/{name}/` directory structure.
-- WHEN executes, THEN create directory with `proposal.md` and `metadata.yaml`
-- WHEN directory already exists, THEN prompt and exit
+Use the `.prospec/changes/{name}/` directory for Story creation and explicit draft promotion.
+- WHEN ordinary creation succeeds, THEN create directory with `proposal.md` and `metadata.yaml`
+- WHEN an ordinary creation target already exists, THEN prompt and exit
+- WHEN change story <name> --from-backfill-draft is invoked, THEN use REQ-SERVICES-139 in the existing draft directory only.
 
 #### REQ-CHNG-002: Generate proposal.md
 Generate a proposal.md in INVEST User Story format.
@@ -34,10 +35,11 @@ Generate a proposal.md in INVEST User Story format.
 #### REQ-CHNG-003: Explicit related-module scope at story creation
 Story creation persists the caller-declared related-module scope instead of inferring it from the change name. Read-only module search remains a separate candidate-discovery surface.
 - WHEN creation receives no explicit module list, THEN it refuses before creating a change directory or artifact, including under dry run; no keyword fallback supplies scope
-- WHEN the caller supplies a module list, THEN metadata stores that list under `related_modules`, including an explicit empty array; supplied bare names retain their existing validation without requiring a new module to be registered at story time
-- WHEN `--related-module <name>` is supplied repeatedly, THEN creation uses that explicit list; WHEN `--no-related-modules` is supplied, THEN creation receives an explicit empty list; providing both forms refuses
+- WHEN the caller supplies a module list, THEN metadata stores that list under `related_modules`, including an explicit empty array for ordinary creation; supplied bare names retain their existing validation without requiring a new module to be registered at story time
+- WHEN `--related-module <name>` is supplied repeatedly, THEN creation uses that explicit list; WHEN ordinary creation supplies `--no-related-modules`, THEN creation receives an explicit empty list; providing both forms refuses
 - WHEN neither creation-scope form is supplied, THEN the CLI reports the missing declaration without writing; freeze and amendment modes keep their own inputs and reject creation-only options
 - WHEN module descriptions are displayed, THEN an optional index lookup resolves the declared names exactly and does not add keyword matches to scope
+- WHEN --from-backfill-draft is supplied, THEN require at least one --related-module and refuse --no-related-modules, freeze or amendment modes before writing.
 
 #### REQ-CHNG-004: Change Metadata Lifecycle
 Track status via metadata.yaml, with `ai-knowledge/_status-lifecycle.md` as the single source of truth: `story` → `plan` → `tasks` → `implemented` → `verified` → `archived`; `scale: quick` permits `story` → `tasks`, a legal skip of plan.
@@ -55,7 +57,8 @@ Track status via metadata.yaml, with `ai-knowledge/_status-lifecycle.md` as the 
 - WHEN lifecycle guidance names the status set, THEN its seven values match CHANGE_STATUSES including abandoned; stations and plan/Tastemaker human stop points do not add metadata statuses.
 
 #### REQ-CHNG-005: Prevent Duplicate Changes
-- WHEN change name already exists, THEN prompt and exit
+The explicit draft mode is the only exception to exclusive creation of a new change directory.
+- WHEN ordinary Story creation or auto-draft encounters an existing directory, or explicit promotion collides with existing work outside REQ-SERVICES-139, THEN refuse creation and preserve existing files. Collision guidance must preserve the draft rather than suggest deletion.
 
 #### REQ-TEMPLATES-032: New-Story Skill INVEST Guidance
 `prospec-new-story.hbs` guides producing INVEST User Stories.

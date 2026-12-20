@@ -317,9 +317,9 @@ describe('auto-draft.service', () => {
     expect(vol.readFileSync(proposalPath, 'utf-8')).toBe('HAND-WRITTEN');
   });
 
-  it('skips a directory that exists without metadata rather than writing into it', async () => {
+  it.each([['proposal.md', 'HAND-WRITTEN'], ['backfill-draft.md', '**Feature:** foo\n**Story:** US-1']])('preserves existing %s without metadata', async (file, body) => {
     vol.mkdirSync(changeDir('fix-services-knowledge-size'), { recursive: true });
-    vol.writeFileSync(`${changeDir('fix-services-knowledge-size')}/proposal.md`, 'HAND-WRITTEN');
+    vol.writeFileSync(`${changeDir('fix-services-knowledge-size')}/${file}`, body);
 
     const result = await execute({
       cwd,
@@ -335,8 +335,8 @@ describe('auto-draft.service', () => {
 
     expect(result.skippedCount).toBe(1);
     expect(
-      vol.readFileSync(`${changeDir('fix-services-knowledge-size')}/proposal.md`, 'utf-8'),
-    ).toBe('HAND-WRITTEN');
+      vol.readFileSync(`${changeDir('fix-services-knowledge-size')}/${file}`, 'utf-8'),
+    ).toBe(body);
   });
 
   it('writes no directory at all in dry-run mode', async () => {

@@ -247,3 +247,19 @@ it('rejects changed certified reuse diagnostics with unchanged content and verdi
   worktreeDigest.report = { ...previous, test_evidence: undefined };
   expect((await execute({ cwd })).drift).toMatchObject({ state: 'unusable', reason: 'stale' });
 });
+
+it('only diagnoses an unreadable report once the standalone draft is gone', async () => {
+  const cwd = '/test-project';
+  vol.reset();
+  vol.fromJSON({
+    ...PROJECT, 'prospec-report.json': '{',
+    '.prospec/changes/widget/backfill-draft.md': '**Feature:** x\n**Story:** US-1',
+  }, cwd);
+  const report = await execute({ cwd });
+  expect(report).toMatchObject({ clean: false, errors: [], changes: [] });
+  expect(report.drift).toBeUndefined();
+  vol.rmSync(cwd + '/.prospec/changes/widget', { recursive: true });
+  const clean = await execute({ cwd });
+  expect(clean).toMatchObject({ clean: true, drift: { reason: 'unreadable' } });
+  expect(clean.backfillDrafts).toBeUndefined();
+});

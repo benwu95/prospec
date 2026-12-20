@@ -336,7 +336,8 @@ export interface StatusReport {
   verifiedCount?: number;
   diagnostic?: string;
   abandoned?: import('./abandon.js').AbandonedAttempt[];
-  /** True when there is no in-flight change and no unroutable record. */
+  backfillDrafts?: { name: string; action: 'review-backfill-draft' }[];
+  /** No active changes, standalone drafts or named errors. */
   clean: boolean;
   changes: ChangeRoute[];
   errors: ChangeRouteError[];

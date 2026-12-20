@@ -24,6 +24,7 @@ export function registerChangeCommand(program: Command): void {
     .command('story')
     .description('Create a change request or freeze/amend acceptance scenarios')
     .argument('<name>', 'Change name (kebab-case)')
+    .option('--from-backfill-draft', 'Start promotion of a reviewed standalone draft with at least one related module')
     .option('--description <desc>', 'Change description')
     .option(
       '--related-module <name>',
@@ -60,6 +61,7 @@ export function registerChangeCommand(program: Command): void {
           relatedModule: string[];
           relatedModules: boolean;
           issue?: string;
+          fromBackfillDraft?: boolean;
           freezeScenarios?: boolean;
           amendScenarios?: boolean;
           reason?: string;
@@ -71,6 +73,7 @@ export function registerChangeCommand(program: Command): void {
         }
         if (options.freezeScenarios || options.amendScenarios) {
           if (
+            options.fromBackfillDraft ||
             options.description !== undefined ||
             options.relatedModule.length > 0 ||
             options.relatedModules === false ||
@@ -116,6 +119,9 @@ export function registerChangeCommand(program: Command): void {
           return;
         }
 
+        if (options.fromBackfillDraft && !options.relatedModule.length) {
+          program.error('--from-backfill-draft requires at least one --related-module <name>');
+        }
         if (options.relatedModule.length === 0 && options.relatedModules !== false) {
           program.error('Declare scope with --related-module <name> or --no-related-modules');
         }
@@ -126,6 +132,7 @@ export function registerChangeCommand(program: Command): void {
             name,
             description: options.description,
             relatedModules: options.relatedModule,
+            ...(options.fromBackfillDraft ? { fromBackfillDraft: true } : {}),
             // `!== undefined`, not truthiness: a blank value is forwarded so the
             // service's `normalizeIssueRef` stays the ONE place blank is judged.
             ...(options.issue !== undefined ? { issue: options.issue } : {}),

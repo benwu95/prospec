@@ -265,6 +265,7 @@ Re-scope 是由開發者調整 proposal 或建立新 Story；scenario amendment 
 Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入順序；receipt 綁定的補件不新增第二筆 accepted verdict，也不再次耗用 grant。Persistent-test refusal 先保存事件、重新檢查，再更新 metrics；事件寫入失敗就保留 metrics。Status 不寫入任何 workflow 狀態，verify／archive 在 PASS 後仍保留 override 理由、事件綁定與使用狀態。
 
 - **`prospec status`**
+  - 純草稿另列於選填的 `backfillDrafts`，含 `name` 及 `action: review-backfill-draft`。待審期間不顯示 clean 或 drift，請先人工釐清並確認 slug。
   - **核心用途**：唯讀查詢所有進行中變更的生命週期狀態與自動化路由建議（計算模組 source digest 時會把 work tree 記錄到專案外的暫存 index 複本，過程中 git 會執行專案設定的 clean filter 與 `hook.<name>` hooks）。
   - **重點條列**：
     - 回報各變更的目前階段（node）、建議的下一個站點、阻擋的閘門（blocking gates）與具體理由。
@@ -289,6 +290,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - `--description <d>`：變更的一行簡短描述。
     - `--related-module <m>...`：宣告完整關聯模組清單（可重複）；只在建立時寫入，之後以 `prospec change related-modules` 修正。
     - `--no-related-modules`：宣告無關聯模組；與 `--related-module` 互斥。建立時必須二擇一，省略 scope 會在寫入前拒收。
+    - `--from-backfill-draft` 僅供人工審閱後啟動晉升。原目錄只能有合法且無待釐清標記的 `backfill-draft.md`。至少指定一個 `--related-module`，不可搭配空範圍或 freeze/amend。CLI 依序建立 `story/backfill` metadata 與 proposal，保留原稿。中斷後依 `prospec status` 接續。
     - `--issue <ref>`：登記此變更對應的 Issue / Ticket 追蹤編號。
   - **基準管理模式**（與骨架建立選項互斥）：
     - `--freeze-scenarios`：將 `proposal.md` 中已撰寫的實質驗收場景快照凍結進 `metadata.yaml` 的 `acceptance` 基準（revision 1，origin: `story`）。若含有未修改的 placeholder、缺少 `**Acceptance Scenarios:**` 區段、場景 ID 重複／非法，或與建立專用旗標混用時將拒絕執行。相同標準化內容具備冪等性；內容不同且未走修訂程序時拒絕。

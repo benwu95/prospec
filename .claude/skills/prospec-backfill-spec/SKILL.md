@@ -38,6 +38,12 @@ nondeterministic serialization this contract exists to remove.
 1. [DYNAMIC] Read `prospec/index.md` — module routing only
 2. [DYNAMIC] Read `prospec/specs/features/` — see which features already have Feature Spec coverage
 
+## Draft destination
+
+Run `prospec status` first. For a new extraction choose an unused `[name]` passing `prospec validate slug [name]`. Create a new directory under `.prospec/changes/` exclusively at Phase 2 and stage only `backfill-draft.md`. Stop on a collision or unsafe path. Leave metadata and proposal creation to promotion.
+
+For a listed `review-backfill-draft`, enter for review only. Read the existing draft, never overwrite or regenerate it. Skip extraction and writing. Repeat Phase 2 validation and intent classification, then continue through the slug and review gates. Stop on errors or other occupied directories and follow the reported route.
+
 ## Core Workflow
 
 ### Phase 1: Triangulate the sources, then cluster by feature (vertical slice)
@@ -97,7 +103,7 @@ To choose targets, read `prospec/specs/features/` and list candidate **features*
 
 ### Phase 5: User-review gate
 
-Present the draft, resolve `[NEEDS CLARIFICATION]`, and confirm the candidate feature slug before any promotion.
+Wait for explicit human confirmation before promotion. Present the draft, resolve `[NEEDS CLARIFICATION]`, and confirm the candidate feature slug before any promotion.
 
 ## Output Contract
 
@@ -133,5 +139,5 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 |----------|--------|
 | `[NEEDS CLARIFICATION]` ratio > 50% (story-level denominator) | Abort; suggest the forward path — source behavior too thin to reverse intent |
 | Feature/slice already covered by an existing Feature Spec REQ | Exclude from scope; do not re-extract |
-| No change directory yet | Guide user to run `prospec-new-story` first (the draft stages under `.prospec/changes/[name]/`) |
+| Occupied destination | Preserve it. Review only a standalone draft listed by `prospec status`. |
 | Candidate feature slug fails `isSafeResourceName` | Reject the slug; propose a safe one marked `[NEEDS CLARIFICATION]` |
