@@ -11,6 +11,7 @@ structure Input where
   extraFresh : List Result
   extraSession : List Result
   warnings : Nat
+  lateCaptureAdvisory : Bool
   deriving Lean.FromJson
 
 inductive Grade where
@@ -31,10 +32,26 @@ def classify : Nat → Nat → Bool → Grade
 def score (i : Input) (inSession : Bool) : Grade :=
   let rows := i.machine ++ i.fresh ++ i.session
   let warnings := rows.count .WARN + rows.count .«not-adjudicated»
-  classify (rows.count .FAIL) (max i.warnings warnings) inSession
+  classify (rows.count .FAIL) (max i.warnings warnings) (inSession || i.lateCaptureAdvisory)
 
 def rawGrade (i : Input) := score i (!i.session.isEmpty)
 def finalGrade (i : Input) := score i (!(i.session ++ i.extraSession).isEmpty)
+
+def cap (g : Grade) := if g = .S then Grade.A else g
+
+private theorem scoreCap (i : Input) (s : Bool) :
+    score { i with lateCaptureAdvisory := true } s =
+      cap (score { i with lateCaptureAdvisory := false } s) := by
+  unfold score
+  dsimp only
+  cases s <;> simp [classify, cap] <;> split <;> simp_all
+
+theorem lateCaptureEffect (i : Input) :
+    rawGrade { i with lateCaptureAdvisory := true } =
+      cap (rawGrade { i with lateCaptureAdvisory := false }) ∧
+    finalGrade { i with lateCaptureAdvisory := true } =
+      cap (finalGrade { i with lateCaptureAdvisory := false }) :=
+  ⟨scoreCap i _, scoreCap i _⟩
 
 theorem failureExcludesTop (i : Input) (h : Result.FAIL ∈ i.machine ++ i.fresh ++ i.session) :
     finalGrade i ≠ .S ∧ finalGrade i ≠ .A := by

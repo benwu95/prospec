@@ -313,12 +313,11 @@ modules:
     last_verified: 2026-12-20T01:24:05.277Z
     source_digest: source-v1:e408578b393a2b9fa3f1dea6965284e2fcd6d6f9c1cb2830bffdb74763f0c445
   - name: tests
-    description: 4-layer test suite — 392 files, 11,091 tests (unit 7721 + contract
-      2522 + integration 383 + e2e 465). Covers format and public-document
-      contracts, the cli-first probe + station-command contracts, the drift
-      engine, scoped evidence, workflow guards and MCP over in-memory transport.
-      Real-worktree history fixtures cover publication faults, origin isolation
-      and retained bundle inventories.
+    description: 4-layer test suite — 393 files, 11,096 tests (unit 7722 + contract
+      2526 + integration 383 + e2e 465). Covers format, public docs, CLI probes,
+      station commands, drift, scoped evidence, workflow gates, Lean replay, TLC
+      models and in-memory MCP. Real worktrees test publication faults, origin
+      isolation and bundle retention.
     paths:
       - tests
     keywords:
@@ -327,6 +326,8 @@ modules:
       - premise
       - escalation
       - vitest
+      - lean
+      - tlc
       - memfs
       - unit
       - integration
@@ -360,5 +361,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-20T02:21:48.388Z
-    source_digest: source-v1:14b5ef6fde64b91d2634a76ca74f932982391edc9bead0fd2e9294349236ba98
+    last_verified: 2026-12-20T05:36:21.493Z
+    source_digest: source-v1:a70a419667c7df34fc085439c44a1ccaed2f4d29fdfae734458deff7335ea334

@@ -9,9 +9,16 @@ example (i : Input) (h : i.session ++ i.extraSession ≠ []) :
 example (g : Grade) (h : advances g = true) :
     g = .S ∨ g = .A := advancementOnlySA g h
 
+example (i : Input) :
+    rawGrade { i with lateCaptureAdvisory := true } =
+      cap (rawGrade { i with lateCaptureAdvisory := false }) ∧
+    finalGrade { i with lateCaptureAdvisory := true } =
+      cap (finalGrade { i with lateCaptureAdvisory := false }) := lateCaptureEffect i
+
 #print axioms rawGrade
 #print axioms finalGrade
 #print axioms advances
 #print axioms failureExcludesTop
 #print axioms sessionExcludesS
 #print axioms advancementOnlySA
+#print axioms lateCaptureEffect

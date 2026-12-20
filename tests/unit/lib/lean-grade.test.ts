@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cases } from '../../lean-grade/corpus.js';
 import { checkProofs, checkSource, parseRows } from '../../lean-grade/validate.js';
 
 const proofs = [
@@ -8,9 +9,26 @@ const proofs = [
   "'failureExcludesTop' depends on axioms: [propext]",
   "'sessionExcludesS' does not depend on any axioms",
   "'advancementOnlySA' does not depend on any axioms",
+  "'lateCaptureEffect' depends on axioms: [propext]",
 ].join('\n');
 
 describe('grade model evidence', () => {
+  it('pairs every input and anchors the advisory independently of self-verification', () => {
+    expect(cases).toHaveLength(2 * (16 + 4 ** 3 * 5 * 4));
+    const anchors = new Set<string>();
+    for (let i = 0; i < cases.length; i += 2) {
+      const off = cases[i]!;
+      const on = cases[i + 1]!;
+      expect(off.input.lateCaptureAdvisory).toBe(false);
+      expect(on.input).toEqual({ ...off.input, lateCaptureAdvisory: true });
+      if (off.expected) anchors.add(`${off.expected} -> ${on.expected}`);
+    }
+    expect(anchors).toEqual(new Set([
+      'S S true -> A A true', 'S A true -> A A true', 'A A true -> A A true',
+      'B B false -> B B false', 'C C false -> C C false', 'D D false -> D D false',
+    ]));
+  });
+
   it('requires each theorem exactly once and rejects unknown assumptions', () => {
     checkProofs(proofs);
     expect(() => checkProofs('')).toThrow();

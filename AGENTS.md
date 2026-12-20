@@ -185,4 +185,5 @@ Then read that station's references at the phases it names; loading a station ne
 <!-- prospec:auto-end -->
 
 <!-- prospec:user-start -->
+When planning, reviewing or verifying workflow changes, use the [coverage decision table](tests/workflow-verification.md#when-to-extend-coverage) to decide whether to extend Lean or TLA+ checks.
 <!-- prospec:user-end -->

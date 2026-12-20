@@ -8,11 +8,14 @@ export interface Input {
   extraFresh: Result[];
   extraSession: Result[];
   warnings: number;
+  lateCaptureAdvisory: boolean;
 }
 
-const empty: Input = { machine: [], fresh: [], session: [], extraFresh: [], extraSession: [], warnings: 0 };
+const empty: Input = {
+  machine: [], fresh: [], session: [], extraFresh: [], extraSession: [], warnings: 0, lateCaptureAdvisory: false,
+};
 
-const anchors: [Partial<Input>, string][] = [
+const anchors: [Partial<Input>, string, string?][] = [
   [{ machine: ['FAIL'], session: ['PASS'] }, 'C C false'],
   [{ session: ['FAIL'] }, 'C C false'],
   [{ machine: ['FAIL', 'FAIL'] }, 'C C false'],
@@ -23,16 +26,24 @@ const anchors: [Partial<Input>, string][] = [
   [{ warnings: 3 }, 'B B false'],
   [{ fresh: ['not-adjudicated'] }, 'A A true'],
   [{ session: ['not-applicable'] }, 'A A true'],
-  [{ extraSession: ['PASS'] }, 'S A true'],
-  [{ fresh: ['PASS'], extraSession: ['FAIL'] }, 'S A true'],
+  [{ extraSession: ['PASS'] }, 'S A true', 'A A true'],
+  [{ fresh: ['PASS'], extraSession: ['FAIL'] }, 'S A true', 'A A true'],
   [{ fresh: ['WARN'], session: ['WARN'], machine: ['not-adjudicated'] }, 'B B false'],
   [{ fresh: ['PASS'], session: ['PASS'], extraFresh: ['FAIL'] }, 'A A true'],
-  [{}, 'S S true'],
-  [{ extraFresh: ['FAIL'], fresh: ['not-applicable'] }, 'S S true'],
+  [{}, 'S S true', 'A A true'],
+  [{ extraFresh: ['FAIL'], fresh: ['not-applicable'] }, 'S S true', 'A A true'],
 ];
 
-export const cases: { input: Input; expected?: string }[] =
-  anchors.map(([fields, expected]) => ({ input: { ...empty, ...fields }, expected }));
+export const cases: { input: Input; expected?: string }[] = [];
+
+function pair(fields: Partial<Input>, expected?: string, capped = expected) {
+  cases.push(
+    { input: { ...empty, ...fields }, expected },
+    { input: { ...empty, ...fields, lateCaptureAdvisory: true }, expected: capped },
+  );
+}
+
+for (const anchor of anchors) pair(...anchor);
 
 for (let fails = 0; fails <= 3; fails++) {
   for (let warns = 0; warns <= 3; warns++) {
@@ -40,7 +51,7 @@ for (let fails = 0; fails <= 3; fails++) {
       for (const result of ['PASS', 'not-applicable', 'not-adjudicated', 'WARN', 'FAIL'] as const) {
         for (const source of ['fresh', 'session', 'extraFresh', 'extraSession'] as const) {
           const machine = [...Array<Result>(fails).fill('FAIL'), ...Array<Result>(warns).fill('WARN')];
-          cases.push({ input: { ...empty, machine, warnings, [source]: [result] } });
+          pair({ machine, warnings, [source]: [result] });
         }
       }
     }
