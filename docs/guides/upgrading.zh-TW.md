@@ -34,13 +34,21 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 > - **舊版檔案清理**：若從早於 1.0 的舊版 Prospec 升級，完成升級同步後可手動清理不再使用的舊版檔案與目錄：`GEMINI.md`、`.gemini/skills/`、`.codex/skills/`、`.github/copilot-instructions.md` 與 `.github/instructions/`。
 > - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。若要自行補齊翻譯，請將 `prospec agent triggers` 的輸出存成檔案，翻譯各欄位值後執行 `prospec agent triggers --write <file>`，再執行 `prospec agent sync`。
 
+## 升級至 2.14.0
+
+先更新執行檔，再執行 `prospec upgrade`。同步後的 Skills 需要 CLI 2.14.0 以上，才能記錄規劃方向並預覽批次封存。無須修改設定。
+
+**相容性變更**　適用 plan 暫停時，`change tasks` 與 `change status tasks` 也會檢查方向授權和驗證狀態。既有有效版本簽核仍可沿用，其他情況請依 `prospec status` 的指引，先透過 `change direction` 確認方向，再驗證實選方案。原先先送稽核或直接前進的自動化腳本需配合調整。
+
+執行 `prospec status` 接續進行中的 change。預設每次 plan 或 tasks 完整稽核後可自動確認一次。若達上限仍有必要修正項目，請先與開發者逐項確認，再提交下一份報告。只有 review merge 接受範圍限定的測試結果。完成實作與驗證仍需完整測試。
+
+封存前，若 `metadata.yaml`、`proposal.md`、`delta-spec.md` 或 `tasks.md` 為符號連結，請改用一般檔案。執行 `prospec archive --pending --dry-run` 預覽已驗證的 change。升級後執行 `prospec check --strict`。
+
 ## 升級至 2.13.0
 
 先更新 binary，再執行 `prospec upgrade`。同步後的 Skills 需要 CLI 2.13.0 以上，才能記錄限定範圍的 plan 確認報告。無須修改設定。
 
 若有進行中的 change，請執行 `prospec status` 並依照指示進行下一步。若缺少必要的 plan 或 tasks verifier 報告，請執行對應的 Skill，取得並記錄 PASS 或 WARN 後再前進。即使 `workflow.pause_at` 未要求人工簽核 plan，也適用這項規則。
-
-**相容性變更**　適用 plan 暫停時，`change tasks` 與 `change status tasks` 也會檢查方向授權和驗證狀態。既有有效版本簽核仍可沿用，其他情況請依 `prospec status` 的指引，先透過 `change direction` 確認方向，再驗證實選方案。原先先送稽核或直接前進的自動化腳本需配合調整。
 
 檢查記錄審查或驗證證據的自動化指令碼。`prospec check --record-review` 現在要求最近一次 `prospec review merge` 通過，且符合目前的輸入與 `review.md`。若有變動，請重新審查。用 `prospec verify record` 記錄評級並進入 `verified`。即使使用 `--allow-incomplete`，封存前仍須處理待決的 escalation，若上次評級低於 A，請重新驗證並取得 S 或 A。升級後執行 `prospec check --strict`。
 

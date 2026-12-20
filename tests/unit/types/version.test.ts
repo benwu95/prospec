@@ -30,10 +30,10 @@ describe('PROSPEC_VERSION', () => {
 });
 
 describe('MINIMUM_CLI_VERSION', () => {
-  it('requires the CLI version that accepts scoped plan confirmation reports', async () => {
+  it('requires the CLI version that supports plan direction and batch archive previews', async () => {
     vi.resetModules();
     const { MINIMUM_CLI_VERSION } = await import('../../../src/types/version.js');
-    expect(MINIMUM_CLI_VERSION).toBe('2.13.0');
+    expect(MINIMUM_CLI_VERSION).toBe('2.14.0');
   });
 
   it('is a plain three-part semver literal (the probe floor skills render)', async () => {

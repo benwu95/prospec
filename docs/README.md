@@ -18,7 +18,7 @@ These pages hold the detail, grouped by what you are trying to do.
 
 ## Guides
 
-- [Upgrading Prospec](./guides/upgrading.md) — update the CLI and Skills, [resume work on 2.13.0](./guides/upgrading.md#upgrade-to-2130), and migrate from earlier versions.
+- [Upgrading Prospec](./guides/upgrading.md) — update the CLI and Skills, [resume work on 2.14.0](./guides/upgrading.md#upgrade-to-2140), and migrate from earlier versions.
 - [Backfill](./guides/backfill.md) — bringing existing brownfield code into the spec trust zone.
 - [Customizing Module READMEs](./guides/customizing-module-readmes.md) — registering
   project-specific sections in module knowledge.

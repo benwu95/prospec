@@ -22,10 +22,10 @@ powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/instal
 
 Both installers take the newest release by default. To pin a specific release, pass its tag (tags carry no `v` prefix) — as an argument on macOS/Linux, or via `PROSPEC_INSTALL_VERSION` when the script is piped into a shell that cannot forward arguments:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.13.0
+curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.14.0
 ```
 ```powershell
-$env:PROSPEC_INSTALL_VERSION = "2.13.0"
+$env:PROSPEC_INSTALL_VERSION = "2.14.0"
 irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 ```
 
@@ -39,13 +39,13 @@ Alternatively, download the archive for your platform from [GitHub Releases](htt
 **Option B: Pin as devDependency (Node.js projects)**
 Install from a Git tag. The source build uses pnpm. Make sure the agent can find the project’s `node_modules/.bin` on its `PATH`.
 ```bash
-npm install -D github:benwu95/prospec#2.13.0     # or: pnpm add -D github:benwu95/prospec#2.13.0
+npm install -D github:benwu95/prospec#2.14.0     # or: pnpm add -D github:benwu95/prospec#2.14.0
 ```
 
 **Option C: Run on demand with npx (Node.js environments)**
 Run a single command. This does not put `prospec` on the agent’s `PATH` for subsequent Skill calls.
 ```bash
-npx github:benwu95/prospec#2.13.0 --version
+npx github:benwu95/prospec#2.14.0 --version
 ```
 
 > [!WARNING]
@@ -53,7 +53,7 @@ npx github:benwu95/prospec#2.13.0 --version
 
 ## 2. Bootstrap your project
 
-Open a new terminal or restart the IDE after a `PATH` change. Run `prospec --version` in the agent’s shell. Skills synced by 2.13.0 require CLI 2.13.0 or later. If an older version appears, use `command -v prospec` (macOS/Linux) or `Get-Command prospec` (PowerShell) to locate it.
+Open a new terminal or restart the IDE after a `PATH` change. Run `prospec --version` in the agent’s shell. Skills synced by 2.14.0 require CLI 2.14.0 or later. If an older version appears, use `command -v prospec` (macOS/Linux) or `Get-Command prospec` (PowerShell) to locate it.
 
 Run `prospec quickstart` in the project, then `prospec-quickstart` inside your AI agent, as shown in [step 2 of the README Quickstart](../README.md#2-bootstrap-your-project). What the two commands expand to on a greenfield or brownfield project is detailed at the end of step 3 below.
 

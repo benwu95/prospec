@@ -34,13 +34,21 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
 > - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. To localize missing entries manually, save the output of `prospec agent triggers`, translate the values, run `prospec agent triggers --write <file>`, then run `prospec agent sync`.
 
+## Upgrade to 2.14.0
+
+Update the binary before running `prospec upgrade`. The synced Skills require CLI 2.14.0 or later for plan direction and batch archive previews. No configuration change is required.
+
+**Compatibility change.** When a plan pause applies, `change tasks` and `change status tasks` now check direction approval and verification. A valid existing version signature still counts. Otherwise follow `prospec status`, approve the direction via `change direction` and verify the selected plan. Adapt scripts that previously submitted an audit first or advanced directly.
+
+Run `prospec status` to resume active changes. By default, each full plan or tasks audit allows one automatic confirmation. If mandatory corrections remain at the limit, resolve them with the developer before submitting another report. Only review merge accepts scoped tests. Keep the full suite for implementation completion and verification.
+
+Before archiving, replace symlinks to `metadata.yaml`, `proposal.md`, `delta-spec.md` or `tasks.md` with regular files. Preview verified changes with `prospec archive --pending --dry-run`. Run `prospec check --strict` after upgrading.
+
 ## Upgrade to 2.13.0
 
 Update the binary before running `prospec upgrade`. The synced Skills require CLI 2.13.0 or later to record scoped plan confirmations. No configuration change is required.
 
 For an in-progress change, run `prospec status` and follow the reported next step. If a required plan or tasks verifier report is missing, run the corresponding Skill to record a PASS or WARN before advancing. This applies even when `workflow.pause_at` omits plan sign-off.
-
-**Compatibility change.** When a plan pause applies, `change tasks` and `change status tasks` now check direction approval and verification. A valid existing version signature still counts. Otherwise follow `prospec status`, approve the direction via `change direction` and verify the selected plan. Adapt scripts that previously submitted an audit first or advanced directly.
 
 Check automation that records review or verification evidence. `prospec check --record-review` now requires the latest `prospec review merge` to have passed for the current inputs and `review.md`. If they changed, repeat review. Use `prospec verify record` to record a grade and reach `verified`. Resolve pending escalations and earn S or A after a lower grade before archiving, even with `--allow-incomplete`. Run `prospec check --strict` after upgrading.
 
