@@ -34,6 +34,12 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
 > - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. To localize missing entries manually, save the output of `prospec agent triggers`, translate the values, run `prospec agent triggers --write <file>`, then run `prospec agent sync`.
 
+## Upgrade to 2.14.1
+
+Update the CLI to 2.14.1 or later before running `prospec upgrade`. The synced Skills use `--from-backfill-draft` to promote a reviewed draft in its original directory. No configuration change is required.
+
+Run `prospec status` to find pending drafts. Review the existing draft and confirm the feature slug before promotion. If promotion stopped partway through, follow the reported next step to complete the missing content. See the [Backfill guide](./backfill.md).
+
 ## Upgrade to 2.14.0
 
 Update the binary before running `prospec upgrade`. The synced Skills require CLI 2.14.0 or later for plan direction and batch archive previews. No configuration change is required.

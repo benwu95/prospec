@@ -34,6 +34,12 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 > - **舊版檔案清理**：若從早於 1.0 的舊版 Prospec 升級，完成升級同步後可手動清理不再使用的舊版檔案與目錄：`GEMINI.md`、`.gemini/skills/`、`.codex/skills/`、`.github/copilot-instructions.md` 與 `.github/instructions/`。
 > - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。若要自行補齊翻譯，請將 `prospec agent triggers` 的輸出存成檔案，翻譯各欄位值後執行 `prospec agent triggers --write <file>`，再執行 `prospec agent sync`。
 
+## 升級至 2.14.1
+
+先將 CLI 升級至 2.14.1 以上，再執行 `prospec upgrade`。同步後的 Skills 會使用 `--from-backfill-draft` 在原目錄晉升已審閱的草稿。無須修改設定。
+
+執行 `prospec status` 找出待審草稿。晉升前請審閱現有草稿並確認 feature slug。若晉升中斷，請依指示補齊缺少的內容。詳見 [Backfill 指南](./backfill.zh-TW.md)。
+
 ## 升級至 2.14.0
 
 先更新執行檔，再執行 `prospec upgrade`。同步後的 Skills 需要 CLI 2.14.0 以上，才能記錄規劃方向並預覽批次封存。無須修改設定。

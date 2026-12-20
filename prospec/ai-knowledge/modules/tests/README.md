@@ -47,7 +47,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 
 ## Ripple Effects
 
-- Archive-finalize suites pin deprecated zero counters, complete slices, product refresh/declines, dry-run, captured symlink referents and retained partial writes. Template/skill/service/CLI changes ripple to contract + E2E expectations; public README, `docs/` page or website claims ripple to the section-scoped document contracts; a new station command needs a formatter unit test AND an E2E case. Release bumps update website/social-preview assertions in `skill-format.test.ts`; a CLI floor bump updates `version.test.ts` (2.14.0: plan direction and batch archive).
+- Archive-finalize suites pin deprecated zero counters, complete slices, product refresh/declines, dry-run, captured symlink referents and retained partial writes. Template/skill/service/CLI changes ripple to contract + E2E expectations; public README, `docs/` page or website claims ripple to the section-scoped document contracts; a new station command needs a formatter unit test AND an E2E case. Release bumps update website/social-preview assertions in `skill-format.test.ts`; a CLI floor bump updates `version.test.ts` (2.14.1: backfill promotion).
 
 ## Pitfalls
 - Knowledge regeneration fixtures test migration → map → index → clear → update, each writer’s comments/style/parsed values and no-op bytes separately; stamp/digest assertions parse YAML so retained quoting and wrapping cannot mask data correctness.
@@ -87,7 +87,7 @@ Lens changes require independent eight-lens expectations, alias/custom and thres
 - [Contract Guards](./contract-guards.md) — the `tests/contract/` pins and the assertion discipline that keeps them falsifiable
 - [Workflow Evaluator](./workflow-evaluator.md) — read-only diagnoses and paired Verify evidence
 
-The release contract pins 2.14.0 on the website and social preview. The version test pins the minimum CLI for the Skills’ commands and evidence.
+The release contract pins 2.14.1 on the website and social preview. The version test pins the minimum CLI for the Skills’ commands and evidence.
 
 <!-- prospec:auto-end -->
 

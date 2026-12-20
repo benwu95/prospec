@@ -81,7 +81,7 @@
     'v2.c3.k': '封存',
     'v2.c3.h': '選擇封存時機',
     'v2.c3.p': '先預覽已驗證的變更並檢查衝突，再選擇要一起封存的項目。若記錄證據時已允許合併後沿用，封存前就能逐件確認審查與完整測試結果是否仍然有效。',
-    'v2.upgrade.note': '請先將 CLI 升級至 2.14.0 以上，再執行 <code>prospec upgrade</code>。<a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.zh-TW.md">升級指南</a> · <a href="https://github.com/benwu95/prospec/releases/tag/2.14.0">發佈說明</a>',
+    'v2.upgrade.note': '請先將 CLI 升級至 2.14.1 以上，再執行 <code>prospec upgrade</code>。<a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.zh-TW.md">升級指南</a> · <a href="https://github.com/benwu95/prospec/releases/tag/2.14.1">發佈說明</a>',
 
     // ---- why (ledger) ----
     'why.eyebrow': '§01 · 問題',

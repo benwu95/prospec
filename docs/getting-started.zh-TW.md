@@ -22,10 +22,10 @@ powershell -c "irm https://raw.githubusercontent.com/benwu95/prospec/main/instal
 
 兩個安裝指令碼預設安裝最新 release。若要指定版本，請在 macOS/Linux 以參數傳入 tag（不含 `v` 前綴）。透過 PowerShell 的 `iex` 執行時，請改用 `PROSPEC_INSTALL_VERSION` 環境變數。
 ```bash
-curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.14.0
+curl -fsSL https://raw.githubusercontent.com/benwu95/prospec/main/install.sh | bash -s -- 2.14.1
 ```
 ```powershell
-$env:PROSPEC_INSTALL_VERSION = "2.14.0"
+$env:PROSPEC_INSTALL_VERSION = "2.14.1"
 irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 ```
 
@@ -39,13 +39,13 @@ irm https://raw.githubusercontent.com/benwu95/prospec/main/install.ps1 | iex
 **選項 B：在專案內固定為開發期依賴 (devDependency)（Node.js 專案）**
 從 Git tag 安裝。從原始碼建置會用到 pnpm。請確認 Agent 的 `PATH` 包含專案的 `node_modules/.bin`。
 ```bash
-npm install -D github:benwu95/prospec#2.14.0     # 或：pnpm add -D github:benwu95/prospec#2.14.0
+npm install -D github:benwu95/prospec#2.14.1     # 或：pnpm add -D github:benwu95/prospec#2.14.1
 ```
 
 **選項 C：使用 npx 執行單次命令（Node.js 環境）**
 只執行一次指令。後續 Skill 呼叫仍需在 Agent 的 `PATH` 中找到 `prospec`。
 ```bash
-npx github:benwu95/prospec#2.14.0 --version
+npx github:benwu95/prospec#2.14.1 --version
 ```
 
 > [!WARNING]
@@ -53,7 +53,7 @@ npx github:benwu95/prospec#2.14.0 --version
 
 ## 2. 建立專案骨架
 
-更新 `PATH` 後，請另開終端機或重新啟動 IDE，在 Agent 的 shell 執行 `prospec --version`。2.14.0 同步的 Skills 需要 CLI 2.14.0 以上。若看到舊版，請用 `command -v prospec`（macOS/Linux）或 `Get-Command prospec`（PowerShell）查出執行檔位置。
+更新 `PATH` 後，請另開終端機或重新啟動 IDE，在 Agent 的 shell 執行 `prospec --version`。2.14.1 同步的 Skills 需要 CLI 2.14.1 以上。若看到舊版，請用 `command -v prospec`（macOS/Linux）或 `Get-Command prospec`（PowerShell）查出執行檔位置。
 
 在專案中執行 `prospec quickstart`，再到 AI Agent 內執行 `prospec-quickstart`，步驟見 [README 快速上手的第 2 步](../README.zh-TW.md#2-建立專案骨架)。這兩個命令在 Greenfield 與 Brownfield 專案上實際展開的步驟，見下方第 3 步的最後。
 
