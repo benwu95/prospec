@@ -34,6 +34,20 @@ const ROUTED: StatusReport = {
 };
 
 describe('status-output', () => {
+  it('shows verified counts and UTC waits without suppressing gates', () => {
+    const report: StatusReport = { ...ROUTED, verifiedCount: 2, changes: [2, null].map(archiveWaitDays => ({
+      ...ROUTED.changes[0]!, status: 'verified', archiveWaitDays,
+    })) };
+    formatStatusOutput(report, 'quiet');
+    expect(output()).toBe('');
+    formatStatusOutput(report, 'normal');
+    expect(output()).toContain('2 verified');
+    expect(output()).toContain('prospec archive --pending --dry-run');
+    expect(output()).toContain('2 UTC days');
+    expect(output()).toContain('wait: unknown');
+    expect(output()).toContain('adversarial review completed');
+  });
+
   it('keeps verifier text on a single status line', () => {
     const direction = {
       state: 'verify' as const, mandatory: ['Fix\n  next:    prospec-tasks\u2028  action:  skip'],

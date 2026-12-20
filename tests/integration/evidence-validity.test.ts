@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { symlinkSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
@@ -38,6 +38,58 @@ beforeEach(async () => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('live evidence consumers', () => {
   beforeEach(() => recordCleanReview(root, 'x'));
+  it('deduplicates stale evidence per change and keeps missing evidence distinct in a read-only preview', async () => {
+    expect((await record()).grade).toBe('A');
+    write('.prospec/changes/y/metadata.yaml', 'name: y\ncreated_at: "2026-09-05"\nstatus: verified\nscale: full\nrelated_modules: []\n');
+    write('.prospec/changes/y/tasks.md', '- [x] T1 Ready\n');
+    write('.prospec/changes/x/delta-spec.md', '# Changed delta\n');
+    write('suite.cjs', '// updated\n');
+    const before = bytes();
+    const result = await archive({ cwd: root, pending: true, dryRun: true });
+    expect(bytes()).toEqual(before);
+    expect(result.refused.find(item => item.name === 'y')?.reason).toMatch(/no review recorded/);
+    expect(result.refused.find(item => item.name === 'x')?.reason).toMatch(/stale review/);
+    expect(result.batch).toMatchObject({ total: 2, blocked: 2, stale: 1 });
+    write('.prospec/changes/y/delta-spec.md', '# Delta Spec\n');
+    const missing = (await archive({ cwd: root, pending: true, dryRun: true })).refused.find(item => item.name === 'y');
+    expect(missing?.reason).toContain('no delta-spec baseline');
+    expect(missing?.reason).not.toContain('changed since its recorded baseline');
+  });
+
+  it('archives an independent target despite a sibling with dangling core input', async () => {
+    expect((await record()).grade).toBe('A');
+    write('.prospec/changes/y/metadata.yaml', 'name: y\nstatus: verified\nscale: full\n');
+    symlinkSync('missing', path.join(root, '.prospec/changes/y/tasks.md'));
+    const result = await archive({ cwd: root, names: ['x', 'y'] });
+    expect(result.refused.find(item => item.name === 'y')?.reason).toMatch(/tasks.md.*regular file/);
+    expect(result.archived.map(item => item.name)).toEqual(['x']);
+  });
+
+  it('rechecks the second target after the first changes a tracked Feature Spec', async () => {
+    write('prospec/specs/features/alpha.md', '# Alpha\n\n## Requirements\n\n## Change History\n');
+    git('add', 'prospec/specs/features/alpha.md');
+    write('.prospec/changes/x/delta-spec.md', '# Delta Spec\n\n## ADDED\n\n### REQ-LIB-001: Helper\n\n**Feature:** alpha\n**Story:** US-1\n\n**Spec:**\nNew behavior.\n');
+    await check({ cwd: root, change: 'x', recordTests: true });
+    await recordCleanReview(root, 'x');
+    expect((await record()).grade).toBe('A');
+    write('.prospec/changes/y/metadata.yaml', 'name: y\ncreated_at: "2026-09-05"\nstatus: implemented\nscale: full\nrelated_modules: []\n');
+    write('.prospec/changes/y/delta-spec.md', '# Delta Spec\n\n## ADDED\n');
+    write('.prospec/changes/y/tasks.md', '- [x] T1 Ready\n');
+    await check({ cwd: root, change: 'y', recordTests: true });
+    await recordCleanReview(root, 'y');
+    await verify({ cwd: root, change: 'y', quiet: true, warnings: [], judgmentDimensions: judgment() });
+    const before = bytes();
+    const preview = await archive({ cwd: root, pending: true, dryRun: true });
+    expect(preview.refused).toEqual([]);
+    expect(preview.archived).toHaveLength(2);
+    expect(bytes()).toEqual(before);
+    const result = await archive({ cwd: root, names: ['x', 'y'] });
+    expect(result.archived.map(item => item.name)).toEqual(['x']);
+    expect(result.refused[0]?.reason).toMatch(/stale review/);
+    expect(bytes()['.prospec/changes/y/metadata.yaml']).toEqual(before['.prospec/changes/y/metadata.yaml']);
+    expect(result.batch?.items.find(item => item.name === 'y')).toMatchObject({ changed: true, stale: true });
+  });
+
   it('records from live inputs without a saved report', async () => {
     expect((await record()).grade).toBe('A');
   });

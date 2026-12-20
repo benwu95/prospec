@@ -1124,6 +1124,7 @@ describe('evaluateDeltaSpecProvenance (REQ-LIB-045)', () => {
     const r = evaluateDeltaSpecProvenance(src({ recorded_digest: null }));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('no delta-spec baseline');
+    expect(r.findings[0]?.evidence_stale).toBeUndefined();
   });
 
   // The failure this whole check exists for: review corrected a REQ, the landing
@@ -1132,6 +1133,7 @@ describe('evaluateDeltaSpecProvenance (REQ-LIB-045)', () => {
     const r = evaluateDeltaSpecProvenance(src({ recorded_digest: 'OLD', current_digest: 'CUR' }));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('stale delta-spec');
+    expect(r.findings[0]?.evidence_stale).toBe(true);
     // The remediation must point at the landing block, not at the code — pointing
     // at the code is what the other two provenance findings already do.
     expect(r.findings[0]?.detail).toMatch(/\*\*Spec:\*\*|landing block/);
@@ -1151,6 +1153,7 @@ describe('evaluateDeltaSpecProvenance (REQ-LIB-045)', () => {
     const r = evaluateDeltaSpecProvenance(src({ delta_spec_present: true, current_digest: null }));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('could not be read');
+    expect(r.findings[0]?.evidence_stale).toBeUndefined();
   });
 
   it('exempts a PROVEN backfill — it never runs review, so no baseline can exist', () => {
@@ -1228,12 +1231,14 @@ describe('evaluateReviewProvenance', () => {
     const r = evaluateReviewProvenance(src({ recorded_digest: null }));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('no review recorded');
+    expect(r.findings[0]?.evidence_stale).toBeUndefined();
   });
 
   it('fails (stale) when the recorded digest no longer matches the current code', () => {
     const r = evaluateReviewProvenance(src({ recorded_digest: 'OLD' }, 'CUR'));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('stale review');
+    expect(r.findings[0]?.evidence_stale).toBe(true);
   });
 
   // Commit-induced staleness (HEAD moved after --record-review) on a CLEAN tree: the
@@ -2024,6 +2029,7 @@ describe('evaluateTestProvenance (REQ-LIB-033)', () => {
     const r = evaluateTestProvenance(src({ recorded_digest: 'OLD' }));
     expect(r.result.status).toBe('fail');
     expect(r.findings[0]?.detail).toContain('stale test run');
+    expect(r.findings[0]?.evidence_stale).toBe(true);
   });
 
   // Mirror of review-provenance: a clean tree means the recorded run predates the
@@ -2753,6 +2759,12 @@ describe('evaluateChangeTestEvidence — status-independent per-change policy (R
     ...over,
   });
   const noRecord = { recordedDigest: null, recordedExitCode: null, recordedCommand: '', recordedAttemptId: undefined, latestAttempt: undefined } as const;
+
+  it('does not count unprovable or failing attempts as confirmed changes', () => {
+    for (const input of [{ currentDigest: null }, { recordedExitCode: 1 }, noRecord]) {
+      expect(evaluateChangeTestEvidence(facts(input))).not.toHaveProperty('evidenceStale');
+    }
+  });
 
   it('certifies fresh green: passed, exit 0, linked id, before=after=provenance=current', () => {
     expect(evaluateChangeTestEvidence(facts())).toEqual({ verdict: 'pass', attemptId: 'a1' });

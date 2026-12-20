@@ -531,6 +531,7 @@ export function evaluateReviewProvenance(src: ReviewProvenanceSource): CheckOutc
       });
     } else if (!c.version_supported || c.scope_changed || digest === null || c.recorded_digest !== digest) {
       findings.push({ check: 'review-provenance', severity: 'fail', source_path: c.source_path,
+        ...(c.version_supported && digest !== null ? { evidence_stale: true } : {}),
         detail: c.scoped && !c.version_supported
           ? `incompatible review evidence for change "${c.name}" — re-run prospec-review`
           : !c.version_supported
@@ -572,6 +573,7 @@ export function evaluateDeltaSpecProvenance(src: DeltaSpecProvenanceSource): Che
   const fail = (c: DeltaSpecProvenanceSource['changes'][number], detail: string): void => {
     findings.push({
       check: 'delta-spec-provenance',
+      ...(c.current_digest !== null && c.recorded_digest !== null ? { evidence_stale: true } : {}),
       severity: 'fail',
       source_path: c.source_path,
       detail,
@@ -1186,9 +1188,12 @@ export function evaluateChangeTestEvidence(
   }
   const scopeChanged = current?.scope === CHANGE_EVIDENCE_SCOPE && current.scopeDigest !== record?.scopeDigest;
   if (scopeChanged || facts.currentDigest === null || facts.recordedDigest !== facts.currentDigest) {
-    return insufficient(
+    const decision = insufficient(
       `stale test run for change "${facts.changeName}": code changed since the recorded run or current inputs are unprovable${facts.currentDigest === null ? (facts.snapshotReason ? ` (${facts.snapshotReason})` : '') : indexInputsHint(facts.currentDigest !== facts.recordedDigest)} — re-run \`prospec check --record-tests\``,
     );
+    return decision.verdict === 'refuse' && facts.currentDigest !== null
+      ? { ...decision, evidenceStale: true }
+      : decision;
   }
   // Reuse payloads (REQ-LIB-119) only ever ride a pass, and only for a full run:
   // a scoped record certified fresh at review merge is never offered as reuse.
@@ -1297,7 +1302,9 @@ export function evaluateTestProvenance(src: TestProvenanceSource): CheckOutcome 
       subjectSkips[c.name] = decision.reason;
       continue;
     }
-    findings.push({ check: 'test-provenance', severity: 'fail', source_path: c.source_path, detail: decision.reason });
+    findings.push({ check: 'test-provenance', severity: 'fail', source_path: c.source_path, detail: decision.reason,
+      ...(decision.evidenceStale ? { evidence_stale: true } : {}),
+    });
   }
   const subjects = src.changes.map((c) => c.name);
   if (findings.length === 0 && unavailableReasons.length > 0 && Object.keys(testEvidence).length === 0) {

@@ -1,3 +1,4 @@
+import type { ArchiveInputs } from '../lib/archive-inputs.js';
 import type { ChangeMetadata, EscalationHistory } from '../types/change.js';
 import { PAUSE_AT_ENV_VAR } from '../types/config.js';
 import { PrerequisiteError } from '../types/errors.js';
@@ -16,9 +17,10 @@ export function resolveDirectionPause(config: Parameters<typeof resolvePauseAt>[
 export function capturePlanDirection(
   changeDir: string, metadata: ChangeMetadata, paused: boolean, history: EscalationHistory,
   signPlan = false,
+  archive?: ArchiveInputs,
 ) {
   const pauseOverride = process.env[PAUSE_AT_ENV_VAR];
-  const version = capturePlanVersion(changeDir);
+  const version = capturePlanVersion(changeDir, archive);
   const single = signPlan || (metadata.status !== 'plan' && latestDirection(metadata).selection === 'plan');
   const files = single ? { candidates: [], decision: null } : readCandidateFiles(changeDir);
   const comparison = compareDirections(metadata, files);

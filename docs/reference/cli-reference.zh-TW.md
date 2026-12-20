@@ -227,6 +227,7 @@ Entry Points、Dependencies、Config Files 沒有逐語言覆寫機制——未�
 | `prospec change auto-draft [options]` | 從漂移 findings（或指定 `--target`）建立修復變更骨架，免去手動轉抄報告 |
 | `prospec spec show <feature> [options]` | 唯讀且精確讀取 Feature Spec 的指定 REQ 或 Story 區段 |
 | `prospec constitution show --station <s> \| --rule <name>` | 唯讀讀取單一站的 Constitution 切片（依規則的 `stations:` 宣告）或單條規則；無法切片時 fail-open 到全文 |
+| `prospec archive --pending --dry-run` | 唯讀預檢所有 verified 變更，列出阻擋原因與已確認證據過期的件數。 |
 | `prospec archive <name...> [--dry-run]` | 封存 verified 變更：搬移目錄、生成摘要並機械式同步 Feature Spec |
 | `prospec archive finalize <name> [--bundle <identity>] [--dry-run]` | 歸檔後置完成步驟：複製 final summary 至歷史目錄、對帳 spec 計數，並刷新 product Feature Map |
 | `prospec history paths [--json]` | 唯讀回報來源與 canonical history roots |
@@ -323,6 +324,14 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - **Fail-open**：找不到 `## Principles`、沒有任何 `stations:` 宣告、或本站零命中時，stdout 逐位元組等於全文，stderr 印一行說明原因的 `WARN`，exit 0——輸出永不為空。與每個 formatter 相同，CR 與其他控制字元會被剝除，因此 CRLF 檔不會位元組相等。
     - stdout 不額外附加任何內容（不補結尾換行）；stderr 說明切片保留了幾條未宣告規則，最後一行為 `tokens: slice <n> / full <m> (estimateTokens)`（fail-open 時為 `tokens: full <m>`）。未知站名或規則名 exit 1 並列出可用名稱。
     - 以該 `tokens:` 行量測本 repository（2026-09-27）：Constitution 全文 3,949 tokens；story／plan／tasks／review 切片分別為 1,797／1,627／1,649／1,627。
+
+- **`prospec archive --pending --dry-run`**
+  - `verify record` 評級達 S 或 A 時會提醒預檢。`status --json` 提供 `verifiedCount`，各 verified 變更的 `archiveWaitDays` 從最近一次 S/A 起按 UTC 日曆日計算。缺少紀錄、日期無效或在未來時為 `null`。
+  - 此組合只讀取本機 verified 候選，不接受名稱、`--allow-incomplete` 或 `finalize`。沒有候選時回報 0。受阻時以 1 結束。每件只計一次確定的 review、test 或 delta 基準差異。缺漏、無法判定或測試失敗本身不計為過期。
+  - 歸檔時，`metadata.yaml`、`proposal.md`、`delta-spec.md` 和 `tasks.md` 只要存在，就必須是可讀的一般檔案。各 scale 仍可省略原本允許缺少的檔案。這四個路徑的 symlink 一律要換成一般檔案才能重試。若無法從 metadata 確認 `verified` 狀態，pending 清單會排除該 change，可指定名稱執行 dry-run 查看原因。附件的 symlink 仍原樣複製。
+  - quick 的 proposal 請在 `## Spec Impact` 下每行寫一筆宣告，例如 `- MODIFIED REQ-CLI-001` 或 `- REQ-CLI-002 + ADDED`。CLI 從行首辨識兩種順序。自由敘述與語意重疊須另行審閱。
+  - 先處理 delta 或 quick Spec Impact 重複宣告的 REQ。確認名單後執行 `prospec archive a b`。CLI 預檢具名集合，寫入前逐件重查。前件寫入可能使後件的證據失效。保留輸出，依 change、Feature 和 REQ 審閱。
+  - 重試前先檢查 history 與共用同步結果。只重試確認安全且尚未發布的項目。已發布者從原 bundle 接續，完成摘要與語意審查後逐件執行 `prospec archive finalize <name> --bundle <identity>`。進度不明時先停下核對。
 
 - **`prospec archive <name...> [--dry-run]`**
   - **核心用途**：封存 `verified` 的變更。舊版記錄可以用 `--allow-incomplete` 略過 `metadata-completeness` 這一項檢查。若有待處理的 escalation，或最新評級為 B、C、D，仍無法封存。

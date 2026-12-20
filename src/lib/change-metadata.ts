@@ -1,3 +1,4 @@
+import { archiveInputsUnchanged, type ArchiveInputs } from './archive-inputs.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isMap, isScalar, isSeq, visit, YAMLMap, type Alias, type Document, type Node } from 'yaml';
@@ -335,9 +336,14 @@ export function planVersionInputs(changeDir: string): { plan: string; delta: str
 }
 
 /** The current plan version and a recheck that it is still the one read. */
-export function capturePlanVersion(changeDir: string): { digest: string; recheck: () => boolean } {
-  const capture = captureFileInputs(planVersionInputs(changeDir));
-  return { digest: planVersionDigest(capture.values.plan ?? null, capture.values.delta ?? null), recheck: capture.recheck };
+export function capturePlanVersion(changeDir: string, archive?: ArchiveInputs): { digest: string; recheck: () => boolean } {
+  const paths = planVersionInputs(changeDir);
+  const capture = captureFileInputs(archive ? { plan: paths.plan } : paths);
+  const delta = archive ? archive['delta-spec.md']?.toString('utf8') : capture.values.delta;
+  return {
+    digest: planVersionDigest(capture.values.plan ?? null, delta ?? null),
+    recheck: () => capture.recheck() && (!archive || archiveInputsUnchanged(changeDir, archive)),
+  };
 }
 
 /** A plan sign-off written by `change log --signoff` — provenance, not a gate result. */

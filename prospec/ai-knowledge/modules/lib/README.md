@@ -1,6 +1,6 @@
 # Shared Kernel
 
-> Config, I/O, templates, scanning, detection, drift engine, status routing, knowledge reads, station engines (85 files)
+> Config, I/O, templates, scanning, detection, drift engine, status routing, knowledge reads, station engines (86 files)
 <!-- prospec:module-readme-format 2026-09-01 -->
 <!-- prospec:auto-start -->
 ## Key Files
@@ -72,7 +72,7 @@
 - Legacy overrides retain pre-event streak resets; an unbound marker never clears a pending event or authorizes a new attempt.
 - Legacy review resolution requires clean round metrics followed by an ordinary PASS close. Structured triggers require explicit resolution. Shared review close/count predicates live in `escalation.ts`, re-exported by `change-metadata`.
 
-- `drift-assessment` owns shared current facts and pre-write rechecks — the full `assessCurrentDrift` AND the narrow `assessCurrentTestEvidence` (one change's test facts, no collectors, no suite); keep capture identity in `drift-sources` and pure decisions in `drift-checker`.
+- `drift-assessment` rechecks full drift or one change’s test evidence before writes. Archive supplies per-phase `archive-inputs.ts` bytes. Keep capture in `drift-sources`, verdicts in `drift-checker`.
 - `captureChangeMetadata` parses and rechecks the same snapshot. `writeChangeMetadataDoc` keeps YAML order, rejects dangling or rebound retained aliases and serializes publishers with a canonical-parent target claim. Optional synchronous `beforeCommit` runs inside the claim before staging and before rename; ordinary callers gain no read-byte CAS. Busy claims fail without auto-unlock; only acquired claims are released. Cleanup failure retains the actual rename milestone in `MetadataWriteError`. Repeated Document writes and staging copies remain supported; external editors and cross-file rollback are outside the claim.
 
 - `mergeContent()` relies on exact markers (typos fail silently); `scanDir()` excludes ADD to security defaults; YAML templates MUST run user text through `escapeYamlScalar()`; compose paths with `path.posix.join`.

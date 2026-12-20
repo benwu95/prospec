@@ -7791,6 +7791,31 @@ describe('archive delegates deterministic mutations to the CLI (REQ-TEMPLATES-15
     }
   }
 
+  it('keeps pending discovery, named execution and recovery in their own archive phases', () => {
+    const skill = render();
+    const startup = sectionOf(skill, '## Startup Loading');
+    const guard = 'Use Phase 1 diagnostics before reading core files';
+    expect(startup).toContain(guard);
+    const unsafe = source().replace(guard, 'Read every metadata.yaml');
+    expect(sectionOf(render(unsafe), '## Startup Loading')).not.toContain(guard);
+    const selection = sectionOf(skill, '### Phase 1:');
+    expect(selection).toMatch(/prospec archive --pending --dry-run[\s\S]+regular files/);
+    expect(selection).toMatch(/prospec archive --pending --dry-run[\s\S]+Confirm the set with the user/);
+    expect(selection).toContain('Never split');
+    const mutation = source().replace('prospec archive --pending --dry-run', 'prospec archive');
+    expect(mutation).not.toBe(source());
+    expect(sectionOf(render(mutation), '### Phase 1:')).not.toMatch(/prospec archive --pending --dry-run[\s\S]+Confirm the set with the user/);
+    const execute = sectionOf(skill, '### Phase 3:');
+    expect(execute).toMatch(/prospec archive <names\.\.\.> --dry-run[\s\S]+prospec archive <names\.\.\.>`[\s\S]+Compare/);
+    const finalize = sectionOf(skill, '### Phase 3.7:');
+    expect(finalize).toMatch(/summary and semantic graduation[\s\S]+finalize <change-name> --bundle <archiveIdentity>/);
+    const recovery = sectionOf(renderTemplate('skills/references/spec-graduation.hbs', TEMPLATE_CONTEXT), '## Batch');
+    expect(recovery).toContain('change → Feature → REQ');
+    expect(recovery).toContain('Retry only safe unpublished');
+    expect(recovery).toContain('original archiveIdentity');
+    expect(recovery).toContain('Skip completed');
+  });
+
   it('Phase 3 executes via prospec archive with a dry-run preview, never hand-run steps', () => {
     const phase3 = sectionOf(render(), '### Phase 3: Execute Archive');
     expect(phase3).toContain('prospec archive');

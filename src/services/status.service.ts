@@ -1,7 +1,9 @@
 import { resolveFullLensRounds, reviewHistory } from '../lib/review-scope.js';
 import { isAiProposedPremise, readPremiseAssessment } from '../lib/premise.js';
 import { readAbandonHistory } from '../lib/abandon-history.js';
-import { planningFlawsStreak, verifyBelowBarStreak, reduceEscalationHistory, verifierConfirmation } from '../lib/escalation.js';
+import { todayIso } from '../lib/date-utils.js';
+import { gradeAdvancesStatus } from '../lib/verify-grade.js';
+import { hasVerificationGrade, planningFlawsStreak, verifyBelowBarStreak, reduceEscalationHistory, verifierConfirmation } from '../lib/escalation.js';
 export { planningFlawsStreak, verifyBelowBarStreak } from '../lib/escalation.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -133,6 +135,15 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
         }
         const facts = await collectFacts(changeDir, name, metadata, cwd, config, pauseFor, limit);
         const route = routeChange(facts);
+        if (metadata.status === 'verified') {
+          const date = metadata.quality_log?.findLast(entry =>
+            hasVerificationGrade(entry) && entry.grade !== undefined && gradeAdvancesStatus(entry.grade),
+          )?.date;
+          const verified = Date.parse(date ?? '');
+          const elapsed = Date.parse(todayIso()) - verified;
+          route.archiveWaitDays = elapsed >= 0 && new Date(verified).toISOString().slice(0, 10) === date
+            ? elapsed / 86_400_000 : null;
+        }
         route.review = { fullLensRounds, rounds: reviewHistory(metadata.quality_log) };
         if (config?.test_evidence?.scope === 'change') {
           route.evidenceScope = describeEvidenceScope('change', metadata, {
@@ -188,6 +199,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
 
   return {
     clean: isClean,
+    verifiedCount: changes.filter(change => change.archiveWaitDays !== undefined).length,
     ...(diagnostic ? { diagnostic } : {}),
     changes,
     errors,

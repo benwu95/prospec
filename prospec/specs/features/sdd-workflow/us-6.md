@@ -1,7 +1,7 @@
 ## US-6: Archive Completed Changes [P0]
 
 As a developer using Prospec,
-I want to archive completed changes via `/prospec-archive`,
+I want to discover pending changes and archive selected changes via `/prospec-archive`,
 so that `.prospec/changes/` stays clean, the SDD lifecycle closes correctly, and an audit trail accumulates.
 
 **Acceptance Scenarios:**
@@ -61,30 +61,32 @@ prospec-archive Phase 2 aggregates from metadata.yaml `quality_log` / `review.md
 - WHEN inspecting the prospec-archive skill template, THEN there is no reverse claim of a "service auto-triggers knowledge-update/raw-scan safety net"
 
 #### REQ-CLI-024: `prospec archive` command with dry-run preview and post-judgment `finalize`
-The CLI delegates archive and post-judgment finalize to archive.service. Finalize copies the finalized summary into committed history, reconciles feature counters from the complete current spec body and refreshes the product Feature Map after semantic graduation. A positive-to-zero reconciliation remains refused unless the feature is explicitly marked status: deprecated. Counter derivation, registered-slice reading, history identity/readiness guards and product preservation remain owned by their existing helpers. Refused reconciliations stay visible on stderr under quiet without changing exit status; product declines follow REQ-CLI-033.
-- WHEN running `prospec archive <name>` on a verified change, THEN the bundle moves to the canonical history destination returned as `archivePath` and identified by `archiveIdentity`, with summary scaffold, mechanical Feature Spec sync, `status: archived` + `archived_at`, a `## Feature Map` sync of product.md (the rest of that authored file preserved; a missing one bootstrapped), and feature-map bootstrap (no-clobber)
-- WHEN running either command with `--dry-run`, THEN every planned mutation is printed and nothing is written
-- WHEN `archive finalize` finds a `summary.md` still lacking its `## Review & Verify` section, THEN it refuses — that section is the deterministic marker that the prose overwrite happened, and finalizing earlier would commit the scaffold and count pre-graduation text
+The CLI delegates archive and post-judgment finalize to archive.service. Finalize plans the summary copy to spec history, reconciles counters using the existing spec reader and attempts the product Feature Map refresh after semantic graduation. A positive-to-zero reconciliation remains refused unless the feature is explicitly marked status: deprecated. Counter derivation, registered-slice reading, history identity/readiness guards and product preservation remain owned by their existing helpers. Refused reconciliations stay visible on stderr under quiet without changing exit status; product declines follow REQ-CLI-033.
+- WHEN a named verified change passes admission and its archive transfer completes, THEN its canonical bundle has a summary scaffold, archived status and date. The service returns archivePath and archiveIdentity on success. Mechanical Feature Spec sync follows the applicable routes. Shared sync can still decline or fail after publication. Successful product sync bootstraps a missing file or updates the existing product's Feature Map while preserving other authored content. In an existing file it refreshes last_updated only when the frontmatter already contains a recognized last_updated field. Feature-map bootstrap remains no-clobber.
+- WHEN either command returns a dry-run plan, THEN normal output lists its planned actions and the command writes no project files.
+- WHEN the finalize summary check finds no `## Review & Verify` marker in summary.md, THEN it refuses. The marker alone does not establish semantic review.
 - WHEN a feature spec is not explicitly marked status: deprecated, its declared counter is above zero and the body-derived count is zero, THEN that file is not rewritten and the refusal is reported on stderr with the field named, under `--dry-run` and under `--quiet` too
 - WHEN a reconciliation was refused, THEN the run does not also claim the counters are already consistent
-- WHEN no name is given, THEN the command exits with an error; an unknown name reports `not found` with a pointer to `prospec status`
+- WHEN no name is given outside pending discovery, THEN the command exits with an error; an unknown name reports `not found` with a pointer to `prospec status`
 - WHEN spec-sync preserved a REQ body instead of replacing it (REQ-SERVICES-072), THEN the command lists those REQs as the graduation worklist — under `--dry-run` too
 - WHEN formatting output, THEN repo-derived strings pass `sanitizeTerminal()`; skipped/refused/not-found are failure-class output on stderr, each driving exit 1 and visible under `--quiet`
 - WHEN archive or finalize reports a bundle path, THEN it identifies the actual canonical location resolved by REQ-LIB-104; archive also returns its exact archiveIdentity and source-project spec history remains the committed summary destination.
 - WHEN archive finalize receives --bundle <identity>, THEN it selects that safe canonical identity matching the supplied change name, applies readiness checks and refuses a known source-origin mismatch.
-- WHEN finalize receives only a change name, THEN it selects a unique source-matching candidate; unknown-origin legacy candidates are accepted implicitly only when the whole same-name set has one entry. Ambiguity or a solely foreign-origin match refuses with actionable identities instead of choosing the latest date.
+- WHEN finalize receives only a change name, THEN it selects a unique source-matching candidate; unknown-origin legacy candidates are accepted implicitly only when the whole same-name set has one entry. Ambiguity or a solely foreign-origin match refuses with guidance to use the exact --bundle in the original source project.
 - WHEN a feature is explicitly marked status: deprecated, THEN finalize may write body-derived zero counters; no counter is supplied by the caller.
-- WHEN semantic graduation marks a feature deprecated, THEN finalize refreshes the product Feature Map so that it lists only the remaining active features without hand-editing that generated region.
+- WHEN a feature is marked deprecated and finalize successfully writes the product map, THEN the generated list excludes the deprecated feature.
+- WHEN `archive --pending --dry-run` runs alone as a selection mode, THEN show the read-only pending diagnostics of REQ-SERVICES-137. Reject `--pending` without `--dry-run` or combined with names, `--allow-incomplete` or `finalize` before any writes.
 
 #### REQ-SERVICES-071: archive.service dry-run mode and refusal reporting
 Archive and finalize dry-run modes execute the same planning and refusal decisions as real execution without writing files or directories. Finalize's current mutation set includes finalized history, counter reconciliation and the product Feature Map refresh. Existing claim, source/history readiness, input recheck, transfer recovery and per-file refusal semantics remain in force; a refused reconciliation or declined product sync plans no mutation for that target.
-- WHEN running either flow with `dryRun`, THEN the filesystem is byte-identical before and after (directories included), and a subsequent real run performs exactly the predicted mutations (both directions, replay equivalence)
+- WHEN running either flow with `dryRun`, THEN the filesystem is byte-identical before and after (directories included), and a subsequent real run with the same effective inputs for that item performs exactly the predicted mutations (both directions, replay equivalence)
 - WHEN a named change exists but is not `verified`, THEN the result carries `refused` with its status and reason; a nonexistent name lands in `notFound`
-- WHEN terminal transfer fails, THEN the source or verified final copy remains inspectable under REQ-LIB-105, and skippedReasons reports the phase and actual recovery locations without claiming an unverified rollback
+- WHEN terminal transfer fails, THEN preserve recoverable work under REQ-LIB-105 and report the error. Include the available operation phase and recovery paths for structured history failures. Do not claim an unverified rollback.
 - WHEN a reconciliation is refused, THEN dry-run reports it exactly as the real run does and plans no mutation for that file
 - WHEN archive or finalize resolves a shared bundle, THEN dry-run uses the same canonical destination and readiness checks without claiming a writer lock; finalize requires transfer completion before modifying the canonical summary or source specs.
 - WHEN finalize previews or executes product synchronization, THEN it uses the shared product decline decision, reports the same outcome in both modes and applies the same preservation boundaries.
-- WHEN finalize begins its writes, THEN its existing input receipt and writer claim cover the inputs consumed by the product refresh as well as history and counters; an input mismatch refuses before the first mutation.
+- WHEN finalize rechecks its bundle, configuration and spec inventory under the writer claim, THEN a mismatch refuses before writing summary, spec history or counters.
+- WHEN an earlier batch item changes effective inputs, THEN apply REQ-SERVICES-137 before later writes. Preview judges later items against current inputs and may predict creation of the features directory for shared synchronization.
 
 #### REQ-TEMPLATES-159: archive skill delegates deterministic mutations to the CLI
 The archive skill delegates deterministic mutations to archive and its post-judgment finalize command, using dry-run previews and the exact returned bundle identity. Its judgment work includes semantic REQ/Story graduation, explicit feature retirement and curated index decisions. Finalize owns counter reconciliation and the post-graduation product refresh; the skill distinguishes command readiness refusals, reconciliation refusals and product-sync declines, applies the named remedy and re-runs finalize after correcting its inputs. Explicitly deprecated specs may have genuine body-derived zero counters; other positive-to-zero outcomes retain their refusal.
@@ -208,5 +210,30 @@ The knowledge-sync gaps and the reasons they map to live in a shared `lib` helpe
 #### REQ-CLI-047: archive --allow-incomplete flag
 The `prospec archive` command exposes an `--allow-incomplete` flag, threaded through `ArchiveOptions` into the Entry-Gate evaluator, that exempts the `metadata-completeness` condition only; every other gate condition still blocks. It composes with `--dry-run`.
 - WHEN `--allow-incomplete` is passed, THEN a `metadata-completeness` FAIL no longer blocks while provenance / knowledge-sync / staleness still do
+
+---
+
+#### REQ-SERVICES-137: Pending archive diagnostics and live batch admission
+Pending discovery and named batches use the existing per-change gates. A preview is an observation of current inputs and cannot authorize writes.
+- WHEN pending discovery runs, THEN report each locally discoverable verified candidate once with readiness, applicable reasons and next steps, total and blocked counts, and the distinct count with confirmed stale evidence. Report zero for an empty set. Distinguish missing evidence, proven review/test input or scope mismatch, changed delta baseline, Knowledge gaps and other blockers without inferring a merge cause.
+- WHEN different candidates with readable, accepted core inputs in the inspected set declare the same REQ ID in delta routes or quick Spec Impact, THEN name the conflicting changes and requirement and hold all involved items for resolution.
+- WHEN a named batch executes, THEN compare with its initial preflight, recheck each eligible target before writing and disclose changed eligibility. Hold changed REQ targets, newly stale evidence and conflicts without overwriting the blocked target. Keep the single-target gates and continue independent items after individual failures.
+- WHEN presenting batch results, THEN attribute graduation work to the change, Feature where known and REQ, distinguish blocked items from published bundles needing follow-up, and give recovery steps and exact identities for published items even if shared synchronization fails.
+
+---
+
+#### REQ-SERVICES-138: Regular archive inputs and per-phase consistency
+Archive admission accepts only regular files for present proposal.md, delta-spec.md, tasks.md and metadata.yaml inputs. Existing scale rules govern absent files. Attachment transfer semantics are unchanged.
+- WHEN a named change contains a non-regular core input, including a dangling symlink, THEN refuse it in preview and execution before starting its transfer, identify the file and suggest restoring a regular file. Do not follow that link, index its requirements, alter its source or synchronize its specs.
+- WHEN pending discovery encounters unsafe metadata, THEN do not infer verified status from it. Report discoverable verified changes with another unsafe core input as blocked. Shared assessments scanning `.prospec/changes/` skip rejected core links so independent eligible items can proceed. Other subsystems retain their own policies for inputs outside that directory.
+- WHEN a delta links to summary.md, THEN preserve both entries and report neither readiness nor publication for that change.
+- WHEN archive consumers evaluate a change in one phase, THEN use the same validated core contents for that phase. Refresh the inputs before each transfer and check the staged copy against the accepted source before summary and spec writes. Stop that item on a mismatch and retain applicable recovery details.
+
+---
+
+#### REQ-TEMPLATES-285: Batch graduation and recovery
+The archive skill uses pending diagnostics and confirms an explicit target set before any execution. It retains the CLI's per-item results and one attributed graduation worklist.
+- WHEN processing a batch, THEN resolve overlaps before selecting affected work, compare the actual results with the preview and complete each published item's summary and semantic graduation before its exact-bundle finalize. Retain Knowledge rechecks and lesson harvest.
+- WHEN reporting or retrying, THEN separate completed, blocked and unfinished work. Retry only safe unpublished targets by name, continue published ones at their unfinished step by original identity, skip completed items and require inspection when progress is uncertain.
 
 ---

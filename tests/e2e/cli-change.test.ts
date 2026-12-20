@@ -510,6 +510,31 @@ describe('CLI E2E — change & spec', () => {
       );
     });
 
+    it('restricts pending discovery to a read-only unnamed preview', async () => {
+      const empty = await runCli(['archive', '--pending', '--dry-run']);
+      expect(empty.exitCode, empty.stderr).toBe(0);
+      expect(empty.stdout).toContain('0 total · 0 blocked · 0 stale');
+      await writeVerifiedChange('feat-x');
+      await recordCliEvidence(tmpDir, 'feat-x');
+      for (const args of [
+        ['--pending'], ['--pending', '--dry-run', 'feat-x'], ['--dry-run', '--allow-incomplete', '--pending'],
+        ['--pending', 'finalize', 'feat-x'], ['finalize', 'feat-x', '--pending'],
+      ]) {
+        const invalid = await runCli(['archive', ...args]);
+        expect(invalid.exitCode, args.join(' ')).toBe(1);
+        expect(invalid.stderr).toContain('--pending');
+      }
+      const ready = await runCli(['archive', '--dry-run', '--pending']);
+      expect(ready.exitCode, ready.stderr).toBe(0);
+      expect(ready.stdout).toContain('ready feat-x');
+      await writeVerifiedChange('feat-y');
+      const conflict = await runCli(['archive', '--pending', '--dry-run']);
+      expect(conflict.exitCode).toBe(1);
+      expect(conflict.stdout).toContain('2 total · 2 blocked · 0 stale');
+      expect(conflict.stderr).toMatch(/REQ-LIB-001.*feat-x.*feat-y/);
+      expect(fs.existsSync(path.join(tmpDir, '.prospec', 'archive'))).toBe(false);
+    });
+
     it('previews every mutation with --dry-run and writes nothing', async () => {
       await writeVerifiedChange('feat-x');
 

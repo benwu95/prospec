@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { vol } from 'memfs';
 import * as fs from 'node:fs';
 import { readPremiseAssessment, requirePremise } from '../../../src/lib/premise.js';
+import { requireArchiveInputs } from '../../../src/lib/archive-inputs.js';
 import { premiseProposal } from '../../helpers/premise.js';
 vi.mock('node:fs', async () => {
   const { fs } = await import('memfs');
@@ -19,6 +20,14 @@ describe('captured premise admission', () => {
     expect(() => capture.recheck()).not.toThrow();
     fs.writeFileSync(`${dir}/proposal.md`, 'changed');
     expect(() => capture.recheck()).toThrow(/changed/i);
+  });
+  it('binds archive admission to the selected inputs and catches later replacement', () => {
+    const inputs = requireArchiveInputs(dir);
+    const capture = requirePremise(dir, '/project', undefined, inputs);
+    expect(capture.assessment.state).toBe('ready');
+    fs.writeFileSync(`${dir}/tasks.md`, 'changed');
+    expect(() => capture.recheck()).toThrow(/changed/i);
+    expect(() => requirePremise(dir, '/project', undefined, inputs)).toThrow(/changed/i);
   });
   it('detects metadata changes', () => {
     const capture = requirePremise(dir, '/project');

@@ -36,7 +36,7 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 
 ## Startup Loading
 
-1. [DYNAMIC] Read `.prospec/changes/` — scan all change directories and their `metadata.yaml`
+1. [DYNAMIC] Use Phase 1 diagnostics before reading core files in `.prospec/changes/`. Skip unsafe inputs.
 
 > Format references are read **per phase on demand**, NOT as Startup Loading items (keeps the stable prefix lean): [`references/archive-format.md`](references/archive-format.md) at Phase 2/3 (summary + spec archiving), [`references/feature-spec-format.md`](references/feature-spec-format.md) at Phase 3.5, [`references/product-spec-format.md`](references/product-spec-format.md) at Phase 3.6. (`references/promotion-format.md` is already read on demand at Phase 4.5.) Read each when entering its phase; do not preload them into the stable prefix.
 
@@ -62,11 +62,11 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 
 ### Phase 1: Scan and Confirm Targets
 
-Scan `.prospec/changes/` for changes with `status: verified` — **only `verified` changes are archivable** (status lifecycle: `prospec/ai-knowledge/_status-lifecycle.md`).
-Display a table of archivable changes:
+Use CLI discovery for changes with `status: verified` — **only `verified` changes are archivable** (status lifecycle: `prospec/ai-knowledge/_status-lifecycle.md`).
+Run `prospec archive --pending --dry-run` without names or exemptions. Read core files only for ready changes. All present `metadata.yaml`, `proposal.md`, `delta-spec.md` and `tasks.md` must be regular files. Show the totals, blocked count and distinct confirmed stale count even on a nonzero exit. Resolve overlapping REQs before selecting affected changes. Never split conflicting changes into separate commands to bypass the hold. Check quick impacts and semantic overlap manually.
 
-| Change Name | Status | Created | Modules |
-|-------------|--------|---------|---------|
+| Change Name | Status | Created | Modules | Ready or blocked | Reason and next step |
+|-------------|--------|---------|---------|------------------|----------------------|
 
 Confirm the set with the user before proceeding.
 
@@ -90,10 +90,10 @@ For each change to archive:
 
 ### Phase 3: Execute Archive
 
-Mutations are code-executed by the CLI — do not hand-run them. For each change:
-1. Preview: run `prospec archive <change-name> --dry-run` and show the planned mutations.
-2. Execute: run `prospec archive <change-name>` — retain its returned `archivePath` and exact `archiveIdentity`. It verifies and publishes the complete bundle in the corresponding main worktree project, then removes the source; sets `status: archived` + `archived_at`, and runs the mechanical Feature Spec / product.md `## Feature Map` / feature-map.yaml syncs (detailed in Phases 3.5–3.6). A `refused`/`not found` report means the target is not archivable — resolve it, never force.
-3. Overwrite the scaffold `summary.md` at the returned `archivePath` with the Phase 2 summary (the one carrying `## Review & Verify`). Carry the scaffold's `- **Plan Decision**:` line over verbatim when it has one.
+Mutations are code-executed by the CLI — do not hand-run them. For the confirmed names together:
+1. Preview with `prospec archive <names...> --dry-run` and show the planned mutations. Reconfirm any revised selection.
+2. Run `prospec archive <names...>` once. Compare every outcome with the preview, including on failure. Retain each published change's returned `archivePath` and exact `archiveIdentity`. It verifies and publishes the complete bundle in the corresponding main worktree project, then removes the source; sets `status: archived` + `archived_at`, and runs the mechanical Feature Spec / product.md `## Feature Map` / feature-map.yaml syncs (detailed in Phases 3.5–3.6). A `refused`/`not found` report means the target is not archivable — resolve it, never force.
+3. Overwrite the scaffold `summary.md` at the returned `archivePath` with the Phase 2 summary (the one carrying `## Review & Verify`) for each published change with a complete transfer. Carry the scaffold's `- **Plan Decision**:` line over verbatim when it has one.
 All spec/Knowledge writes stay in the executing source project. For linked-local legacy history, use `prospec history import --from <project-root>`; inspect reported paths on partial failure, never automatically unlock or restore. Do not reconstruct dates or destinations.
 Finalize `_archived-history`, counters and the product map after judgment via `prospec archive finalize` in Phase 3.7.
 
@@ -143,6 +143,7 @@ I/O failures stop the command and report retained bundles; inspect partial sourc
 
 ### Phase 3.7: Finalize (post-judgment CLI step)
 
+For each published change, finish its summary and semantic graduation first. Resolve transfer failures before finalize. Keep blocked items separate.
 Run `prospec archive finalize <change-name> --bundle <archiveIdentity>` in the original source project (Bash; `--dry-run` first). It executes the post-judgment mutations:
 
 1. Refreshes escalation history from metadata in both summaries, preserving override reasons after PASS, then copies the final summary to `prospec/specs/_archived-history/{archiveIdentity}.md` (committed, drift-excluded via `ARCHIVED_EXCLUDES`). It refuses while the file still lacks `## Review & Verify`.
@@ -218,6 +219,7 @@ Report preservedFileCount: manifest entries, not gitlink pins; worktree not rest
 - Feature Spec sync skipped
 
 ### Output Summary
+Report completed, blocked and unfinished changes separately. Include each original bundle identity, remaining actions, Knowledge recheck and lesson harvest results. Preserve this report for recovery.
 Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-line>`
 
 ## NEVER

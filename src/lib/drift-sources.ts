@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
+import { acceptedInputs, archiveFileAt, type ArchiveInputs, type ArchiveInputSet } from './archive-inputs.js';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { scanDirSync, filterConventions } from './scanner.js';
@@ -599,14 +600,15 @@ export function collectSpecCounters(featuresDir: string, cwd: string): SpecCount
 }
 
 /** Collect every REQ id mention in markdown under the given roots. */
-export function collectReqReferences(roots: string[], cwd: string): ReqReference[] {
+export function collectReqReferences(roots: string[], cwd: string, archive?: ArchiveInputSet): ReqReference[] {
   const refs: ReqReference[] = [];
   const seen = new Set<string>();
   for (const root of roots) {
     for (const { file, relPath } of markdownFiles(root, cwd)) {
       if (seen.has(file)) continue;
       seen.add(file);
-      const body = readTextOrSkip(file);
+      const bytes = archive && archiveFileAt(archive, relPath);
+      const body = bytes === undefined ? readTextOrSkip(file) : bytes?.toString('utf8') ?? null;
       if (body === null) continue;
       const lines = withoutFencedBlocks(body.split('\n'));
       lines.forEach((text, i) => {
@@ -620,7 +622,7 @@ export function collectReqReferences(roots: string[], cwd: string): ReqReference
 }
 
 /** Collect relative markdown link targets and their on-disk existence. */
-export function collectMarkdownLinks(roots: string[], cwd: string): LinkSource {
+export function collectMarkdownLinks(roots: string[], cwd: string, archive?: ArchiveInputSet): LinkSource {
   const existingRoots = roots.filter((r) => existsSync(path.resolve(cwd, r)));
   if (existingRoots.length === 0) {
     return {
@@ -638,7 +640,8 @@ export function collectMarkdownLinks(roots: string[], cwd: string): LinkSource {
     for (const { file, relPath } of markdownFiles(root, cwd)) {
       if (seen.has(file)) continue;
       seen.add(file);
-      const body = readTextOrSkip(file);
+      const bytes = archive && archiveFileAt(archive, relPath);
+      const body = bytes === undefined ? readTextOrSkip(file) : bytes?.toString('utf8') ?? null;
       if (body === null) continue;
       const lines = withoutFencedBlocks(body.split('\n'));
       lines.forEach((text, i) => {
@@ -1695,7 +1698,7 @@ function collectAuthoredSkillItems(cwd: string): KnowledgeSizeItem[] {
 }
 
 /** Collect checkbox/kind state from every active change's tasks.md. */
-export function collectTaskStates(cwd: string): TaskSource {
+export function collectTaskStates(cwd: string, archive?: ArchiveInputSet): TaskSource {
   const changesDir = path.resolve(cwd, '.prospec/changes');
   if (!existsSync(changesDir)) {
     return {
@@ -1707,11 +1710,11 @@ export function collectTaskStates(cwd: string): TaskSource {
   // The frozen kind grammar has exactly one executable copy: lib/task-markers
   // (shared with archive.service so verify V1 and archive can never disagree).
   const changes: TaskSource['changes'] = [];
-  for (const name of readdirSync(changesDir).sort()) {
+  for (const name of (archive ? [...archive.keys()] : readdirSync(changesDir)).sort()) {
     const tasksPath = path.join(changesDir, name, 'tasks.md');
-    if (!existsSync(tasksPath)) continue;
+    if (!archive && !existsSync(tasksPath)) continue;
     const tasks: TaskItem[] = [];
-    const body = readTextOrSkip(tasksPath);
+    const body = archive ? acceptedInputs(archive, name)?.['tasks.md']?.toString('utf8') ?? null : readTextOrSkip(tasksPath);
     if (body === null) continue;
     body.split('\n').forEach((line, i) => {
       const task = parseTaskLine(line);
@@ -2180,9 +2183,10 @@ function gitLastCommit(
  * and when it cannot be read (PB-013: an unreadable source degrades to an honest
  * null, never to a constant that would certify a stale landing block as current).
  */
-export function computeDeltaSpecDigest(changeDir: string): string | null {
+export function computeDeltaSpecDigest(changeDir: string, inputs?: ArchiveInputs): string | null {
   try {
-    const contents = readFileSync(path.join(changeDir, 'delta-spec.md'));
+    const contents = inputs ? inputs['delta-spec.md'] : readFileSync(path.join(changeDir, 'delta-spec.md'));
+    if (!contents) return null;
     return createHash('sha256').update('delta-spec\0').update(contents).digest('hex');
   } catch {
     return null;
@@ -3121,6 +3125,7 @@ export function collectReviewProvenance(
    *  check.service computes it once and shares it across the git-backed collectors. */
   inWorkTree: boolean = isGitWorkTree(cwd),
   forChange?: EvidenceStates['forChange'],
+  archive?: ArchiveInputSet,
 ): ReviewProvenanceSource {
   if (!inWorkTree) {
     return {
@@ -3143,7 +3148,7 @@ export function collectReviewProvenance(
   }
   const current_digest = digest;
   const changes: ReviewProvenanceChange[] = [];
-  for (const entry of enumerateChangeMetadata(changesDir, cwd)) {
+  for (const entry of enumerateChangeMetadata(changesDir, cwd, archive)) {
     // unparseable metadata — skip this change, never fabricate a finding
     if (entry.meta === null) continue;
     const prov = entry.meta.review_provenance as Record<string, unknown> | undefined;
@@ -3177,7 +3182,7 @@ export function collectReviewProvenance(
  * so the evaluator can skip it, because marking the whole source unavailable for
  * one quick change would blind the gate to every other change beside it.
  */
-export function collectDeltaSpecProvenance(cwd: string): DeltaSpecProvenanceSource {
+export function collectDeltaSpecProvenance(cwd: string, archive?: ArchiveInputSet): DeltaSpecProvenanceSource {
   const changesDir = path.resolve(cwd, '.prospec/changes');
   if (!existsSync(changesDir)) {
     return {
@@ -3187,10 +3192,11 @@ export function collectDeltaSpecProvenance(cwd: string): DeltaSpecProvenanceSour
     };
   }
   const changes: DeltaSpecProvenanceChange[] = [];
-  for (const entry of enumerateChangeMetadata(changesDir, cwd)) {
+  for (const entry of enumerateChangeMetadata(changesDir, cwd, archive)) {
     // unparseable metadata — metadata-completeness owns that finding, not this one
     if (entry.meta === null) continue;
     const changeDir = path.join(changesDir, entry.name);
+    const inputs = archive && acceptedInputs(archive, entry.name);
     const prov = entry.meta.delta_spec_provenance as { digest?: unknown } | undefined;
     changes.push({
       name: entry.name,
@@ -3198,8 +3204,8 @@ export function collectDeltaSpecProvenance(cwd: string): DeltaSpecProvenanceSour
       status: readString(entry.meta.status),
       scale: readString(entry.meta.scale),
       recorded_digest: prov && typeof prov.digest === 'string' ? prov.digest : null,
-      current_digest: computeDeltaSpecDigest(changeDir),
-      delta_spec_present: existsSync(path.join(changeDir, 'delta-spec.md')),
+      current_digest: computeDeltaSpecDigest(changeDir, inputs),
+      delta_spec_present: inputs ? !!inputs['delta-spec.md'] : existsSync(path.join(changeDir, 'delta-spec.md')),
       backfill_draft_present: existsSync(path.join(changeDir, 'backfill-draft.md')),
     });
   }
@@ -3291,6 +3297,7 @@ function resolveExistingReqBody(
 export function collectDeltaSpecLandingFidelity(
   featuresDir: string,
   cwd: string,
+  archive?: ArchiveInputSet,
 ): DeltaSpecLandingFidelitySource {
   const changesDir = path.resolve(cwd, '.prospec/changes');
   if (!existsSync(changesDir)) {
@@ -3304,10 +3311,12 @@ export function collectDeltaSpecLandingFidelity(
   const reqHomes = buildReqHomeIndex(featuresDir);
   const entries: LandingFidelityEntry[] = [];
   const changes: string[] = [];
-  for (const change of enumerateChangeMetadata(changesDir, cwd)) {
+  for (const change of enumerateChangeMetadata(changesDir, cwd, archive)) {
     // The delta-spec read goes through the non-throwing wrapper (null = absent or
     // unreadable), so one bad file skips its change rather than aborting all 19 checks.
-    const deltaContent = readTextOrSkip(path.join(changesDir, change.name, 'delta-spec.md'));
+    const deltaContent = archive
+      ? acceptedInputs(archive, change.name)?.['delta-spec.md']?.toString('utf8') ?? null
+      : readTextOrSkip(path.join(changesDir, change.name, 'delta-spec.md'));
     if (deltaContent === null) continue;
     changes.push(change.name);
     const sourcePath = change.source_path.replace(/metadata\.yaml$/, 'delta-spec.md');
@@ -3365,6 +3374,7 @@ export function collectTestProvenance(
   inWorkTree: boolean = isGitWorkTree(cwd),
   testState?: TestInputState,
   forChange?: EvidenceStates['forChange'],
+  archive?: ArchiveInputSet,
 ): TestProvenanceSource {
   const unavailable = (reason: string): TestProvenanceSource => ({
     available: false,
@@ -3398,7 +3408,7 @@ export function collectTestProvenance(
     }
   }
   const changes: TestProvenanceChange[] = [];
-  for (const entry of enumerateChangeMetadata(changesDir, cwd)) {
+  for (const entry of enumerateChangeMetadata(changesDir, cwd, archive)) {
     if (entry.meta === null) continue; // unparseable — metadata-completeness owns that finding
     const record = readTestEvidenceRecord(entry.meta);
     const attempt = record.latestAttempt;
@@ -3634,19 +3644,21 @@ export function isGitWorkTree(cwd: string): boolean {
 function enumerateChangeMetadata(
   dir: string,
   cwd: string,
+  archive?: ArchiveInputSet,
 ): Array<{
   name: string;
   source_path: string;
   meta: Record<string, unknown> | null;
 }> {
   const out: Array<{ name: string; source_path: string; meta: Record<string, unknown> | null }> = [];
-  for (const name of readdirSync(dir).sort()) {
+  for (const name of (archive ? [...archive.keys()] : readdirSync(dir)).sort()) {
     const metadataPath = path.join(dir, name, 'metadata.yaml');
-    if (!existsSync(metadataPath)) continue;
+    const metadata = archive && acceptedInputs(archive, name)?.['metadata.yaml'];
+    if (archive ? !metadata : !existsSync(metadataPath)) continue;
     const source_path = path.relative(cwd, metadataPath).replace(/\\/g, '/');
     let meta: Record<string, unknown> | null = null;
     try {
-      const parsed = parseYaml<unknown>(readFileSync(metadataPath, 'utf-8'), metadataPath);
+      const parsed = parseYaml<unknown>(metadata?.toString('utf8') ?? readFileSync(metadataPath, 'utf-8'), metadataPath);
       // parseYaml returns null (never throws) for empty/blank/comment-only/`null`
       // content — any non-mapping result is reported as null, same as a parse error.
       if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -3668,7 +3680,7 @@ function enumerateChangeMetadata(
  * metadata is reported as fully incomplete (a corrupt file must not slip through),
  * never skipped. Unavailable (no `.prospec/changes/`) → the check skips.
  */
-export function collectMetadataCompleteness(cwd: string): MetadataCompletenessSource {
+export function collectMetadataCompleteness(cwd: string, archive?: ArchiveInputSet): MetadataCompletenessSource {
   const changesDir = path.resolve(cwd, '.prospec/changes');
   if (!existsSync(changesDir)) {
     return {
@@ -3678,7 +3690,7 @@ export function collectMetadataCompleteness(cwd: string): MetadataCompletenessSo
     };
   }
   const changes: MetadataCompletenessChange[] = [];
-  for (const { name, source_path, meta } of enumerateChangeMetadata(changesDir, cwd)) {
+  for (const { name, source_path, meta } of enumerateChangeMetadata(changesDir, cwd, archive)) {
     // unparseable or non-mapping metadata is the worst incompleteness, not a skip —
     // a corrupt file must not slip through.
     if (meta === null) {
@@ -3843,6 +3855,7 @@ export interface ArtifactLanguageSource {
 export function collectArtifactLanguage(
   cwd: string,
   scope: { language: string; nativePaths: string[] },
+  archive?: ArchiveInputSet,
 ): ArtifactLanguageSource {
   const script = scriptPatternFor(scope.language);
   if (!script) {
@@ -3896,7 +3909,9 @@ export function collectArtifactLanguage(
       const relPath = path
         .join(path.relative(cwd, absRoot), rel)
         .replace(/\\/g, '/');
-      const body = readContainedFile(cwd, relPath);
+      const bytes = archive && archiveFileAt(archive, relPath);
+      if (bytes === null) continue;
+      const body = bytes === undefined ? readContainedFile(cwd, relPath) : bytes.toString('utf8');
       if (body === null) {
         unread.push(relPath);
         continue;

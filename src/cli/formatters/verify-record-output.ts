@@ -64,6 +64,7 @@ export function formatVerifyRecordOutput(
         ? `${pc.green('✓')} ${changeName}: already verified — status unchanged`
         : `${pc.yellow('●')} ${changeName}: status unchanged (only S/A graduate)`,
   );
+  if (result.gradeGraduates) lines.push('Pending archive — preview with prospec archive --pending --dry-run');
   process.stdout.write(lines.join('\n') + '\n');
 }
 

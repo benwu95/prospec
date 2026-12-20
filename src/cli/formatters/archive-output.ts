@@ -3,7 +3,7 @@ import pc from 'picocolors';
 import { changeEntry } from '../../types/drift-report.js';
 import type { LogLevel } from '../../types/config.js';
 import type { ArchiveResult, ArchiveFinalizeResult, ProductSpecDecline } from '../../services/archive.service.js';
-import { sanitizeTerminal } from './sanitize.js';
+import { sanitizeTerminal, singleLine } from './sanitize.js';
 import { formatEvidenceScope } from './test-gate-output.js';
 
 function printProductSpecDecline(decline: ProductSpecDecline | null): void {
@@ -27,6 +27,33 @@ function printProductSpecDecline(decline: ProductSpecDecline | null): void {
  * A declined product.md sync (REQ-CLI-033) is warning-class for the same reason.
  */
 export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): void {
+  const { batch } = result;
+  if (batch) {
+    const { total, blocked, stale, syncError } = batch;
+    if (logLevel !== 'quiet') console.log(`Archive batch — ${total} total · ${blocked} blocked · ${stale} stale`);
+    if (syncError) process.stderr.write(`Shared sync failed — ${singleLine(syncError)}. Inspect shared files before continuing.\n`);
+    for (const item of batch.items) {
+      const name = singleLine(item.name);
+      const failure = changeEntry(result.skippedDetails, item.name);
+      if (logLevel !== 'quiet') {
+        const changed = item.changed ? ' · changed since preflight' : '';
+        console.log(`${item.state} ${name}${changed}${item.stale ? ' · stale evidence' : ''}`);
+        for (const req of item.requirements) {
+          console.log(`  ${name} → ${singleLine(req.feature || req.source)} → ${singleLine(req.reqId)}`);
+        }
+        if (item.state === 'ready') console.log('  Confirm the target set before running prospec archive <names...>');
+      }
+      if (failure) {
+        process.stderr.write(`${name} — inspect ${singleLine(failure.operationPath)} (${failure.phase}) before continuing. Do not replay the transfer.\n`);
+      }
+      if (item.state === 'published' && item.identity) {
+        const next = `${name} published — after summary and semantic graduation, run prospec archive finalize ${name} --bundle ${singleLine(item.identity)}`;
+        if (failure || syncError || blocked) process.stderr.write(`${next}\n`);
+        else if (logLevel !== 'quiet') console.log(next);
+      }
+    }
+    if (blocked) process.stderr.write('Resolve blockers and preview again. Retry only confirmed unpublished changes by name.\n');
+  }
   const scopeNote = (name: string) => {
     const scope = changeEntry(result.evidenceScopes, name);
     return scope ? ` — ${formatEvidenceScope(scope)}` : '';

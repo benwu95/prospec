@@ -1,3 +1,4 @@
+import { archiveInputsUnchanged, type ArchiveInputs } from './archive-inputs.js';
 import * as path from 'node:path';
 import { PremiseMetadataSchema, type ChangeScale } from '../types/change.js';
 import { PrerequisiteError } from '../types/errors.js';
@@ -97,7 +98,7 @@ export interface PremiseCapture {
 }
 
 /** Read once through existing containment/schema owners; never infer legacy from I/O failure. */
-export function readPremiseAssessment(changeDir: string, root: string, targetScale?: ChangeScale): PremiseCapture {
+export function readPremiseAssessment(changeDir: string, root: string, targetScale?: ChangeScale, archive?: ArchiveInputs): PremiseCapture {
   const paths: Record<string, string> = { metadata: path.join(changeDir, 'metadata.yaml'), proposal: path.join(changeDir, 'proposal.md') };
   const roots: Record<string, string> = { metadata: root, proposal: root };
   const assertNoPartial = (): void => assertNoIncompleteAbandon(root, path.basename(changeDir));
@@ -110,7 +111,10 @@ export function readPremiseAssessment(changeDir: string, root: string, targetSca
   try {
     assertNoPartial();
     checkPaths();
-    const capture = captureFileInputs({ ...paths });
+    const capture = archive ? {
+      values: { metadata: archive['metadata.yaml']?.toString('utf8'), proposal: archive['proposal.md']?.toString('utf8') },
+      recheck: () => archiveInputsUnchanged(changeDir, archive),
+    } : captureFileInputs({ ...paths });
     const metadataText = capture.values.metadata;
     if (metadataText == null) throw new Error('metadata.yaml is missing; applicability cannot be established');
     // Archive also admits pre-schema records; validate only this gate's fields.
@@ -129,7 +133,10 @@ export function readPremiseAssessment(changeDir: string, root: string, targetSca
       roots[`history${index}`] = roots[`manifest${index}`] = resolveHistoryPaths(root).historyProjectRoot;
     }
     checkPaths();
-    const linkedCapture = captureFileInputs(paths);
+    // Only the linked history falls outside the archive reader's captured inputs.
+    const linkedCapture = captureFileInputs(archive
+      ? Object.fromEntries(Object.entries(paths).filter(([key]) => key !== 'proposal' && key !== 'metadata'))
+      : paths);
     for (const [index, link] of (metadata.retry_of ?? []).entries()) {
       const text = linkedCapture.values[`history${index}`];
       if (text == null || sha256(text) !== link.digest) throw new Error(`Linked abandoned record changed: ${link.archive}`);
@@ -163,8 +170,8 @@ export function isAiProposedPremise(assessment: PremiseAssessment | undefined): 
 }
 
 /** Admission used by every advancing writer, with the same decision as validate/status. */
-export function requirePremise(changeDir: string, root: string, targetScale?: ChangeScale): PremiseCapture {
-  const captured = readPremiseAssessment(changeDir, root, targetScale);
+export function requirePremise(changeDir: string, root: string, targetScale?: ChangeScale, archive?: ArchiveInputs): PremiseCapture {
+  const captured = readPremiseAssessment(changeDir, root, targetScale, archive);
   if (captured.assessment.state === 'blocked') {
     throw new PrerequisiteError(`Premise incomplete: ${captured.assessment.findings.join('; ')}`, PREMISE_REMEDY);
   }

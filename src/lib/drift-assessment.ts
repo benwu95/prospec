@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
+import { archiveFileAt, archiveSetUnchanged, type ArchiveInputSet } from './archive-inputs.js';
 import path from 'node:path';
 import { readConfig, resolveBasePaths, resolveKnowledgeTokenBudget, resolveScopedTestCommand, resolveTestCommand, resolveTierTestCommand } from './config.js';
 import { readChangeMetadata } from './change-metadata.js';
@@ -57,7 +58,7 @@ import {
  * Facts themselves are also retained and re-collected; a later hash never certifies
  * an earlier verdict. Like input snapshots, this is not isolation from change/restore.
  */
-function observeFiles(roots: string[]): string {
+function observeFiles(roots: string[], cwd: string, archive?: ArchiveInputSet): string {
   const hash = createHash('sha256');
   const visited = new Set<string>();
   const frame = (value: string | Buffer) => {
@@ -66,6 +67,9 @@ function observeFiles(roots: string[]): string {
   };
   const visit = (file: string) => {
     frame(file);
+    // Core bytes and rejected entries have their own phase-wide recheck.
+    const relative = archive && path.relative(cwd, file).split(path.sep).join('/');
+    if (archive && relative && archiveFileAt(archive, relative) !== undefined) return;
     let stat;
     try { stat = lstatSync(file); } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -74,7 +78,15 @@ function observeFiles(roots: string[]): string {
     frame(String(stat.mode));
     if (stat.isSymbolicLink()) {
       frame(readlinkSync(file, { encoding: 'buffer' }));
-      file = realpathSync(file); stat = lstatSync(file);
+      // Archive copies attachment links verbatim. Only draft presence affects admission.
+      if (relative?.startsWith('.prospec/changes/')) {
+        if (path.basename(file) === 'backfill-draft.md') frame(String(existsSync(file)));
+        return;
+      }
+      const resolved = realpathSync(file);
+      stat = lstatSync(resolved);
+      // Keep the logical root so descendants still match the archive input set.
+      if (relative !== '.prospec/changes') file = resolved;
     }
     if (stat.isDirectory()) {
       frame('directory');
@@ -109,7 +121,7 @@ function gitConfiguration(cwd: string): { value: string; files: string[] } {
   } catch { return { value: 'unavailable', files: [] }; }
 }
 
-export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAssessment> {
+export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet): Promise<CurrentDriftAssessment> {
   const initDocs = await import('./init-docs.js');
   const configBytes = readFileSync(path.join(cwd, '.prospec.yaml'));
   const config = await readConfig(cwd);
@@ -125,8 +137,10 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
     // expected-but-missing root is observed rather than silently skipped — which
     // is what lets a first sync landing mid-assessment turn the recheck false.
     ...configuredSkillRoots(config, cwd)];
+  const observe = () => observeFiles(roots, cwd, archive);
+  const unchanged = () => !archive || archiveSetUnchanged(cwd, archive);
   let observation: string | null;
-  try { observation = observeFiles(roots); } catch { observation = null; }
+  try { observation = observe(); } catch { observation = null; }
   const collect = () => {
     const paths = resolveBasePaths(config, cwd);
     const featuresDir = path.join(paths.specsPath, 'features');
@@ -163,8 +177,8 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
     const inputs = {
       reqDefinitions: collectReqDefinitions(featuresDir),
       reqIdUniqueness: collectReqIdUniqueness(featuresDir, cwd),
-      reqReferences: collectReqReferences(markdownRoots, cwd),
-      links: collectMarkdownLinks(markdownRoots, cwd),
+      reqReferences: collectReqReferences(markdownRoots, cwd, archive),
+      links: collectMarkdownLinks(markdownRoots, cwd, archive),
       importEdges: collectImportEdges(cwd, attributionMap, {
         inventory, exclude: config.exclude, inWorkTree,
       }),
@@ -179,7 +193,7 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
             { specsPath: paths.specsPath, inventory },
           )
         : moduleMapMissing({ modules: [] }),
-      tasks: collectTaskStates(cwd),
+      tasks: collectTaskStates(cwd, archive),
       // feature-map.yaml is the optional index; the collector reports it
       // unavailable when absent, so both governance checks skip (never a fabricated finding).
       featureMapGovernance: collectFeatureMapGovernance(
@@ -191,14 +205,14 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
       mcpReadmeCounts: moduleMap
         ? collectMcpReadmeCounts(cwd, paths.knowledgePath, moduleMap)
         : moduleMapMissing({ claims: [] }),
-      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree, states.forChange),
+      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree, states.forChange, archive),
       // No shared digest to pass: this one fingerprints each change's own
       // delta-spec, so the collector computes them per change.
-      deltaSpecProvenance: collectDeltaSpecProvenance(cwd),
+      deltaSpecProvenance: collectDeltaSpecProvenance(cwd, archive),
       // Not audit-scoped: reads every in-progress change's delta-spec so an undeclared
       // landing-block drop surfaces before archive, sharing archive's comparison logic.
-      deltaSpecLandingFidelity: collectDeltaSpecLandingFidelity(featuresDir, cwd),
-      metadataCompleteness: collectMetadataCompleteness(cwd),
+      deltaSpecLandingFidelity: collectDeltaSpecLandingFidelity(featuresDir, cwd, archive),
+      metadataCompleteness: collectMetadataCompleteness(cwd, archive),
       budgetOverrides: collectBudgetOverrides(cwd),
       unsupportedModulePaths: collectUnsupportedModulePaths(cwd, paths.knowledgePath),
       knowledgeSize: collectKnowledgeSize(
@@ -225,13 +239,14 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
         inWorkTree,
         states.test,
         states.forChange,
+        archive,
       ),
       // The Constitution path comes from the canonical resolver, never re-derived here.
       constitutionRules: collectConstitutionRules(paths.constitutionPath, cwd),
       // Scan set comes from the SAME resolver the Constitution rule is generated
       // from, and is a deliberate subset of it — it enforces less than the rule
       // states but can never contradict it.
-      artifactLanguage: collectArtifactLanguage(cwd, languageScope),
+      artifactLanguage: collectArtifactLanguage(cwd, languageScope, archive),
       // Same scope again, compared against the very rule init would seed today —
       // the Constitution half of the entry config's "generated from this same path
       // set" (the entry config itself is regenerated by every agent sync, not read here).
@@ -255,16 +270,16 @@ export async function assessCurrentDrift(cwd: string): Promise<CurrentDriftAsses
   const collected = collect();
   const facts = JSON.stringify(collected.inputs);
   let stable = false;
-  try { stable = gitConfig.value !== 'unavailable' && configStable && observation !== null && observation === observeFiles(roots); } catch { /* fail closed */ }
+  try { stable = unchanged() && gitConfig.value !== 'unavailable' && configStable && observation !== null && observation === observe(); } catch { /* fail closed */ }
   const report = runChecks({ ...collected.inputs, generatedAt: new Date().toISOString() });
   report.change_digest = collected.snapshot.digest;
   report.snapshot = { fingerprint_version: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE, ...(collected.snapshot.reason ? { reason: collected.snapshot.reason } : {}) };
   return { report, snapshot: collected.snapshot, recheck: () => {
     if (!stable) return false;
     try {
-      if (observation !== observeFiles(roots) || gitConfiguration(cwd).value !== gitConfig.value) return false;
+      if (observation !== observe() || gitConfiguration(cwd).value !== gitConfig.value) return false;
       const now = collect();
-      return now.snapshot.digest === collected.snapshot.digest && JSON.stringify(now.inputs) === facts && observation === observeFiles(roots);
+      return unchanged() && now.snapshot.digest === collected.snapshot.digest && JSON.stringify(now.inputs) === facts && observation === observe();
     } catch { return false; }
   } };
 }

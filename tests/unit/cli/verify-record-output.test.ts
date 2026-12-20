@@ -39,6 +39,14 @@ function baseResult(overrides: Partial<VerifyRecordResult> = {}): VerifyRecordRe
 }
 
 describe('verify-record-output', () => {
+  it.each(['S', 'A', 'B', 'C', 'D'] as const)('suggests archive only for a graduating %s result', grade => {
+    const gradeGraduates = grade === 'S' || grade === 'A';
+    const result = baseResult({ grade, gradeGraduates, statusAdvanced: grade === 'S' });
+    const output = captureStdout(() => formatVerifyRecordOutput(result));
+    expect(output.includes('prospec archive --pending --dry-run')).toBe(gradeGraduates);
+    expect(captureStdout(() => formatVerifyRecordOutput(result, 'quiet'))).toBe('');
+  });
+
   it('separates sanitized advisories from warnings and honors quiet', () => {
     const result = baseResult({ warnings: ['P7'], advisories: [`other${BEL}\nmodule`] });
     const out = captureStdout(() => formatVerifyRecordOutput(result));

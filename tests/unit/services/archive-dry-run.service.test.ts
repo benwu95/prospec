@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../../../src/lib/drift-assessment.js', () => ({
   assessCurrentDrift: vi.fn(async () => ({
-    report: { structural: { checks: ['metadata-completeness', 'task-completion', 'review-provenance', 'test-provenance', 'delta-spec-provenance'].map((id) => ({ id, status: 'pass', subjects: ['feat-x'] })), findings: [] } },
+    report: { structural: { checks: ['metadata-completeness', 'task-completion', 'review-provenance', 'test-provenance', 'delta-spec-provenance'].map((id) => ({ id, status: 'pass', subjects: ['feat-x', 'feat-y', 'feat-z'] })), findings: [] } },
     snapshot: { digest: 'fixture', clean: true }, recheck: () => true,
   })),
 }));
-import { mkdtempSync, realpathSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, renameSync, symlinkSync, realpathSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { assessCurrentDrift } from '../../../src/lib/drift-assessment.js';
+import * as transfer from '../../../src/lib/terminal-transfer.js';
 import { execute } from '../../../src/services/archive.service.js';
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -89,6 +91,273 @@ function snapshotDir(root: string): Map<string, string> {
   walk(root);
   return snapshot;
 }
+
+describe('pending archive and named batches', () => {
+  const preview = () => execute({ cwd: tmp, pending: true, dryRun: true });
+  const delta = (name: string) => `.prospec/changes/${name}/delta-spec.md`;
+
+  it('returns zero without creating directories and rejects unsafe combinations', async () => {
+    const before = snapshotDir(tmp);
+    expect((await preview()).batch).toMatchObject({ total: 0, blocked: 0, stale: 0, items: [] });
+    for (const options of [{ dryRun: false }, { names: ['x'] }, { allowIncomplete: true }, { status: 'story' as const }]) {
+      await expect(execute({ cwd: tmp, pending: true, dryRun: true, ...options })).rejects.toThrow(/pending/);
+    }
+    expect(snapshotDir(tmp)).toEqual(before);
+  });
+
+  it('holds every source of an overlap, including quick impact, and ignores fenced or unrelated references', async () => {
+    for (const name of ['feat-x', 'feat-y', 'feat-z']) verifiedChangeFixture(name);
+    rmSync(path.join(tmp, delta('feat-z')));
+    write('.prospec/changes/feat-z/metadata.yaml', 'name: feat-z\ncreated_at: 2026-07-01\nstatus: verified\nscale: quick\nrelated_modules: [lib]\n');
+    write('.prospec/changes/feat-z/proposal.md', '# Proposal\n## Spec Impact\n- MODIFIED REQ-LIB-001\n- ADDED REQ-CLI-API-123\n~~~\n- ADDED REQ-FAKE-123\n~~~\n<!--\n- MODIFIED REQ-EXAMPLE-002\n-->\n## Other\n- MODIFIED REQ-OTHER-001\n');
+    const before = snapshotDir(tmp);
+    const result = await preview();
+    expect(result.batch).toMatchObject({ total: 3, blocked: 3, stale: 0 });
+    expect(result.batch?.items.find(item => item.name === 'feat-z')?.requirements.map(r => r.reqId))
+      .toEqual(['REQ-LIB-001', 'REQ-CLI-API-123']);
+    expect(result.batch?.items.find(item => item.name === 'feat-x')?.requirements)
+      .toMatchObject([{ feature: 'alpha', reqId: 'REQ-LIB-001' }]);
+    for (const name of ['feat-x', 'feat-y', 'feat-z']) {
+      expect(result.refused.find(item => item.name === name)?.reason).toMatch(/REQ-LIB-001.*feat-x.*feat-y.*feat-z/);
+    }
+    expect((await execute({ cwd: tmp, names: ['feat-x', 'feat-y'] })).archived).toEqual([]);
+    expect(snapshotDir(tmp)).toEqual(before);
+    expect((await execute({ cwd: tmp, names: ['feat-x'], dryRun: true })).batch).toBeUndefined();
+  });
+
+  it('continues independent work and retains published identities on a shared sync failure', async () => {
+    for (const name of ['feat-x', 'feat-y', 'feat-z']) verifiedChangeFixture(name);
+    write(delta('feat-z'), readFileSync(path.join(tmp, delta('feat-z')), 'utf8').replace('001', '002'));
+    mkdirSync(path.join(tmp, 'prospec/specs/product.md'), { recursive: true });
+    const result = await execute({ cwd: tmp, names: ['feat-x', 'feat-y', 'feat-z'] });
+    expect(result.refused).toHaveLength(2);
+    expect(result.archived.map(item => item.name)).toEqual(['feat-z']);
+    expect(result.batch?.syncError).toMatch(/product.md/);
+    const identity = result.archived[0]!.archiveIdentity;
+    expect(readdirSync(path.join(tmp, '.prospec/archive'))).toContain(identity);
+    expect(result.batch?.items.find(item => item.name === 'feat-z')).toMatchObject({ state: 'published', identity });
+    expect(existsSync(path.join(tmp, delta('feat-x')))).toBe(true);
+  });
+
+  it('retains the original targets through execution when a later REQ is redirected', async () => {
+    verifiedChangeFixture();
+    verifiedChangeFixture('feat-y');
+    const original = readFileSync(path.join(tmp, delta('feat-y')), 'utf8');
+    write(delta('feat-y'), original.replace('001', '002'));
+    const assess = vi.mocked(assessCurrentDrift);
+    const normal = assess.getMockImplementation()!;
+    assess.mockImplementationOnce(normal).mockImplementationOnce(async cwd => {
+      write(delta('feat-y'), original);
+      return normal(cwd);
+    });
+    const result = await execute({ cwd: tmp, names: ['feat-x', 'feat-y'] });
+    expect(result.archived.map(item => item.name)).toEqual(['feat-x']);
+    expect(result.refused[0]?.reason).toMatch(/targets changed/);
+    expect(result.batch?.items.find(item => item.name === 'feat-y')?.changed).toBe(true);
+    expect(existsSync(path.join(tmp, delta('feat-y')))).toBe(true);
+  });
+
+  it('counts only declared quick targets, including emphasized IDs in either declaration order', async () => {
+    for (const name of ['feat-x', 'feat-y', 'feat-z']) {
+      verifiedChangeFixture(name);
+      rmSync(path.join(tmp, delta(name)));
+      write(`.prospec/changes/${name}/metadata.yaml`, `name: ${name}\ncreated_at: 2026-07-01\nstatus: verified\nscale: quick\nrelated_modules: [lib]\n`);
+    }
+    write('.prospec/changes/feat-x/proposal.md', '## Spec Impact\n- MODIFIED REQ-A-1\n- MODIFIED _REQ-A-2_\n- No change to REQ-A-3\n- Do not modify REQ-A-3\n- MODIFIED [REQ-A-4](#details)\n- REQ-A-5 + MODIFIED\n- `REQ-A-6`（MODIFIED，Feature: alpha）\n');
+    write('.prospec/changes/feat-y/proposal.md', '## Spec Impact\n- **REQ-A-2** — MODIFIED：see REQ-A-3\n- MODIFIED REQ-A-4,REQ-A-5\n');
+    write('.prospec/changes/feat-z/proposal.md', '## Spec Impact\n- ADDED REQ-A-3\n');
+    const result = await preview();
+    expect(result.refused.map(item => item.name), JSON.stringify(result.refused)).toEqual(['feat-x', 'feat-y']);
+    for (const item of result.refused) {
+      for (const id of ['REQ-A-2', 'REQ-A-4', 'REQ-A-5']) expect(item.reason).toContain(id);
+    }
+    expect(result.batch?.items.map(item => item.requirements.map(target => target.reqId)))
+      .toEqual([['REQ-A-1', 'REQ-A-2', 'REQ-A-4', 'REQ-A-5', 'REQ-A-6'], ['REQ-A-2', 'REQ-A-4', 'REQ-A-5'], ['REQ-A-3']]);
+  });
+
+  it('shares one read-only assessment and refuses all ready predictions on a failed final receipt', async () => {
+    verifiedChangeFixture();
+    verifiedChangeFixture('feat-y');
+    write(delta('feat-y'), readFileSync(path.join(tmp, delta('feat-y')), 'utf8').replace('001', '002'));
+    const assess = vi.mocked(assessCurrentDrift);
+    const normal = assess.getMockImplementation()!;
+    const recheck = vi.fn(() => false);
+    assess.mockClear().mockImplementationOnce(async cwd => ({ ...await normal(cwd), recheck }));
+    const before = snapshotDir(tmp);
+    const result = await preview();
+    expect(assess).toHaveBeenCalledTimes(1);
+    expect(recheck).toHaveBeenCalledTimes(1);
+    expect(result.batch?.blocked).toBe(2);
+    expect(result.planned).toEqual([]);
+    expect(result.archived).toEqual([]);
+    expect(snapshotDir(tmp)).toEqual(before);
+  });
+
+  it.each(['proposal.md', 'delta-spec.md', 'metadata.yaml', 'directory'])(
+    'isolates an escaped %s before indexing batch targets',
+    async file => {
+      verifiedChangeFixture();
+      verifiedChangeFixture('feat-y');
+      const source = path.join(tmp, '.prospec/changes/feat-y');
+      const outside = mkdtempSync(path.join(os.tmpdir(), 'archive-outside-'));
+      try {
+        if (file === 'proposal.md') {
+          rmSync(path.join(tmp, delta('feat-y')));
+          write('.prospec/changes/feat-y/metadata.yaml', 'name: feat-y\ncreated_at: 2026-07-01\nstatus: verified\nscale: quick\nrelated_modules: [lib]\n');
+          write('.prospec/changes/feat-y/proposal.md', '## Spec Impact\n- MODIFIED REQ-LIB-001\n');
+        }
+        const link = file === 'directory' ? source : path.join(source, file);
+        const target = path.join(outside, file);
+        renameSync(link, target);
+        symlinkSync(target, link, file === 'directory' ? 'dir' : 'file');
+        const before = snapshotDir(tmp);
+        for (const selection of [{ pending: true }, { names: ['feat-x', 'feat-y'] }]) {
+          const result = await execute({ cwd: tmp, ...selection, dryRun: true });
+          expect(result.archived.map(item => item.name)).toEqual(['feat-x']);
+          expect(result.batch?.items.find(item => item.name === 'feat-y')?.requirements ?? []).toEqual([]);
+          if (selection.names) expect(result.refused.map(item => item.name)).toContain('feat-y');
+        }
+        expect(snapshotDir(tmp)).toEqual(before);
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(['proposal.md', 'delta-spec.md', 'tasks.md', 'metadata.yaml', 'chain', 'reentry'])(
+    'blocks linked %s before preview or transfer',
+    async kind => {
+      verifiedChangeFixture();
+      const dir = path.join(tmp, '.prospec/changes/feat-x');
+      const file = path.join(dir, kind === 'chain' || kind === 'reentry' ? 'proposal.md' : kind);
+      renameSync(file, file + '.src');
+      if (kind === 'chain') symlinkSync(file + '.src', path.join(dir, 'alias'));
+      const target = kind === 'chain' ? 'alias' : kind === 'reentry' ? '../feat-x/proposal.md.src' : file + '.src';
+      symlinkSync(target, file);
+      const before = snapshotDir(tmp);
+      for (const options of [{ pending: true, dryRun: true }, { names: ['feat-x', 'missing'] }, { names: ['feat-x'], dryRun: true }, { names: ['feat-x'] }]) {
+        const result = await execute({ cwd: tmp, ...options });
+        expect(result.archived).toEqual([]);
+        if (options.pending && kind === 'metadata.yaml') {
+          expect(result.batch?.total).toBe(0);
+        } else {
+          if (options.pending) expect(result.batch).toMatchObject({ total: 1, blocked: 1, items: [{ requirements: [] }] });
+          expect(result.refused[0]?.reason).toContain(path.basename(file));
+          expect(result.refused[0]?.reason).toMatch(/regular file/i);
+        }
+        expect(snapshotDir(tmp)).toEqual(before);
+      }
+    },
+  );
+
+  it('preserves the original when a relative delta link aliases the summary output', async () => {
+    verifiedChangeFixture();
+    const dir = path.join(tmp, '.prospec/changes/feat-x');
+    renameSync(path.join(dir, 'delta-spec.md'), path.join(dir, 'summary.md'));
+    symlinkSync('summary.md', path.join(dir, 'delta-spec.md'));
+    const before = snapshotDir(tmp);
+    for (const dryRun of [true, false]) {
+      const result = await execute({ cwd: tmp, names: ['feat-x', 'missing'], dryRun });
+      expect(result.batch?.items.find(i => i.name === 'feat-x')).toMatchObject({ state: 'blocked', requirements: [] });
+      expect(result.refused[0]?.reason).toMatch(/delta-spec.md.*regular file/);
+      expect(result.planned).toEqual([]);
+      expect(result.archived).toEqual([]);
+      expect(snapshotDir(tmp)).toEqual(before);
+    }
+  });
+
+  it('rejects an internal relative chain and still transfers an independent quick change with an attachment link', async () => {
+    verifiedChangeFixture();
+    verifiedChangeFixture('feat-y');
+    const dir = path.join(tmp, '.prospec/changes/feat-x');
+    mkdirSync(path.join(dir, 'data'));
+    renameSync(path.join(dir, 'proposal.md'), path.join(dir, 'story'));
+    symlinkSync('../story', path.join(dir, 'data/alias'));
+    symlinkSync('data/alias', path.join(dir, 'proposal.md'));
+    write('.prospec/changes/feat-y/metadata.yaml', 'name: feat-y\ncreated_at: 2026-07-01\nstatus: verified\nscale: quick\nrelated_modules: [lib]\n');
+    rmSync(path.join(tmp, delta('feat-y')));
+    write('.prospec/changes/feat-y/doc', 'attached');
+    symlinkSync('doc', path.join(tmp, '.prospec/changes/feat-y/link'));
+    const result = await execute({ cwd: tmp, names: ['feat-x', 'feat-y'] });
+    expect(result.refused[0]?.reason).toMatch(/proposal.md.*regular file/);
+    expect(result.archived.map(c => c.name)).toEqual(['feat-y']);
+    expect(readFileSync(path.join(result.archived[0]!.archivePath, 'link'), 'utf8')).toBe('attached');
+  });
+
+  it('refuses edits with unchanged REQ IDs after selection', async () => {
+    verifiedChangeFixture();
+    const file = path.join(tmp, delta('feat-x'));
+    const assess = vi.mocked(assessCurrentDrift);
+    const normal = assess.getMockImplementation()!;
+    assess.mockImplementationOnce(async cwd => {
+      writeFileSync(file, readFileSync(file, 'utf8').replace('Details.', 'Changed.'));
+      return normal(cwd);
+    });
+    const result = await execute({ cwd: tmp, names: ['feat-x'] });
+    expect(result.archived).toEqual([]);
+    expect(result.refused[0]?.reason).toMatch(/changed/);
+    expect(readFileSync(file, 'utf8')).toContain('Changed.');
+  });
+
+  it('compares staging bytes before writing the summary or synchronizing specs', async () => {
+    verifiedChangeFixture();
+    const original = transfer.transferBundle;
+    const spy = vi.spyOn(transfer, 'transferBundle').mockImplementationOnce(options => original({
+      ...options,
+      prepare: async (stage, operation) => {
+        writeFileSync(path.join(stage, 'tasks.md'), '- [ ] T1 changed');
+        await options.prepare!(stage, operation);
+      },
+    }));
+    try {
+      const result = await execute({ cwd: tmp, names: ['feat-x'] });
+      expect(result.archived).toEqual([]);
+      expect(result.skippedDetails?.['feat-x']?.phase).toBe('copying');
+      expect(result.skippedReasons['feat-x']).toMatch(/changed/);
+      expect(existsSync(path.join(tmp, delta('feat-x')))).toBe(true);
+      expect(existsSync(path.join(tmp, 'prospec/specs/features/alpha.md'))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('excludes a non-string verified status from discovery, conflict indexing and named admission', async () => {
+    verifiedChangeFixture();
+    verifiedChangeFixture('feat-y');
+    write('.prospec/changes/feat-y/metadata.yaml', 'status: [verified]\nscale: standard\nrelated_modules: [lib]\n');
+    const before = snapshotDir(tmp);
+    const pending = await execute({ cwd: tmp, pending: true, dryRun: true });
+    expect(pending.batch).toMatchObject({ total: 1, blocked: 0, items: [{ name: 'feat-x', state: 'ready' }] });
+    const named = await execute({ cwd: tmp, names: ['feat-y', 'missing'], allowIncomplete: true });
+    expect(named.refused).toMatchObject([{ name: 'feat-y', status: 'unknown' }]);
+    expect(named.archived).toEqual([]);
+    expect(snapshotDir(tmp)).toEqual(before);
+  });
+
+  it('reports unsafe core inputs alongside a named non-verified status', async () => {
+    verifiedChangeFixture();
+    write('.prospec/changes/feat-x/metadata.yaml', 'status: story\n');
+    const tasks = path.join(tmp, '.prospec/changes/feat-x/tasks.md');
+    renameSync(tasks, tasks + '.src');
+    symlinkSync('tasks.md.src', tasks);
+    const before = snapshotDir(tmp);
+    for (const dryRun of [true, false]) {
+      for (const names of [['feat-x'], ['feat-x', 'missing']]) {
+        const result = await execute({ cwd: tmp, dryRun, names });
+        expect(result.refused).toMatchObject([{ name: 'feat-x', status: 'story', reason: expect.stringMatching(/tasks\.md.*regular file/) }]);
+        expect(result.archived).toEqual([]);
+        expect(snapshotDir(tmp)).toEqual(before);
+      }
+    }
+  });
+
+  it('holds malformed declared impact for clarification', async () => {
+    verifiedChangeFixture();
+    write('.prospec/changes/feat-x/metadata.yaml', 'name: feat-x\ncreated_at: 2026-07-01\nstatus: verified\nscale: quick\nrelated_modules: [lib]\n');
+    write('.prospec/changes/feat-x/proposal.md', '# Proposal\n## Spec Impact\n- ADDED REQ-A-4\n- MODIFIED REQ-unknown\n');
+    expect((await preview()).refused[0]?.reason).toMatch(/Spec Impact/);
+  });
+});
 
 describe('execute dry-run (REQ-SERVICES-071)', () => {
   it('performs zero filesystem writes and marks the result as dry-run', async () => {

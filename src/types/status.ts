@@ -253,6 +253,7 @@ export interface StationReferenceMapRow {
 
 /** One routed in-flight change — the router's whole verdict. */
 export interface ChangeRoute {
+  archiveWaitDays?: number | null;
   review?: { fullLensRounds: number; rounds: (ReviewScope & { round: number })[] };
   direction?: DirectionAssessment;
   confirmation?: VerifierConfirmation;
@@ -332,6 +333,7 @@ export interface ChangeRouteError {
 
 /** The `prospec status` result over `.prospec/changes/`. */
 export interface StatusReport {
+  verifiedCount?: number;
   diagnostic?: string;
   abandoned?: import('./abandon.js').AbandonedAttempt[];
   /** True when there is no in-flight change and no unroutable record. */

@@ -51,6 +51,27 @@ function emptyResult(overrides: Partial<ArchiveResult> = {}): ArchiveResult {
 }
 
 describe('archive-output', () => {
+  it('attributes the batch worklist and keeps exact recovery steps visible on sync failure', () => {
+    const result = emptyResult({ batch: {
+      total: 2, blocked: 1, stale: 1, syncError: 'product.md\u0007 error',
+      items: [
+        { name: 'alpha', state: 'published', identity: '2026-03-02-alpha',
+          requirements: [{ feature: 'core', reqId: 'REQ-LIB-001', source: 'delta-spec' }] },
+        { name: 'beta', state: 'blocked', stale: true, changed: true, requirements: [] },
+      ],
+    } });
+    formatArchiveOutput(result, 'normal');
+    expect(stdout()).toContain('2 total · 1 blocked · 1 stale');
+    expect(stdout()).toContain('alpha → core → REQ-LIB-001');
+    expect(stdout()).toMatch(/blocked beta.*changed since preflight/);
+    stderrSpy.mockClear();
+    formatArchiveOutput(result, 'quiet');
+    expect(stderr()).toContain('product.md error');
+    expect(stderr()).not.toContain('\u0007');
+    expect(stderr()).toContain('archive finalize alpha --bundle 2026-03-02-alpha');
+    expect(stderr()).toMatch(/summary.*graduation/);
+  });
+
   it('keeps per-target scope on the same stream as the outcome even when quiet', () => {
     const result = emptyResult({
       dryRun: true,
