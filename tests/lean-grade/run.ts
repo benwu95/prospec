@@ -26,7 +26,7 @@ console.info(proofs.trim());
 console.info({ proofs: 'passed', version, ms: Math.round(performance.now() - start) });
 
 function evaluate(impl: typeof original, input: Input) {
-  const rows = (group: Exclude<keyof Input, 'warnings'>) =>
+  const rows = (group: Exclude<keyof Input, 'warnings' | 'lateCaptureAdvisory'>) =>
     input[group].map((result, i): QualityDimension => ({
       name: group + i,
       result,
@@ -37,7 +37,9 @@ function evaluate(impl: typeof original, input: Input) {
     }));
   const selected = [...rows('fresh'), ...rows('session')];
   const judgments = [...selected, ...rows('extraFresh'), ...rows('extraSession')];
-  const raw = impl.computeGrade([...rows('machine'), ...selected], Array<string>(input.warnings).fill('warning'));
+  const raw = impl.computeGrade(
+    [...rows('machine'), ...selected], Array<string>(input.warnings).fill('warning'), input.lateCaptureAdvisory,
+  );
   const final = impl.applySelfVerifiedCap(raw, judgments);
   return [raw, final, impl.gradeAdvancesStatus(final)].join(' ');
 }
@@ -70,12 +72,20 @@ if (mode === '--mutant') {
   }
 
   const source = read('../../src/lib/' + grading.file + '.ts');
-  assert.equal(source.split(grading.from).length, 2);
-  const changed = source.replace(grading.from, grading.to);
-  assert.notEqual(changed, source);
   assert.deepEqual(compare(await load(source)), []);
-  const errors = compare(await load(changed));
-  const witness = errors.find(row => row.lean === 'C C false' && row.actual === 'A A true');
-  console.info(JSON.stringify({ differential: 'grading', total: cases.length, differences: errors.length, witness }));
-  assert.ok(witness, 'No C to A counterexample');
+  for (const { differential, from, to, lean, actual } of [
+    { differential: 'grading', ...grading, lean: 'C C false', actual: 'A A true' },
+    {
+      differential: 'lateCapture', from: 'lateCaptureAdvisory ? GRADE_RULES.late_capture_cap : ', to: '',
+      lean: 'A A true', actual: 'S S true',
+    },
+  ]) {
+    assert.equal(source.split(from).length, 2);
+    const changed = source.replace(from, to);
+    assert.notEqual(changed, source);
+    const errors = compare(await load(changed));
+    const witness = errors.find(row => row.lean === lean && row.actual === actual);
+    console.info(JSON.stringify({ differential, total: cases.length, differences: errors.length, witness }));
+    assert.ok(witness, `No ${differential} counterexample`);
+  }
 }

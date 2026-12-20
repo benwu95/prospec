@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 const declarations = ['rawGrade', 'finalGrade', 'advances',
-  'failureExcludesTop', 'sessionExcludesS', 'advancementOnlySA'];
+  'failureExcludesTop', 'sessionExcludesS', 'advancementOnlySA', 'lateCaptureEffect'];
 
 export function checkSource(text: string) {
   assert.doesNotMatch(text.replaceAll('#print axioms ', ''), /\b(?:sorry(?:Ax)?|admit|axioms?)\b/);

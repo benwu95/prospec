@@ -11,6 +11,25 @@ Setup errors, timeouts, unrelated failures and unsupported inputs earn no credit
 A model can expose a policy error even if it cannot observe a TypeScript edit.
 Never pool model states, differential rows, generated operations and CLI starts.
 
+## When to extend coverage
+
+**Plan** each method independently, even when both apply. Add tasks for missing coverage and keep applicable Vitest regressions.
+
+| Method | Trigger | Decision |
+|---|---|---|
+| Lean | Grade inputs, thresholds, precedence, caps or advancement eligibility | Compare the Lean inputs with the TypeScript call. If they cannot represent the change or distinguish old and new results, extend the model, hand-scored boundaries and replay. Update proofs when a universal guarantee changes. |
+| TLA+ | Admission, routing, retries, evidence invalidation, archive or cross-item ordering | Check whether TLC can reach the new behavior and reject a wrong move. For a missing state, transition or property, add the smallest bounded model or extension with a reachability probe and a fault counterexample. |
+| Neither | Fully covered behavior, copy edits or behavior-preserving refactors | Cite the existing case or give the reason each method is inapplicable. |
+
+**Review** the actual diff against the plan. Label each check added, reused, inapplicable or unexecuted and explain why.
+A rerun alone counts as reuse. Map model actions to implementation tests.
+**Verify** with commands, versions, normal results, counterexamples and corresponding Vitest cases.
+If a tool is unavailable, mark the check unexecuted, explain how to reproduce it and never report a pass.
+
+- **#529** — extend Lean. The old replay omitted `lateCaptureAdvisory`. The [paired replay](lean-grade/README.md#paired-replay) now distinguishes a missing cap. No routing change is needed to expose this grade difference.
+- **#531** — extend TLA+. The previous model tracked a single change and could not express a conflict between two changes. [Batch publication](workflow-model/README.md#batch-publication) checks this interaction. Grading stays unchanged.
+- **Copy only** — extend neither method when inputs, decisions and transitions are unchanged. Keep relevant document contracts.
+
 ## Historical CLI failures
 
 [Issue 476](https://github.com/benwu95/prospec/issues/476) changed both production and the

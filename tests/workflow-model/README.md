@@ -1,6 +1,6 @@
 # Checking workflow admission with TLC
 
-This optional maintainer experiment explores a single standard change. It separates
+[Batch](#batch-publication) checks cross-item decisions. Workflow explores a single standard change and separates
 the router's advice from the effects of direct CLI calls. Only the model uses Java.
 The CLI, release, generated projects, Vitest and CI require no model tools.
 
@@ -13,7 +13,7 @@ Work in a temporary directory to isolate TLC's state files.
 
 ```sh
 work=$(mktemp -d) &&
-cp tests/workflow-model/{Workflow.tla,Workflow.cfg,Stale.cfg} "$work/" &&
+cp tests/workflow-model/{Workflow.tla,Workflow.cfg,Stale.cfg,Batch.tla,Batch.cfg,SkipConflict.cfg,SkipRecheck.cfg} "$work/" &&
 cd "$work" &&
 curl -fsSL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o tla2tools.jar &&
 echo 'f2f243b0a8207e164e7291ef14d0c1fae7be9c7ff00f3b613a72fc407ac4e22a  tla2tools.jar' | shasum -a 256 -c -
@@ -46,6 +46,51 @@ check_workflow_model -inv '~(s.pending /\ s.grade = "A" /\ s.metadata)'
 check_workflow_model -inv '~(s.status = "story" /\ s.tried = {"S", "A"})'
 check_workflow_model -config Stale.cfg
 ```
+
+## Batch publication
+
+Run [Batch.tla](Batch.tla) in the same temporary directory with the verified JAR.
+Run each probe separately. Only the normal run should exit 0. Each other run
+must exit 12 with the specified invariant and trace. A different error is inconclusive.
+
+```sh
+check_batch() {
+  timeout 120 java -XX:+UseParallelGC -Xmx512m -cp tla2tools.jar tlc2.TLC \
+    -workers 1 -fp 0 -seed 489 -noGenerateSpecTE "$@" Batch
+}
+check_batch
+check_batch -inv 'results # <<"held", "held">>'
+check_batch -inv '~IndependentPublished'
+check_batch -inv '~RedirectHeld'
+check_batch -config SkipConflict.cfg
+check_batch -config SkipRecheck.cfg
+```
+
+`Init` represents preflight inside one named invocation. Each item has one REQ.
+A previous dry run grants no permission. `Process` decides the next item in order,
+checking overlap against the entire original assignment and comparing the live
+target to the snapshot. `Redirect` may change the second target after the first
+publication. It represents a change before the next check, abstracting away
+the precise instant of the edit. Only terminal states loop. The model checks
+safety and reachable outcomes with other gates satisfied. It omits filesystem
+races, evidence invalidation, shared sync and unbounded progress.
+
+On macOS 27.3 arm64 with Java 21.0.13.1 and TLC v1.8.0 (308bdb6), Batch
+generated 12 states, 9 distinct, with an empty queue and no errors (0.26 s).
+Workflow still generated 8,080 states, 2,920 distinct. Its six reachability
+probes and stale-read control reproduced their witnesses.
+
+| Batch probe | Observed trace | Corresponding Vitest behavior |
+|---|---|---|
+| First inverted invariant | Targets 1,1,2 hold both conflicting items | `holds every source` checks all parties |
+| Inverted IndependentPublished | Held, held, published | `continues independent work` also checks a later sync failure |
+| Inverted RedirectHeld | Targets 1,2 become 1,1. Published, held | `retains the original targets` checks refusal and file preservation |
+| SkipConflict | NoConflict fails at state 2 when the first conflicting item publishes | The overlap case requires no publication |
+| SkipRecheck | NoChangedTarget fails at state 4 when the redirected item also publishes | The redirect case requires only the first publication |
+
+The first three probes witness reachable states. The last two inject faults
+only into the model. Check actual effects against the [service tests](../unit/services/archive-dry-run.service.test.ts)
+from the repo root with `node node_modules/vitest/vitest.mjs run tests/unit/services/archive-dry-run.service.test.ts`.
 
 ## Model boundary
 

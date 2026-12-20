@@ -26,7 +26,7 @@ the command and do not count as counterexamples.
 ## What the checks establish
 
 - [Grade.lean](Grade.lean) scores any finite input using a pattern table.
-  [Check.lean](Check.lean) checks the three theorem signatures and prints the
+  [Check.lean](Check.lean) checks the four theorem signatures and prints the
   [axiom dependencies](https://lean-lang.org/doc/reference/latest/Axioms/) of each proof and scoring function.
   Only `propext`, `Classical.choice` and `Quot.sound` are allowed. The source check
   also rejects proof holes and local axiom declarations. The proofs cover all model
@@ -34,8 +34,10 @@ the command and do not count as counterexamples.
 - [The corpus](corpus.ts) sends indexed JSON lines to [Replay.lean](Replay.lean).
   Each list contains PASS, WARN, FAIL, not-applicable or not-adjudicated results.
   `machine` carries no grader. `fresh` and `session` are selected judgments
-  (fresh-subagent and in-session). These three lists form the input to `computeGrade`.
+  (fresh-subagent and in-session). These three lists form the dimensions for `computeGrade`.
   The natural number `warnings` becomes that many narrative strings in TypeScript.
+  Each base case is replayed with `lateCaptureAdvisory` off and on. The model
+  proves this switch maps S to A and preserves every other raw and final grade.
   Name, order and message text have no grading significance.
 - The complete judgments for `applySelfVerifiedCap` include both selected judgment
   lists plus `extraFresh` and `extraSession`. Extra results never count as failures or
@@ -47,6 +49,28 @@ the command and do not count as counterexamples.
   also runs the original through the same transpiler before applying the
   [shared C to A edit](../helpers/grading-mutant.ts) once in memory. It requires
   a concrete change from C and ineligible to A and eligible.
+
+  A separate edit removes only the late-capture cap. It must expose an eligible
+  A in Lean versus an eligible S in TypeScript.
+
+## Paired replay
+
+On macOS 27.3 arm64 with Node 26.13.1 and Lean 4.24.0, using production
+grading at `0a1ff22a`, 4/4 proofs passed. The two commands above agreed on
+all 2,592 rows (16 anchors and 1,280 generated inputs, each run twice).
+The C-to-A edit differed on 1,286 rows. Removing the advisory cap differed
+on 16 rows. With empty lists, zero warnings and the advisory enabled, Lean
+returned `A A true` and the mutant returned `S S true`. In seven rows,
+an extra in-session judgment masked the raw difference in the final grade.
+
+Running `--mutant` twice with an initially empty Lake cache took 1.93 s
+then 1.05 s wall time. Build and proof checks took 1,251 and 428 ms,
+original replay 258 and 260 ms. These are local observations.
+For the paired inputs, proof receipts and production cap, run from the repo root
+
+```sh
+node node_modules/vitest/vitest.mjs run tests/unit/lib/lean-grade.test.ts tests/unit/lib/verify-grade.test.ts
+```
 
 ## Reference run
 
