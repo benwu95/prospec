@@ -218,3 +218,23 @@ describe('explicit scope command inputs', () => {
     expect(executeRelated).not.toHaveBeenCalled();
   });
 });
+
+describe('explicit backfill creation', () => {
+  const run = (...flags: string[]) => {
+    const program = new Command().exitOverride().configureOutput({ writeErr: () => {} });
+    registerChangeCommand(program);
+    return program.parseAsync(['node', 'prospec', 'change', 'story', 'demo', '--from-backfill-draft', ...flags]);
+  };
+  beforeEach(() => { vi.clearAllMocks(); });
+  it('forwards the mode, modules and tracker', async () => {
+    await run('--related-module', 'a', '--related-module', 'b', '--issue', '#11', '--description', 'Demo');
+    expect(executeStory).toHaveBeenCalledWith({
+      name: 'demo', fromBackfillDraft: true, relatedModules: ['a', 'b'], issue: '#11', description: 'Demo',
+    });
+  });
+  it.each(['', '--no-related-modules', '--freeze-scenarios', '--amend-scenarios'])('rejects %s', async flag => {
+    await expect(run(...(flag ? [flag] : []))).rejects.toThrow(/related-module|create options/);
+    expect(executeStory).not.toHaveBeenCalled();
+    expect(executeAcceptance).not.toHaveBeenCalled();
+  });
+});

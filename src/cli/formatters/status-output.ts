@@ -87,6 +87,11 @@ export function formatStatusOutput(report: StatusReport, logLevel: LogLevel): vo
 
   console.log(pc.bold('In-progress changes (deterministic routing from _status-lifecycle.md)'));
 
+  for (const draft of report.backfillDrafts ?? []) {
+    console.log(`  ${sanitizeTerminal(draft.name)} — backfill draft awaiting human review`);
+    console.log('  action:  use prospec-backfill-spec to review the draft, resolve clarifications and confirm the feature slug');
+  }
+
   if (report.verifiedCount) {
     console.log(`${report.verifiedCount} verified — preview with prospec archive --pending --dry-run`);
   }

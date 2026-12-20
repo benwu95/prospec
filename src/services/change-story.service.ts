@@ -1,10 +1,11 @@
+import { inspectBackfillDraft } from '../lib/backfill-draft.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { AlreadyExistsError, PrerequisiteError } from '../types/errors.js';
 import type { AbandonedAttempt } from '../types/abandon.js';
 import { matchingAbandoned, readAbandonHistory } from '../lib/abandon-history.js';
 import { readConfig, resolveBasePaths } from '../lib/config.js';
-import { ensureDir, atomicWrite } from '../lib/fs-utils.js';
+import { createFileExclusive, ensureDir, atomicWrite } from '../lib/fs-utils.js';
 import { renderTemplate } from '../lib/template.js';
 import {
   assertValidChangeMetadata,
@@ -16,6 +17,7 @@ import type { ChangeScale, NewChangeMetadata } from '../types/change.js';
 
 export interface ChangeStoryOptions {
   name: string;
+  fromBackfillDraft?: boolean;
   description?: string;
   /** Caller-declared scope. Empty explicitly declares no related modules;
    *  omission is refused because scope has not been determined. */
@@ -49,6 +51,7 @@ export interface ChangeStoryResult {
   /** Whether this run only resolved and validated, writing nothing. */
   dryRun: boolean;
   relatedModules: RelatedModule[];
+  fromBackfillDraft?: boolean;
   description?: string;
   priorAttempts?: AbandonedAttempt[];
 }
@@ -57,7 +60,7 @@ export interface ChangeStoryResult {
  * Execute the change story workflow:
  *
  * 1. Read config to validate project is initialized
- * 2. Validate change directory does not exist → AlreadyExistsError
+ * 2. Check the destination against the requested creation mode
  * 3. Resolve descriptions for the explicitly declared modules
  * 4. Render proposal.md and metadata.yaml templates
  * 5. Validate the metadata, THEN write both artifacts to .prospec/changes/{name}/
@@ -78,10 +81,20 @@ export async function execute(options: ChangeStoryOptions): Promise<ChangeStoryR
   // 1. Read config (throws ConfigNotFound if not initialized)
   const config = await readConfig(cwd);
 
-  // 2. Validate change directory does not exist
   const changeDir = path.join(cwd, '.prospec', 'changes', changeName);
-  if (fs.existsSync(changeDir)) {
-    throw new AlreadyExistsError(`.prospec/changes/${changeName}`);
+  const draft = options.fromBackfillDraft ? inspectBackfillDraft(cwd, changeName) : null;
+  if (options.fromBackfillDraft) {
+    if (!options.relatedModules.length || (options.scale !== undefined && options.scale !== 'backfill')) {
+      throw new PrerequisiteError('Backfill promotion requires related modules and backfill scale');
+    }
+    if (!draft || draft.facts.ncMarkers.length) {
+      throw new PrerequisiteError(
+        `Expected only a validated backfill-draft.md without clarification markers in ${changeDir}`,
+        'Run prospec status and review the existing draft with prospec-backfill-spec before promotion',
+      );
+    }
+  } else if (fs.existsSync(changeDir)) {
+    throw new AlreadyExistsError(`.prospec/changes/${changeName}`, 'Keep the directory and run prospec status to inspect it');
   }
   const history = readAbandonHistory(cwd);
   if (history.errors.length > 0) {
@@ -124,6 +137,7 @@ export async function execute(options: ChangeStoryOptions): Promise<ChangeStoryR
   // spread members, so without this a typo'd optional key would compile, pass the
   // loose read-side schema, and reach disk under the wrong name.
   const issue = normalizeIssueRef(options.issue);
+  const scale = draft ? 'backfill' : options.scale;
   const metadata: NewChangeMetadata = {
     premise_version: 1,
     retry_of: priorAttempts.map(({ archive, digest }) => ({ archive, digest })),
@@ -134,7 +148,7 @@ export async function execute(options: ChangeStoryOptions): Promise<ChangeStoryR
       version: 1,
       revisions: [],
     },
-    ...(options.scale ? ({ scale: options.scale } satisfies Partial<NewChangeMetadata>) : {}),
+    ...(scale ? ({ scale } satisfies Partial<NewChangeMetadata>) : {}),
     related_modules: relatedModules.map((m) => m.name),
     ...(options.description
       ? ({ description: options.description } satisfies Partial<NewChangeMetadata>)
@@ -150,7 +164,23 @@ export async function execute(options: ChangeStoryOptions): Promise<ChangeStoryR
     options.proposalBody ?? renderTemplate('change/proposal.md.hbs', proposalContext);
   const proposalPath = path.join(changeDir, 'proposal.md');
   const metadataPath = path.join(changeDir, 'metadata.yaml');
-  if (!options.dryRun) {
+  if (draft && !options.dryRun) {
+    const recovery = 'Keep all files, inspect metadata.yaml and proposal.md, then run prospec status';
+    if (!inspectBackfillDraft(cwd, changeName)?.bytes.equals(draft.bytes)) {
+      throw new PrerequisiteError(`Changed draft or directory at ${changeDir}/backfill-draft.md`, recovery);
+    }
+    let target = metadataPath;
+    try {
+      await writeChangeMetadataObject(metadataPath, metadata, { exclusive: true });
+      target = proposalPath;
+      createFileExclusive(target, proposalContent);
+    } catch (error) {
+      throw new PrerequisiteError(
+        `Cannot create ${target}: ${error instanceof Error ? error.message : String(error)}`,
+        recovery,
+      );
+    }
+  } else if (!options.dryRun) {
     // The directory counts as a write: creating it before the validation above
     // left an empty husk when validation then threw, which the existence check
     // reports as "already exists" on every later attempt.
@@ -183,6 +213,7 @@ export async function execute(options: ChangeStoryOptions): Promise<ChangeStoryR
     changeDir,
     createdFiles,
     relatedModules,
+    ...(draft ? { fromBackfillDraft: true } : {}),
     dryRun: options.dryRun ?? false,
     description: options.description,
     priorAttempts,

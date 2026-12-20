@@ -1,3 +1,6 @@
+import * as files from '../../../src/lib/fs-utils.js';
+import { execute as status } from '../../../src/services/status.service.js';
+import { abandonedFixture } from '../../helpers/abandon.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import { vol } from 'memfs';
@@ -675,5 +678,109 @@ describe('explicit scope declarations', () => {
     expect(result.relatedModules).toEqual([{ name: 'auth', description: 'Authentication' }, { name: 'new-module', description: '' }]);
     const metadata = parseYaml<Record<string, unknown>>(fs.readFileSync('/project/.prospec/changes/add-authentication/metadata.yaml', 'utf-8'));
     expect(metadata.related_modules).toEqual(['auth', 'new-module']);
+  });
+});
+
+describe('reviewed backfill draft', () => {
+  const dir = '/project/.prospec/changes/widget';
+  const file = dir + '/backfill-draft.md';
+  const draft = '**Feature:** widgets\r\n**Story:** US-1\r\n';
+  const options = { cwd: '/project', name: 'widget', relatedModules: ['widgets'], fromBackfillDraft: true };
+  beforeEach(() => {
+    vol.fromJSON({ '/project/.prospec.yaml': 'project:\n  name: test\n', [file]: draft });
+  });
+
+  it('preserves the ordinary collision type without suggesting deletion', async () => {
+    await expect(execute({ ...options, fromBackfillDraft: false })).rejects.toMatchObject({
+      code: 'ALREADY_EXISTS', suggestion: expect.stringContaining('prospec status'),
+    });
+  });
+
+  it.each(['absent', 'extra', 'markers', 'empty', 'scale'])('refuses %s even in preview', async kind => {
+    if (kind === 'absent') vol.rmSync(dir, { recursive: true });
+    if (kind === 'extra') vol.writeFileSync(dir + '/extra', '');
+    if (kind === 'markers') vol.writeFileSync(file, draft + '[NEEDS CLARIFICATION]');
+    const before = vol.toJSON();
+    for (const dryRun of [false, true]) {
+      await expect(execute({
+        ...options, dryRun, relatedModules: kind === 'empty' ? [] : ['widgets'],
+        scale: kind === 'scale' ? 'quick' : undefined,
+      })).rejects.toThrow(PrerequisiteError);
+      expect(vol.toJSON()).toEqual(before);
+    }
+  });
+
+  it('previews a promotion without writing', async () => {
+    const before = vol.toJSON();
+    expect(await execute({ ...options, dryRun: true })).toMatchObject({
+      dryRun: true, fromBackfillDraft: true, createdFiles: expect.arrayContaining(['.prospec/changes/widget/metadata.yaml']),
+    });
+    expect(vol.toJSON()).toEqual(before);
+  });
+
+  it('preserves source bytes, declared scope and linked history', async () => {
+    abandonedFixture('/project');
+    await execute({ ...options, issue: '#333', description: 'Widgets' });
+    expect(parseYaml(fs.readFileSync(dir + '/metadata.yaml', 'utf8'))).toMatchObject({
+      status: 'story', scale: 'backfill', issue: '#333', description: 'Widgets',
+      related_modules: ['widgets'], retry_of: [{ archive: expect.any(String), digest: expect.any(String) }],
+    });
+    expect(fs.readFileSync(file)).toEqual(Buffer.from(draft));
+    expect(fs.readFileSync(dir + '/proposal.md', 'utf8')).toContain('Rendered Template');
+  });
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('rejects a draft reached through a changes symlink into the trust zone', async () => {
+    const trust = '/project/prospec/specs/features';
+    vol.mkdirSync('/project/prospec/specs', { recursive: true });
+    vol.renameSync('/project/.prospec/changes', trust);
+    vol.symlinkSync(trust, '/project/.prospec/changes');
+    const before = vol.toJSON();
+    expect(await status({ cwd: options.cwd })).toMatchObject({ errors: [{ name: 'widget' }] });
+    await expect(execute(options)).rejects.toThrow(PrerequisiteError);
+    expect(vol.toJSON()).toEqual(before);
+  });
+
+  it('rechecks source bytes before writing', async () => {
+    vi.mocked(renderTemplate).mockImplementationOnce(() => {
+      vol.writeFileSync(file, draft + 'revision');
+      return '# Proposal';
+    });
+    await expect(execute(options)).rejects.toThrow(/backfill-draft.md/);
+    expect(vol.readdirSync(dir)).toEqual(['backfill-draft.md']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(draft + 'revision');
+  });
+
+  it.each(['metadata.yaml', 'proposal.md'])('never replaces a racing %s', async target => {
+    const create = files.createFileExclusive;
+    vi.spyOn(files, 'createFileExclusive').mockImplementation((path, body) => {
+      if (path.endsWith(target)) vol.writeFileSync(path, 'concurrent');
+      create(path, body);
+    });
+    await expect(execute(options)).rejects.toMatchObject({
+      message: expect.stringContaining(dir + '/' + target), suggestion: expect.stringContaining('prospec status'),
+    });
+    expect(fs.readFileSync(dir + '/' + target, 'utf8')).toBe('concurrent');
+    expect(fs.readFileSync(file, 'utf8')).toBe(draft);
+    if (target === 'metadata.yaml') expect(fs.existsSync(dir + '/proposal.md')).toBe(false);
+  });
+
+  it.each([false, true])('preserves published metadata on cleanup failure (retry: %s)', async retry => {
+    if (retry) abandonedFixture('/project');
+    const create = files.createFileExclusive;
+    vi.spyOn(files, 'createFileExclusive').mockImplementationOnce((path, body) => {
+      create(path, body);
+      throw new Error('cleanup failed');
+    });
+    await expect(execute({ ...options, issue: '#333' })).rejects.toThrow(/metadata.yaml.*cleanup failed/);
+    expect(fs.readFileSync(file, 'utf8')).toBe(draft);
+    expect(fs.existsSync(dir + '/proposal.md')).toBe(false);
+    const route = async () => (await status({ cwd: options.cwd })).changes[0];
+    if (retry) {
+      expect(await route()).toMatchObject({ code: 'PREMISE_INCOMPLETE', next: 'explore' });
+      vol.writeFileSync(dir + '/proposal.md', '## Premise\n```yaml\nretry_difference: New trace covers a different code path\n```');
+    }
+    expect(await route()).toMatchObject({ code: 'PROMOTION_INCOMPLETE', next: 'promote' });
   });
 });

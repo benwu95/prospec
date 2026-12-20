@@ -1784,3 +1784,22 @@ describe('status.service — scoped test tier (REQ-CLI-067)', () => {
       expect(Object.hasOwn(report.changes[0] as object, 'testTier')).toBe(false);
     });
 });
+
+it('keeps malformed directories isolated and routes existing metadata ahead of draft inspection', async () => {
+  const draft = '**Feature:** draft\n**Story:** US-1\n[NEEDS CLARIFICATION]';
+  vol.fromJSON({
+    '.prospec.yaml': 'project: { name: test }\n',
+    '.prospec/changes/review/backfill-draft.md': draft,
+    '.prospec/changes/invalid/backfill-draft.md': 'no headers',
+    '.prospec/changes/mixed/backfill-draft.md': draft,
+    '.prospec/changes/mixed/proposal.md': 'partial',
+    '.prospec/changes/bad/backfill-draft.md': draft,
+    '.prospec/changes/bad/metadata.yaml': 'invalid',
+    '.prospec/changes/started/backfill-draft.md': draft,
+    '.prospec/changes/started/metadata.yaml': metadataYaml({ name: 'started', status: 'story', scale: 'backfill' }),
+  }, CWD);
+  const report = await execute({ cwd: CWD });
+  expect(report.backfillDrafts).toEqual([{ name: 'review', action: 'review-backfill-draft' }]);
+  expect(report.errors.map(e => e.name)).toEqual(['bad', 'invalid', 'mixed']);
+  expect(report.changes).toMatchObject([{ name: 'started', code: 'PROMOTION_INCOMPLETE' }]);
+});

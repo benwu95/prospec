@@ -789,3 +789,16 @@ describe('CLI E2E — change & spec', () => {
   });
 
 });
+
+it('refuses to start promotion with unresolved markers and leaves the draft intact', async () => {
+  await runCli(['init', '--name', 'demo', '--agents', 'codex']);
+  const dir = path.join(tmpDir, '.prospec/changes/widgets');
+  const draft = '**Feature:** widget\n**Story:** US-1\n[NEEDS CLARIFICATION]';
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'backfill-draft.md'), draft);
+  const result = await runCli(['change', 'story', 'widgets', '--from-backfill-draft', '--related-module', 'widgets']);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain('clarification');
+  expect(fs.readdirSync(dir)).toEqual(['backfill-draft.md']);
+  expect(fs.readFileSync(path.join(dir, 'backfill-draft.md'), 'utf8')).toBe(draft);
+});

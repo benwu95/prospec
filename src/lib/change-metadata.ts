@@ -16,7 +16,7 @@ import {
   TEST_GATE_PRODUCER,
   type TestGateEntrance,
 } from '../types/station.js';
-import { atomicWrite, captureFileInputs } from './fs-utils.js';
+import { atomicWrite, captureFileInputs, createFileExclusive } from './fs-utils.js';
 import { planVersionDigest } from './escalation.js';
 import { parseYamlDocument, stringifyYaml, stringifyYamlDocument } from './yaml-utils.js';
 import { collapseWhitespace } from './text-lines.js';
@@ -213,9 +213,12 @@ export async function writeChangeMetadataDoc(
 export async function writeChangeMetadataObject(
   metadataPath: string,
   metadata: ChangeMetadata,
+  options: { exclusive?: boolean } = {},
 ): Promise<void> {
   assertValidChangeMetadata(metadata, metadata.name);
-  await atomicWrite(metadataPath, stringifyYaml(metadata));
+  const content = stringifyYaml(metadata);
+  if (options.exclusive) createFileExclusive(metadataPath, content);
+  else await atomicWrite(metadataPath, content);
 }
 
 /**

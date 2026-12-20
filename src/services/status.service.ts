@@ -1,3 +1,4 @@
+import { inspectBackfillDraft } from '../lib/backfill-draft.js';
 import { resolveFullLensRounds, reviewHistory } from '../lib/review-scope.js';
 import { isAiProposedPremise, readPremiseAssessment } from '../lib/premise.js';
 import { readAbandonHistory } from '../lib/abandon-history.js';
@@ -82,6 +83,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
   const changesDir = path.resolve(cwd, '.prospec/changes');
 
   const changes: ChangeRoute[] = [];
+  const backfillDrafts: NonNullable<StatusReport['backfillDrafts']> = [];
   const history = readAbandonHistory(cwd);
   const errors: ChangeRouteError[] = history.errors.map(({ name, error }) => ({ name, error }));
 
@@ -123,7 +125,8 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
       const changeDir = path.join(changesDir, name);
       const metadataPath = path.join(changeDir, 'metadata.yaml');
       if (!fs.existsSync(metadataPath)) {
-        errors.push({ name, error: 'metadata.yaml missing' });
+        if (inspectBackfillDraft(cwd, name)) backfillDrafts.push({ name, action: 'review-backfill-draft' });
+        else errors.push({ name, error: 'metadata.yaml missing' });
         continue;
       }
       try {
@@ -191,7 +194,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
     }
   }
 
-  const isClean = changes.length === 0 && errors.length === 0;
+  const isClean = changes.length === 0 && errors.length === 0 && backfillDrafts.length === 0;
   // Only nudge when the desk is clear. Under this guard nothing is in progress,
   // so nothing can be addressing a finding — which is why there is no
   // "already addressed" suppression here: it would have nothing to suppress.
@@ -199,6 +202,7 @@ export async function execute(options: StatusOptions = {}): Promise<StatusReport
 
   return {
     clean: isClean,
+    ...(backfillDrafts.length > 0 ? { backfillDrafts } : {}),
     verifiedCount: changes.filter(change => change.archiveWaitDays !== undefined).length,
     ...(diagnostic ? { diagnostic } : {}),
     changes,

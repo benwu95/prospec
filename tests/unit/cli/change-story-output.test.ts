@@ -241,3 +241,12 @@ describe('formatChangeAcceptanceOutput', () => {
     spy.mockRestore();
   });
 });
+
+it('directs backfill creation to promotion instead of plan', () => {
+  const cap = captureStdout();
+  formatChangeStoryOutput(makeResult({ fromBackfillDraft: true }));
+  const out = cap.calls();
+  cap.restore();
+  expect(out).toContain('prospec-promote-backfill');
+  expect(out).not.toContain('change plan');
+});

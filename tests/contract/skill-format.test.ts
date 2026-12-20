@@ -5639,6 +5639,21 @@ describe('backfill graduation — promote-backfill skill (scale: backfill entry 
   const render = () =>
     renderTemplate('skills/prospec-promote-backfill.hbs', TEMPLATE_CONTEXT);
 
+  it('keeps extraction and review-only re-entry separate until human approval', () => {
+    const skill = renderTemplate('skills/prospec-backfill-spec.hbs', TEMPLATE_CONTEXT);
+    const check = (text: string) => {
+      const entry = sectionOf(text, '## Draft destination');
+      expect(entry).toMatch(/unused[\s\S]*only `backfill-draft.md`[\s\S]*listed `review-backfill-draft`[\s\S]*review only[\s\S]*never overwrite/);
+      expect(sectionOf(text, '### Phase 2: Write the draft')).toMatch(/story-level intent fields only[\s\S]*not counted toward the >50%/);
+      expect(sectionOf(text, '### Phase 5: User-review gate')).toMatch(/human confirmation[\s\S]*slug/);
+      expect(text).not.toMatch(/prospec-new-story|prospec change story/);
+    };
+    check(skill);
+    for (const token of ['review-backfill-draft', 'review only', 'human confirmation', 'unused', 'never overwrite']) {
+      expect(() => check(skill.replaceAll(token, 'removed'))).toThrow();
+    }
+  });
+
   it('Entry Gate rejects an unresolved NEEDS CLARIFICATION draft', () => {
     const gate = sectionOf(render(), '## Entry Gate');
     expect(gate).toContain('[NEEDS CLARIFICATION]');
@@ -5653,17 +5668,26 @@ describe('backfill graduation — promote-backfill skill (scale: backfill entry 
     expect(p).toContain('related_modules');
   });
 
-  it('produces the light scaffold via the CLI (story/scale/status/validate) — no hollow plan.md/tasks.md (issue #107)', () => {
+  it('produces the light scaffold via the CLI (story/status/validate) — no hollow plan.md/tasks.md (issue #107)', () => {
     const c = render();
     // the two staged spec artifacts have their own workflow phases
     expect(c).toContain('### Phase 2: Scaffold + proposal.md');
     expect(c).toContain('### Phase 3: delta-spec.md');
-    // metadata is CLI-written end-to-end: scaffold, scale, status, machine verdict
-    expect(c).toContain('prospec change story');
-    expect(c).toContain('--related-module');
-    expect(c).toContain('prospec change scale backfill');
-    expect(c).toContain('prospec change status implemented');
-    expect(c).toContain('prospec validate promote-scaffold');
+    const check = (text: string) => {
+      expect(sectionOf(text, '## Entry Gate')).toMatch(/human approval[\s\S]*validate backfill-draft --change \[name\][\s\S]*validate slug/);
+      const phase = sectionOf(text, '### Phase 2: Scaffold + proposal.md');
+      const [start, resume] = phase.split('- **Resume**');
+      expect(start).toMatch(/\*\*Start once\*\* for a listed `review-backfill-draft`\. Run `prospec change story \[name\] --from-backfill-draft .*--related-module <m>`/);
+      expect(text.match(/prospec change story/g)).toHaveLength(1);
+      expect(resume).toMatch(/PREMISE_INCOMPLETE[\s\S]*retry_difference[\s\S]*PROMOTION_INCOMPLETE[\s\S]*missing[\s\S]*conflict[\s\S]*Never recreate the change/);
+      expect(text).not.toMatch(/prospec change scale|prospec change story \[slug\]/);
+      expect(sectionOf(text, '### Phase 4: metadata.yaml')).toMatch(/change status implemented --change \[name\][\s\S]*validate promote-scaffold --change \[name\]/);
+    };
+    check(c);
+    for (const token of ['review-backfill-draft', '--from-backfill-draft', 'human approval', 'PROMOTION_INCOMPLETE', 'retry_difference', 'implemented --change', 'Never recreate the change']) {
+      expect(() => check(c.replaceAll(token, 'removed'))).toThrow();
+    }
+    expect(() => check(c.replace('**Resume**', '**Resume** Run `prospec change story [name] --from-backfill-draft --related-module <m>`.'))).toThrow();
     // the hand-serialization instruction is gone (issue #107)
     expect(c).toContain('Never hand-serialize metadata.yaml');
     expect(c).not.toContain('Serialize as data');
@@ -5705,6 +5729,9 @@ describe('backfill graduation — lifecycle + format docs (scale: backfill)', ()
       path.join(__dirname, '../../prospec/ai-knowledge/_status-lifecycle.md'),
       'utf-8',
     );
+    const draft = sectionOf(tmpl, '## Standalone backfill drafts');
+    expect(draft).toMatch(/backfillDrafts[\s\S]*review-backfill-draft[\s\S]*PROMOTION_INCOMPLETE[\s\S]*implemented/);
+    expect(sectionOf(copy, '## Standalone backfill drafts')).toBe(draft);
     for (const marker of [
       '**backfill path**: metadata `scale: backfill`',
       'the **backfill entry point**',
@@ -7377,6 +7404,7 @@ describe('Structured quality_log (issue #61)', () => {
     for (const copy of copies) {
       const headings = copy.split('\n').filter((l) => l.startsWith('## '));
       expect(headings).toEqual([
+        '## Standalone backfill drafts',
         '## States and transitions',
         '## Station order',
         '## Light-scale artifact matrix',

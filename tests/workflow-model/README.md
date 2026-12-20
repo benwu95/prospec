@@ -249,3 +249,28 @@ for (const count of [1, 11]) {
   console.log({ count, size, selected, ms: Math.round(performance.now() - start) });
 }
 ```
+
+## Standalone Backfill drafts
+
+Copy Backfill.tla, Backfill.cfg, SkipReview.cfg and AcceptBroken.cfg to the
+scratch directory from Reproduce. Use the same verified JAR and JVM settings.
+
+```sh
+check_backfill() {
+  timeout 120 java -XX:+UseParallelGC -Xmx512m -cp tla2tools.jar tlc2.TLC \
+    -workers 1 -fp 0 -seed 489 -noGenerateSpecTE "$@" Backfill
+}
+check_backfill
+check_backfill -inv 'phase # "implemented"'
+check_backfill -config SkipReview.cfg
+check_backfill -config AcceptBroken.cfg
+```
+
+The default run closes 11 distinct states (exit 0). The other three runs
+must exit 12, respectively reaching implemented, violating Reviewed on an
+unmarked but unconfirmed draft, and violating ValidRoute on a broken input.
+Inspect corresponds to tests/integration/status.test.ts. Confirm models an
+external review of content and slug that resolves any markers. The CLI can
+check markers and explicit intent, but cannot attest that review occurred.
+Start and Finish correspond to tests/e2e/backfill-promotion.test.ts. The
+model abstracts file publication and the existing implementation gates.

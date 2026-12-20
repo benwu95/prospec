@@ -316,12 +316,8 @@ export class McpResourceNotFound extends ProspecError {
 // --- State errors ---
 
 export class AlreadyExistsError extends ProspecError {
-  constructor(target: string) {
-    super(
-      `${target} already exists`,
-      'ALREADY_EXISTS',
-      'To reinitialize, delete the existing file first',
-    );
+  constructor(target: string, suggestion = 'To reinitialize, delete the existing file first') {
+    super(`${target} already exists`, 'ALREADY_EXISTS', suggestion);
     this.name = 'AlreadyExistsError';
   }
 }

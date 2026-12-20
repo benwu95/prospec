@@ -978,3 +978,17 @@ it('persists event and accepted identity through the sole metadata writer', asyn
   expect(metadata.quality_log?.at(-1)?.accepted?.request_id).toBe('r1');
   expect(metadata.quality_log?.at(-1)?.attempt_id).toBe('a1');
 });
+
+it('validates and exclusively publishes promotion metadata without replacing an existing record', async () => {
+  vol.fromJSON({ [PATH]: VALID });
+  const { metadata } = readChangeMetadata(PATH, 'add-widget');
+  const create = () => writeChangeMetadataObject(PATH, metadata, { exclusive: true });
+  await expect(create()).rejects.toMatchObject({ code: 'EEXIST' });
+  expect(vol.readFileSync(PATH, 'utf8')).toBe(VALID);
+  vol.unlinkSync(PATH);
+  await expect(writeChangeMetadataObject(PATH, { ...metadata, related_modules: ['**bad**'] },
+    { exclusive: true })).rejects.toThrow(MetadataValidationError);
+  expect(vol.existsSync(PATH)).toBe(false);
+  await create();
+  expect(readChangeMetadata(PATH, 'add-widget').metadata).toEqual(metadata);
+});

@@ -50,12 +50,16 @@ export function formatChangeStoryOutput(
 
   // 4. Next steps
   lines.push('');
-  lines.push(
-    `${pc.dim('→')} Edit ${pc.cyan(`\`.prospec/changes/${sanitizeTerminal(result.changeName)}/proposal.md\``)} to fill in your User Story`,
-  );
-  lines.push(
-    `${pc.dim('→')} Then run ${pc.cyan('`prospec change plan`')} to generate the implementation plan`,
-  );
+  if (result.fromBackfillDraft) {
+    lines.push(`${pc.dim('→')} Run prospec status and follow its gates to complete prospec-promote-backfill`);
+  } else {
+    lines.push(
+      `${pc.dim('→')} Edit ${pc.cyan(`\`.prospec/changes/${sanitizeTerminal(result.changeName)}/proposal.md\``)} to fill in your User Story`,
+    );
+    lines.push(
+      `${pc.dim('→')} Then run ${pc.cyan('`prospec change plan`')} to generate the implementation plan`,
+    );
+  }
 
   process.stdout.write(lines.join('\n') + '\n');
 }

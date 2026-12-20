@@ -651,3 +651,17 @@ it('discloses premise applicability and structural limitation', () => {
   expect(output()).toContain('legacy: readiness unverified');
   expect(output()).toContain('Structural validation only');
 });
+
+it('separates human draft review from routing and preserves raw JSON', () => {
+  const report: StatusReport = {
+    ...ROUTED, backfillDrafts: [{ name: 'draft\x07name', action: 'review-backfill-draft' }],
+  };
+  formatStatusOutput(report, 'quiet');
+  expect(output()).toBe('');
+  formatStatusOutput(report, 'normal');
+  expect(output()).toMatch(/draft.*name[\s\S]*prospec-backfill-spec[\s\S]*slug/);
+  expect(output()).not.toContain('\x07');
+  const spy = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+  formatStatusJson(report);
+  expect(JSON.parse(String(spy.mock.calls[0]![0]))).toEqual(report);
+});

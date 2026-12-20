@@ -1,8 +1,12 @@
-import { beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execute as status } from '../../src/services/status.service.js';
+import { gitIn, imageOf } from '../helpers/git-fixture.js';
+import { runCliInProcess } from '../e2e/helpers/run-cli.js';
+
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
 describe('status service integration — read-only purity over 10 consecutive runs (T18, REQ-SERVICES-070)', () => {
   let root: string;
@@ -54,6 +58,35 @@ describe('status service integration — read-only purity over 10 consecutive ru
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([false, true])('lists standalone drafts without writing (mixed: %s)', async (mixed) => {
+    gitIn(root, 'init', '-q');
+    const changes = path.join(root, '.prospec/changes');
+    if (mixed) mkdirSync(path.join(changes, 'broken'));
+    else rmSync(path.join(changes, 'add-auth'), { recursive: true });
+    for (const name of ['zebra', 'apple']) {
+      mkdirSync(path.join(changes, name));
+      writeFileSync(path.join(changes, name, 'backfill-draft.md'),
+        '**Feature:** example\n**Story:** US-1\n' + (name === 'apple' ? '[NEEDS CLARIFICATION]' : ''));
+    }
+    const before = imageOf(changes);
+    const run = (...args: string[]) => runCliInProcess(['status', ...args], { cwd: root });
+    const human = await run();
+    const json = await run('--json');
+    expect([human.exitCode, json.exitCode]).toEqual([0, 0]);
+    const report = JSON.parse(json.stdout);
+    expect(report).toMatchObject({
+      clean: false, verifiedCount: Number(mixed),
+      backfillDrafts: ['apple', 'zebra'].map(name => ({ name, action: 'review-backfill-draft' })),
+      changes: mixed ? [{ name: 'add-auth', code: 'ESCALATE_TO_HUMAN' }] : [],
+      errors: mixed ? [{ name: 'broken', error: 'metadata.yaml missing' }] : [],
+    });
+    expect(human.stdout).toMatch(/apple[\s\S]+zebra/);
+    expect(human.stdout).toContain('prospec-backfill-spec');
+    expect(human.stdout.includes('metadata.yaml missing')).toBe(mixed);
+    expect(human.stdout.includes('add-auth')).toBe(mixed);
+    expect(imageOf(changes)).toEqual(before);
   });
 
   it('runs status 10 consecutive times and leaves metadata.yaml byte-identical', async () => {

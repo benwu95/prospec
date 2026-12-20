@@ -267,6 +267,7 @@ Re-scope means a developer-approved proposal change or new Story; scenario amend
 Review preserves artifact→metadata ordering; verify preserves metadata→evidence ordering. Receipt-bound repairs never append a second accepted verdict or consume another grant. Persistent-test refusal records the event before rechecking and splicing metrics; failed event writes leave metrics unchanged. Status writes no workflow state, and verify/archive retain durable override reasons, event binding and usage after PASS.
 
 - **`prospec status`**
+  - Standalone drafts appear separately in optional `backfillDrafts` with `name` and `action: review-backfill-draft`. They suppress clean and drift output pending human review and slug confirmation.
   - **Purpose**: Read-only deterministic routing for all active in-flight changes (computing module source digests records the work tree into temporary index copies outside the project, and git runs the project's clean filters and `hook.<name>` hooks while doing so).
   - **Key Details**:
     - Reports current lifecycle node, suggested next station, blocking gates, and specific reasons.
@@ -291,6 +292,7 @@ Review preserves artifact→metadata ordering; verify preserves metadata→evide
     - `--description <d>`: One-line summary of the change.
     - `--related-module <m>...`: Declare the complete related-module list (repeatable); written only at creation — correct it later with `prospec change related-modules`.
     - `--no-related-modules`: Declare no related modules; mutually exclusive with `--related-module`. Creation requires one of these two forms and refuses omitted scope before writing.
+    - Use `--from-backfill-draft` once after human review. The named directory must contain only a valid `backfill-draft.md` with no clarification markers. Supply at least one `--related-module`. Empty scope and freeze/amend are incompatible. The CLI creates `story/backfill` metadata then a proposal, preserving the draft. Resume through `prospec status` after interruption.
     - `--issue <ref>`: Register associated Issue / Ticket tracking identifier.
   - **Baseline Management Modes** (mutually exclusive with creation options):
     - `--freeze-scenarios`: Freeze substantive acceptance scenarios from `proposal.md` into `metadata.yaml` `acceptance` baseline (revision 1, origin: `story`). Refuses placeholders, unauthored content, missing `**Acceptance Scenarios:**`, duplicate/invalid IDs, or when combined with create-only flags. Idempotent on identical content; refuses differing content without amendment.

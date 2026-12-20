@@ -354,3 +354,9 @@ describe('TestTimeoutInvalid (REQ-TYPES-116)', () => {
     expect(err.suggestion).toContain('omit the key');
   });
 });
+
+it('allows a non-destructive remedy for an occupied change directory', () => {
+  expect(new AlreadyExistsError('draft', 'Keep the draft')).toMatchObject({
+    code: 'ALREADY_EXISTS', suggestion: 'Keep the draft',
+  });
+});
