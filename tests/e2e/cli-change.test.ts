@@ -535,6 +535,59 @@ describe('CLI E2E — change & spec', () => {
       expect(fs.existsSync(path.join(tmpDir, '.prospec', 'archive'))).toBe(false);
     });
 
+    it('rejects invalid merge mappings and discovery or finalize combinations before writes', async () => {
+      await writeVerifiedChange('feat-x');
+      await recordCliEvidence(tmpDir, 'feat-x');
+      const oid = 'a'.repeat(40);
+      const mapping = ['--merged', `feat-x=${oid}`];
+      for (const args of [
+        ['feat-x', '--merged', ''], ['feat-x', '--merged', 'feat-x=abcdef'],
+        ['feat-x', '--merged', `other=${oid}`], ['feat-x', ...mapping, ...mapping],
+        ['--pending', '--dry-run', ...mapping],
+        [...mapping, 'finalize', 'feat-x'], ['finalize', 'feat-x', ...mapping],
+      ]) {
+        const result = await runCli(['archive', ...args]);
+        expect(result.exitCode, args.join(' ')).toBe(1);
+        expect(result.stderr).toContain('--merged');
+        expect(result.stderr).not.toContain('unknown option');
+      }
+      expect(fs.existsSync(path.join(tmpDir, '.prospec/changes/feat-x'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, '.prospec/archive'))).toBe(false);
+    });
+
+    it('reports both merge decisions on stderr after publication even under quiet', async () => {
+      await writeVerifiedChange('feat-x');
+      await recordCliEvidence(tmpDir, 'feat-x');
+      fs.mkdirSync(path.join(tmpDir, 'prospec/specs/product.md'), { recursive: true });
+      const mapping = 'feat-x=' + 'a'.repeat(40);
+      const result = await runCli(['archive', 'feat-x', '--merged', mapping, '--quiet']);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(mapping);
+      expect(result.stderr).toContain('review: not reused');
+      expect(result.stderr).toContain('test: not reused');
+      expect(result.stderr).toContain('Do not replay');
+      expect(fs.readdirSync(path.join(tmpDir, '.prospec/archive'))).toHaveLength(1);
+    });
+
+    it('reports each merge mapping separately and preserves ordinary admission', async () => {
+      await writeVerifiedChange('feat-x');
+      await recordCliEvidence(tmpDir, 'feat-x');
+      const x = 'a'.repeat(40);
+      const y = 'b'.repeat(64);
+      const args = ['archive', 'feat-x', '--merged', `feat-x=${x}`];
+      const preview = await runCli([...args, 'missing', '--merged', `missing=${y}`, '--dry-run']);
+      expect(preview.exitCode).toBe(1);
+      expect(preview.stdout).toContain(`feat-x=${x}`);
+      expect(preview.stdout).toContain('review: not reused');
+      expect(preview.stdout).toContain('test: not reused');
+      expect(preview.stderr).toContain(`missing=${y}`);
+      expect(preview.stderr).not.toContain(x);
+      const actual = await runCli(args);
+      expect(actual.exitCode, actual.stderr).toBe(0);
+      expect(actual.stdout).toContain(`feat-x=${x}`);
+      expect(actual.stdout).toContain('archived feat-x');
+    });
+
     it('previews every mutation with --dry-run and writes nothing', async () => {
       await writeVerifiedChange('feat-x');
 

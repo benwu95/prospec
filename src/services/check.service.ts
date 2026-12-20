@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { mergeProof } from '../lib/merged-evidence.js';
 import { captureChangeMetadata, readChangeMetadata, writeChangeMetadataDoc } from '../lib/change-metadata.js';
 import { FINGERPRINT_VERSION, EVIDENCE_SCOPE, TestPolicySchema, type TestAttempt, type TestTier, type DimensionGradedBy } from '../types/change.js';
 import { randomUUID } from 'node:crypto';
@@ -280,9 +281,9 @@ async function recordReviewProvenance(
       config, configBytes: readFileSync(path.join(cwd, '.prospec.yaml')), command: resolveTestCommand(config, cwd),
     });
     const { review } = states.forChange!(change, metadata.related_modules);
-    return { digest: review.digest, scoped: review.identity, reason: review.reason, full: states.repository.digest };
+    return { basis: states.mergeBasis, digest: review.digest, scoped: review.identity, reason: review.reason, full: states.repository.digest };
   };
-  const { digest, scoped, reason, full } = observe();
+  const { digest, scoped, reason, full, basis } = observe();
   if (digest === null) {
     return { kind: 'record-review', change, recorded: false, reason: reason ?? digestFailureReason(cwd) };
   }
@@ -296,10 +297,12 @@ async function recordReviewProvenance(
     throw new PrerequisiteError('Pending escalation blocks review certification', 'Run `prospec status` and resolve the pending event');
   }
   const date = new Date().toISOString().slice(0, 10);
+  const attempt_id = log.findLast(entry => entry.skill === 'prospec-review' && entry.accepted)?.attempt_id;
+  const replay = mergeProof(change, 'review', basis, { attempt_id, digest, scope_digest: scoped?.scopeDigest });
   doc.set(
     'review_provenance',
     doc.createNode({
-      attempt_id: log.findLast(entry => entry.skill === 'prospec-review' && entry.accepted)?.attempt_id,
+      attempt_id, ...replay,
       digest, date, fingerprint_version: scoped?.fingerprintVersion ?? FINGERPRINT_VERSION,
       scope: scoped?.scope ?? EVIDENCE_SCOPE, ...(scoped && { scope_digest: scoped.scopeDigest }),
       ...(gradedBy !== undefined ? { graded_by: gradedBy } : {}),
@@ -317,6 +320,7 @@ async function recordReviewProvenance(
   const inputDigest = reviewInputDigest(digest, deltaSpecDigest, files.values.delta != null, scoped);
   const current = observe();
   const stable = (now: ReturnType<typeof observe>) => now.digest === digest && now.full === full &&
+    (!replay.merge_proof || JSON.stringify(now.basis) === JSON.stringify(basis)) &&
     computeDeltaSpecDigest(changeDir) === deltaSpecDigest && files.recheck() && settings.recheck() && recheck();
   if (inputDigest === undefined || !stable(current)) {
     const hint = captureDetail(digest, current);
@@ -455,18 +459,18 @@ async function recordUnderTurn(
     const observe = () => {
       const states = computeEvidenceStates(cwd, context);
       const { test } = states.forChange!(change, metadata.related_modules);
-      return { test, full: states.repository.digest };
+      return { test, full: states.repository.digest, basis: states.mergeBasis };
     };
-    const { test, full } = observe();
-    const beforeCommit = () => {
+    const { test, full, basis } = observe();
+    const beforeCommit = (withProof: boolean) => {
       const now = observe();
       const sameCommand = resolveCommand() === command;
       if (full !== null && now.full === full && test.digest !== null && now.test.digest === test.digest
-          && sameCommand && recheck()) return;
+          && (!withProof || JSON.stringify(now.basis) === JSON.stringify(basis)) && sameCommand && recheck()) return;
       const detail = captureDetail(sameCommand ? test.digest : null, now.test);
       throw new PrerequisiteError(`Inputs changed before recording test success${detail}`, 'Run the full suite again on stable inputs');
     };
-    return { command, timeoutMs, configBytes, state: test, full, recheck, beforeCommit };
+    return { command, timeoutMs, configBytes, state: test, full, basis, recheck, beforeCommit };
   };
   let observation: Awaited<ReturnType<typeof capture>>;
   let before: TestInputState = { digest: null, clean: null, identity: { fingerprintVersion: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE } };
@@ -477,7 +481,8 @@ async function recordUnderTurn(
       if (metadata.test_attempt?.id !== id) return { ...result, recorded: false, reason: 'test attempt superseded — completion cannot overwrite a newer attempt' };
       doc.set('test_attempt', doc.createNode(attempt));
       if (provenance) doc.set('test_provenance', doc.createNode(provenance));
-      const beforeCommit = attempt.outcome === 'passed' ? observation.beforeCommit : undefined;
+      const beforeCommit = attempt.outcome === 'passed' && observation.beforeCommit
+        ? () => observation.beforeCommit!(!!provenance?.merge_proof) : undefined;
       await writeChangeMetadataDoc(metadataPath, doc, change, { beforeCommit });
       return result;
     } catch (error) {
@@ -516,9 +521,11 @@ async function recordUnderTurn(
   let after: TestInputState;
   let commandStable = false;
   let inputsStable = false;
+  let sameBasis = false;
   try {
     const observed = await capture();
     after = observed.state;
+    sameBasis = JSON.stringify(observation.basis) === JSON.stringify(observed.basis);
     commandStable = observed.command === command && observed.configBytes.equals(observation.configBytes);
     inputsStable = observed.full === observation.full && (observation.recheck?.() ?? true);
   } catch (error) {
@@ -547,7 +554,10 @@ async function recordUnderTurn(
   // Nonzero is durable even when after-capture fails; only certified success clears it.
   const recorded = outcome === 'passed' || outcome === 'failed';
   const provenance = recorded ? { command: ran, exit_code: run.exit_code, digest: before.digest, date,
-    ...proof, ...tierField, attempt_id: id } : undefined;
+    ...proof, ...tierField, attempt_id: id,
+    ...(outcome === 'passed' && tier !== 'scoped' && sameBasis &&
+      mergeProof(change, 'test', observation.basis, { ...proof, digest: before.digest, attempt_id: id })),
+  } : undefined;
   return finish(attempt, { kind: 'record-tests', change, recorded, command: ran, ...tierField,
     exitCode: run.exit_code, treeChangedDuringRun: !stable, ...(reason ? { reason } : {}),
     ...(run.interrupted_by ? { interruptedBy: run.interrupted_by } : {}) }, provenance);

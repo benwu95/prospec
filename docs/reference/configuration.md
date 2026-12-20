@@ -93,6 +93,7 @@ Skill and reference budgets ship with Prospec: **12,500 tokens per skill** and *
 | `test_evidence.dependencies` | string[] | `[]` for `change` only | List shared files in the git index by exact project-relative POSIX path. Globs, directories and Prospec bookkeeping files are ineligible. |
 | `test_evidence.scoped_command` | string | absent | A command that runs only the tests a change affects. `prospec check --record-tests --scoped` runs it and records `tier: scoped`, which `prospec review merge` accepts. `implemented`, `test-provenance` and verify still require a full `tech_stack.test_command` run. Must be non-empty when set. |
 | `test_evidence.reuse_full_run` | boolean | `false` | Under the default repository scope, lets verify cite this change's certified full run instead of re-running the suite, when the inputs (Knowledge included) and the resolved command are unchanged since that run. A scoped run never qualifies. |
+| `test_evidence.reuse_after_merge` | boolean | `false` | Under `change` only, enable before recording evidence so archive can check review and full tests separately with `--merged`. |
 
 In either scope, only an explicit `--scoped` runs the partial suite. It uses the same queue and the same `test_attempt` and `test_provenance` records. Even if a green scoped run replaces an earlier full failure, verify still requires a passing full run with a resolvable `tech_stack.test_command`.
 
@@ -110,6 +111,8 @@ test_evidence:
 ```
 
 Use a full Git history with a unique merge base between `HEAD` and `base`. All changes in one worktree share the Git diff from that ancestor to the working tree. Prospec adds the target's explicitly declared `related_modules` paths and the dependency files above. Declare `[]` if there are no related modules. Unprovable scope or a missing dependency prevents certification.
+
+For archive after a Git merge, add `reuse_after_merge: true` under `test_evidence` above. With a nonempty effective diff, eligible review and full test records can each carry a `merge_proof`. Enabling the setting cannot backfill old records. Only named archive with `--merged <name>=<full-oid>` uses this proof. Ordinary checks and repository scope keep their existing rules.
 
 Ensure the resolved command runs the full suite. Undeclared inputs outside the selection can affect results without invalidating evidence. Revalidate after changes to scope, configuration bytes or selected inputs. Change scope uses its own reuse policy even when `reuse_full_run` is enabled. All policies permit reuse only for a certified full run of this target. Explicit `--record-tests` never reuses a result, and a newer failed or unfinished attempt cannot revive an older PASS. Keep the full verification context current, check Knowledge, review documents and run full pre-merge CI independently. See the [CLI evidence reference](./cli-reference.md#review-and-test-evidence).
 

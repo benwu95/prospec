@@ -267,6 +267,11 @@ describe('test evidence policy configuration', () => {
   const parse = (test_evidence: unknown) => ProspecConfigSchema.safeParse({ ...config, test_evidence });
   const change = { scope: 'change', base: 'refs/heads/trunk' };
 
+  it('keeps merge reuse explicit and boolean', () => {
+    expect(parse({ ...change, reuse_after_merge: true }).data?.test_evidence?.reuse_after_merge).toBe(true);
+    expect(parse({ ...change, reuse_after_merge: 'true' }).success).toBe(false);
+  });
+
   it('retains explicit modes and literal dependencies', () => {
     for (const policy of [{ scope: 'repository', exclude_knowledge: true }, change,
       { ...change, base: 'refs/remotes/origin/main', dependencies: ['test data/db.sql'] }]) {

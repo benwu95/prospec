@@ -198,3 +198,54 @@ The other early probes from story and tasks showed the same persisted A before
 the fix and no metadata change after it. Archive with the flag after C and
 normal archive during pending escalation both moved the change before the fix.
 Both refused and preserved metadata afterward.
+
+## Merge evidence
+
+Run the same pinned TLC setup in a scratch directory with MergeEvidence.tla,
+MergeEvidence.cfg and SkipMerge.cfg. Use the same JVM flags and TLC options
+(`-workers 1 -fp 0 -seed 489 -noGenerateSpecTE`) with these trailing arguments.
+
+| Arguments | Expected result |
+| --- | --- |
+| `MergeEvidence` | Safe holds in 40 distinct states |
+| `-inv '~Reused' MergeEvidence` | Witness reaches reuse with all four predicates true |
+| `-config SkipMerge.cfg MergeEvidence` | Safe fails with atMerge false even though live is true |
+
+Each instance models one kind for one named item. Preview grants no authority.
+A live edit can intervene before admission. Git and digest comparisons are
+abstract predicates exercised by `tests/integration/merged-evidence.test.ts`.
+Off-mainline and rewritten histories test linked, conflict followed by
+restoration tests atMerge, later edits test live, and stale attempts,
+scoped runs and missing proofs test eligible. Immediate and delayed merges
+exercise the witness. The model does not establish Git correctness or atomicity.
+
+### Historical read cost
+
+The model abstracts I/O. Measure it separately on the intended repository.
+Run the following from the project root with `node --import tsx --input-type=module`.
+Choose a representative committed tree and module glob. Each item opens two
+isolated indexes per assessment when both proofs have the same basis.
+Record the entry count, selected files and elapsed time for one and eleven
+items. This measures tree materialization and blob reads only. End-to-end
+timing must include history checks, live capture and repeated assessments
+during preflight and transfer.
+
+```js
+import { withHistoricalTree } from './src/lib/git-tree-inputs.ts';
+import { execFileSync } from 'node:child_process';
+
+const oid = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+for (const count of [1, 11]) {
+  const start = performance.now();
+  let size, selected;
+  for (let i = 0; i < 2 * count; i++) {
+    withHistoricalTree(process.cwd(), oid, tree => {
+      const files = tree.glob([':(glob)src/lib/**/*.ts']);
+      tree.prefetch(files);
+      size = tree.entries.size;
+      selected = files.length;
+    });
+  }
+  console.log({ count, size, selected, ms: Math.round(performance.now() - start) });
+}
+```

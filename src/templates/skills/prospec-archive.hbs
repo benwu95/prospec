@@ -47,8 +47,11 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 
 ### Phase 1: Scan and Confirm Targets
 
-Use CLI discovery for changes with `status: verified` — **only `verified` changes are archivable** (status lifecycle: `{{knowledge_base_path}}/_status-lifecycle.md`).
-Run `prospec archive --pending --dry-run` without names or exemptions. Read core files only for ready changes. All present `metadata.yaml`, `proposal.md`, `delta-spec.md` and `tasks.md` must be regular files. Show the totals, blocked count and distinct confirmed stale count even on a nonzero exit. Resolve overlapping REQs before selecting affected changes. Never split conflicting changes into separate commands to bypass the hold. Check quick impacts and semantic overlap manually.
+Run `prospec archive --pending --dry-run` alone because only `verified` changes are archivable. Show totals, blocked and distinct confirmed stale counts even on error. Read core files only when discovery or named preview reports ready. When present, `metadata.yaml`, `proposal.md`, `delta-spec.md` and `tasks.md` must be regular files.
+
+For immediate or delayed archive, check whether the project set `test_evidence.reuse_after_merge: true` under change scope before recording evidence. Keep independent pre-merge CI. Discovery uses ordinary checks. For opted-in changes, preview even stale candidates with `prospec archive <names...> --dry-run --merged <name>=<full-oid>`. Repeat the flag per known two-parent Git merge on the base and HEAD first-parent chains. Review and full tests independently fall back to ordinary checks without proven equivalence.
+
+Resolve overlapping REQs before selection. Never split conflicts to bypass holds. Check quick impacts and semantic overlap manually.
 
 | Change Name | Status | Created | Modules | Ready or blocked | Reason and next step |
 |-------------|--------|---------|---------|------------------|----------------------|
@@ -76,8 +79,8 @@ For each change to archive:
 ### Phase 3: Execute Archive
 
 Mutations are code-executed by the CLI — do not hand-run them. For the confirmed names together:
-1. Preview with `prospec archive <names...> --dry-run` and show the planned mutations. Reconfirm any revised selection.
-2. Run `prospec archive <names...>` once. Compare every outcome with the preview, including on failure. Retain each published change's returned `archivePath` and exact `archiveIdentity`. It verifies and publishes the complete bundle in the corresponding main worktree project, then removes the source; sets `status: archived` + `archived_at`, and runs the mechanical Feature Spec / product.md `## Feature Map` / feature-map.yaml syncs (detailed in Phases 3.5–3.6). A `refused`/`not found` report means the target is not archivable — resolve it, never force.
+1. Preview with `prospec archive <names...> --dry-run` plus each `--merged <name>=<full-oid>` mapping. Show plans. Reconfirm any revised selection.
+2. Run `prospec archive <names...>` once with the same `--merged` mappings (omit on finalize). Compare every outcome with the preview, including on failure. Retain each published change's returned `archivePath` and exact `archiveIdentity`. It verifies and publishes the complete bundle in the corresponding main worktree project, then removes the source; sets `status: archived` + `archived_at`, and runs the mechanical Feature Spec / product.md `## Feature Map` / feature-map.yaml syncs (detailed in Phases 3.5–3.6). Resolve `refused`/`not found`, never force.
 3. Overwrite the scaffold `summary.md` at the returned `archivePath` with the Phase 2 summary (the one carrying `## Review & Verify`) for each published change with a complete transfer. Carry the scaffold's `- **Plan Decision**:` line over verbatim when it has one.
 All spec/Knowledge writes stay in the executing source project. For linked-local legacy history, use `prospec history import --from <project-root>`; inspect reported paths on partial failure, never automatically unlock or restore. Do not reconstruct dates or destinations.
 Finalize `_archived-history`, counters and the product map after judgment via `prospec archive finalize` in Phase 3.7.

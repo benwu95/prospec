@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { gitIn } from '../../helpers/git-fixture.js';
 import { readArchiveSet } from '../../../src/lib/archive-inputs.js';
 import { renameSync, symlinkSync, chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -603,4 +604,28 @@ it('shares one lazy exclusion listing across indexed JS/TS modules (REQ-LIB-070)
   expect(assessment.report.structural.checks.find((check) => check.id === 'import-direction')?.status).toBe('pass');
   expect(gitCalls.exclusions).toBe(1);
   expect(gitCalls.count - gitCalls.recording - gitCalls.logOne).toBeLessThanOrEqual(6);
+});
+
+it('rechecks merge anchors even when a commit leaves every input byte unchanged', async () => {
+  const git = (...args: string[]) => gitIn(root, ...args);
+  write('.prospec.yaml', 'project: {name: fixture}\ntest_evidence: {scope: change, base: refs/heads/trunk, reuse_after_merge: true}\n');
+  git('switch', '-c', 'trunk');
+  git('add', '.prospec.yaml');
+  git('commit', '-qm', 'base');
+  const assessment = await assessCurrentDrift(root, readArchiveSet(root), new Map([['x', git('rev-parse', 'HEAD')]]));
+  expect(assessment.mergeDecisions?.x?.test.reused).toBe(false);
+  expect(assessment.recheck()).toBe(true);
+  git('commit', '--allow-empty', '-qm', 'advance');
+  expect(assessment.recheck()).toBe(false);
+});
+
+it('detects changes to effective Git settings under GIT_CONFIG', async () => {
+  vi.stubEnv('GIT_CONFIG', os.devNull);
+  try {
+    const assessment = await assessCurrentDrift(root);
+    expect(assessment.recheck()).toBe(true);
+    const file = path.join(root, '.git/config');
+    writeFileSync(file, readFileSync(file, 'utf8') + '\n[core]\n  autocrlf = true\n');
+    expect(assessment.recheck()).toBe(false);
+  } finally { vi.unstubAllEnvs(); }
 });

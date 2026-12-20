@@ -626,11 +626,24 @@ export const TestAttemptSchema = readMetadataObject(NewTestAttemptSchema.extend(
 }).loose());
 export type TestAttempt = z.infer<typeof NewTestAttemptSchema>;
 
+export const GitOidSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const MergeProofSchema = z.strictObject({
+  version: z.literal(1),
+  head: GitOidSchema,
+  tip: GitOidSchema,
+  ancestor: GitOidSchema,
+  paths: z.array(z.string().min(1)).min(1),
+  binding: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type MergeProof = z.infer<typeof MergeProofSchema>;
+export type MergeBasis = Omit<MergeProof, 'version' | 'binding'>;
+
 /** Machine-written review baseline (BL-066). `digest` fingerprints the reviewed
  *  code state; `date` is the ISO 8601 record date. `graded_by` is the reviewer's
  *  self-declaration of the grading context (`fresh-subagent`|`in-session`),
  *  optional so every pre-existing baseline stays valid. */
 export const ReviewProvenanceSchema = readMetadataObject(z.looseObject({
+  merge_proof: z.unknown().optional(),
   attempt_id: z.string().regex(/^prospec-review:[0-9a-f]{64}$/).optional(),
   ...EvidenceTraceShape,
   digest: z.string(),
@@ -643,6 +656,7 @@ export const ReviewProvenanceSchema = readMetadataObject(z.looseObject({
  *  non-zero — a failing suite is the fact the check must see), `digest` fingerprints
  *  the code state it ran against, `date` is the ISO 8601 record date. */
 const TestProvenanceShape = {
+  merge_proof: z.unknown().optional(),
   ...EvidenceTraceShape,
   test_policy: z.unknown().optional(),
   tier: z.unknown().optional(),
@@ -656,6 +670,7 @@ export const TestProvenanceSchema = readMetadataObject(z.looseObject(TestProvena
 
 export const NewTestProvenanceSchema = z.object({
   ...TestProvenanceShape,
+  merge_proof: MergeProofSchema.optional(),
   test_policy: TestPolicySchema.optional(),
   tier: z.literal('scoped').optional(),
 });

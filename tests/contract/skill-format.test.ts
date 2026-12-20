@@ -7816,6 +7816,23 @@ describe('archive delegates deterministic mutations to the CLI (REQ-TEMPLATES-15
     expect(recovery).toContain('Skip completed');
   });
 
+  it('checks stale candidates before selection and retains explicit merge targets through execution', () => {
+    const assertReplay = (skill: string) => {
+      const selection = sectionOf(skill, '### Phase 1:');
+      expect(selection).toMatch(/prospec archive --pending --dry-run`[^]*stale[^]*prospec archive <names\.\.\.> --dry-run --merged <name>=<full-oid>`[^]*Confirm the set/);
+      expect(selection).toContain('Resolve overlapping REQs');
+      expect(selection).toMatch(/test_evidence\.reuse_after_merge: true[^]*before recording[^]*pre-merge CI/);
+      const execute = sectionOf(skill, '### Phase 3:');
+      expect(execute).toMatch(/1\. Preview .*--merged <name>=<full-oid>[^]*2\. Run .*same .*--merged[^]*Compare/);
+    };
+    assertReplay(render());
+    for (const clause of [' --dry-run --merged', 'Resolve overlapping REQs', 'pre-merge CI', 'same `--merged`']) {
+      const mutant = source().replace(clause, '');
+      expect(mutant).not.toBe(source());
+      expect(() => assertReplay(render(mutant))).toThrow();
+    }
+  });
+
   it('Phase 3 executes via prospec archive with a dry-run preview, never hand-run steps', () => {
     const phase3 = sectionOf(render(), '### Phase 3: Execute Archive');
     expect(phase3).toContain('prospec archive');

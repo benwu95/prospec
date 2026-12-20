@@ -2,6 +2,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
+import { gitConfigEnv } from './git-read.js';
+import { assessMergedEvidence } from './merged-evidence.js';
+import { adjudicateChangeCheck } from './change-gate.js';
 import { archiveFileAt, archiveSetUnchanged, type ArchiveInputSet } from './archive-inputs.js';
 import path from 'node:path';
 import { readConfig, resolveBasePaths, resolveKnowledgeTokenBudget, resolveScopedTestCommand, resolveTestCommand, resolveTierTestCommand } from './config.js';
@@ -102,7 +105,7 @@ function observeFiles(roots: string[], cwd: string, archive?: ArchiveInputSet): 
 
 function gitConfiguration(cwd: string): { value: string; files: string[] } {
   try {
-    const value = execFileSync('git', ['config', '--null', '--show-origin', '--list'], { cwd, encoding: 'utf8', stdio: 'pipe' });
+    const value = execFileSync('git', ['config', '--null', '--show-origin', '--list'], { cwd, env: gitConfigEnv(), encoding: 'utf8', stdio: 'pipe' });
     const fields = value.split('\0');
     const files: string[] = [];
     for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -121,7 +124,7 @@ function gitConfiguration(cwd: string): { value: string; files: string[] } {
   } catch { return { value: 'unavailable', files: [] }; }
 }
 
-export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet): Promise<CurrentDriftAssessment> {
+export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet, targets?: ReadonlyMap<string, string>): Promise<CurrentDriftAssessment> {
   const initDocs = await import('./init-docs.js');
   const configBytes = readFileSync(path.join(cwd, '.prospec.yaml'));
   const config = await readConfig(cwd);
@@ -149,7 +152,10 @@ export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet)
     // A successful Git-backed snapshot proves work-tree membership. Probe only
     // after failure to distinguish unprovable Git inputs from a non-Git project.
     const command = resolveTestCommand(config, cwd);
-    const states = computeEvidenceStates(cwd, { config, configBytes, command });
+    const context = { config, configBytes, command };
+    const states = computeEvidenceStates(cwd, context);
+    const merged = archive && targets?.size ? assessMergedEvidence(cwd, context, states, archive, targets) : undefined;
+    const forChange = merged?.forChange ?? states.forChange;
     const snapshot = states.repository;
     const { digest: currentDigest, clean: workingTreeClean } = snapshot;
     const inWorkTree = currentDigest !== null || isGitWorkTree(cwd);
@@ -205,7 +211,7 @@ export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet)
       mcpReadmeCounts: moduleMap
         ? collectMcpReadmeCounts(cwd, paths.knowledgePath, moduleMap)
         : moduleMapMissing({ claims: [] }),
-      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree, states.forChange, archive),
+      reviewProvenance: collectReviewProvenance(cwd, currentDigest, workingTreeClean, inWorkTree, forChange, archive),
       // No shared digest to pass: this one fingerprints each change's own
       // delta-spec, so the collector computes them per change.
       deltaSpecProvenance: collectDeltaSpecProvenance(cwd, archive),
@@ -238,7 +244,7 @@ export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet)
         workingTreeClean,
         inWorkTree,
         states.test,
-        states.forChange,
+        forChange,
         archive,
       ),
       // The Constitution path comes from the canonical resolver, never re-derived here.
@@ -265,21 +271,32 @@ export async function assessCurrentDrift(cwd: string, archive?: ArchiveInputSet)
       // actually read, so an un-synced host is a finding rather than invisible.
       skillReferenceMap: collectSkillReferenceMap(config, cwd),
     };
-    return { inputs, snapshot };
+    return { inputs, snapshot, decisions: merged?.decisions, anchors: merged && states.mergeBasis };
   };
   const collected = collect();
-  const facts = JSON.stringify(collected.inputs);
+  const serialize = ({ inputs, anchors, decisions }: ReturnType<typeof collect>) => JSON.stringify({ inputs, anchors, decisions });
+  const facts = serialize(collected);
   let stable = false;
   try { stable = unchanged() && gitConfig.value !== 'unavailable' && configStable && observation !== null && observation === observe(); } catch { /* fail closed */ }
   const report = runChecks({ ...collected.inputs, generatedAt: new Date().toISOString() });
   report.change_digest = collected.snapshot.digest;
   report.snapshot = { fingerprint_version: FINGERPRINT_VERSION, scope: EVIDENCE_SCOPE, ...(collected.snapshot.reason ? { reason: collected.snapshot.reason } : {}) };
-  return { report, snapshot: collected.snapshot, recheck: () => {
+  const mergeDecisions = collected.decisions;
+  for (const [name, decision] of Object.entries(mergeDecisions ?? {})) {
+    for (const kind of ['review', 'test'] as const) {
+      if (!decision[kind].reused) continue;
+      const verdict = adjudicateChangeCheck(report, `${kind}-provenance`, name);
+      if (verdict.status !== 'pass') decision[kind] = {
+        reused: false, reason: verdict.reason ?? verdict.findings[0]?.detail ?? 'Evidence did not pass the current gate',
+      };
+    }
+  }
+  return { report, snapshot: collected.snapshot, ...(mergeDecisions && { mergeDecisions }), recheck: () => {
     if (!stable) return false;
     try {
       if (observation !== observe() || gitConfiguration(cwd).value !== gitConfig.value) return false;
       const now = collect();
-      return unchanged() && now.snapshot.digest === collected.snapshot.digest && JSON.stringify(now.inputs) === facts && observation === observe();
+      return unchanged() && now.snapshot.digest === collected.snapshot.digest && serialize(now) === facts && observation === observe();
     } catch { return false; }
   } };
 }

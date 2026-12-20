@@ -553,6 +553,16 @@ Complete behavior for beta.
     expect(spliceDetail).not.toBe(bootstrapDetail);
   });
 
+  it('retains named merge decisions on a post-publication sync failure', async () => {
+    verifiedChangeFixture();
+    mkdirSync(path.join(tmp, 'prospec', 'specs', 'product.md'), { recursive: true });
+    const target = 'a'.repeat(40);
+    const result = await execute({ cwd: tmp, names: ['feat-x'], merged: ['feat-x=' + target] });
+    expect(result.syncError).toMatch(/Product spec sync failed.*retained bundles/);
+    expect(result.archived[0]?.archiveIdentity).toBeTruthy();
+    expect(result.mergeDecisions?.['feat-x']?.target).toBe(target);
+  });
+
   it('reports product.md write failure and the retained canonical history', async () => {
     verifiedChangeFixture();
     mkdirSync(path.join(tmp, 'prospec', 'specs', 'product.md'), { recursive: true });

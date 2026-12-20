@@ -124,7 +124,7 @@ describe('Opt-in test evidence guidance', () => {
       expect(block).not.toBeNull();
       expect(parse(block![1]!.replace(/^# {3}|^ {2}# /gm, '  '))).toEqual({
         ...(template.startsWith('references/') ? { scoped_command: 'node --test test/unit', reuse_full_run: false } : {}),
-        exclude_knowledge: false, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'],
+        exclude_knowledge: false, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'], reuse_after_merge: false,
       });
     };
     assertConfig(text);
@@ -144,11 +144,12 @@ describe('Opt-in test evidence guidance', () => {
       expect(text).toMatch(/`test_evidence\.exclude_knowledge: true`[^]*review and verification-context snapshots still include Knowledge/);
       expect(text).toMatch(/`test_evidence\.scope: change`[^]*unique merge base[^]*shared working-tree diff[^]*`related_modules`[^]*`dependencies`[^]*undeclared inputs[^]*full verification context[^]*pre-merge CI/);
       expect([...text.matchAll(/`test_evidence\.([a-z_]+):/g)].map(match => match[1])).toEqual([
-        'exclude_knowledge', 'reuse_full_run', 'scope',
+        'exclude_knowledge', 'reuse_full_run', 'scope', 'reuse_after_merge',
       ]);
+      expect(text).toMatch(/test_evidence\.reuse_after_merge: true[^]*before recording[^]*archive[^]*--merged <name>=<full-oid>[^]*independently[^]*ordinary/);
     };
     assertScope(body);
-    for (const clause of ['scope and ', 'shared working-tree diff', 'full verification context', 'undeclared inputs']) {
+    for (const clause of ['scope and ', 'shared working-tree diff', 'full verification context', 'undeclared inputs', '--merged']) {
       const mutant = body.replace(clause, '');
       expect(mutant).not.toBe(body);
       expect(() => assertScope(mutant)).toThrow();
@@ -183,5 +184,8 @@ describe('Opt-in test evidence guidance', () => {
     expect(mutant).not.toMatch(scope);
     expect(body).toContain('--record-tests');
     expect(body).toContain('CI');
+    expect(body).toMatch(/test_evidence\.reuse_after_merge: true[^]*--merged <name>=<full-oid>/);
+    const named = text.split('- **`prospec archive <name...>')[1]?.split('\n- **')[0];
+    expect(named).toMatch(/--merged <name>=<full-oid>[^]*prospec archive a b --dry-run --merged a=<oid-a> --merged b=<oid-b>[^]*prospec archive a b --merged a=<oid-a> --merged b=<oid-b>/);
   });
 });

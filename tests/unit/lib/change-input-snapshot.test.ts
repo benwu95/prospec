@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, u
 import os from 'node:os';
 import path from 'node:path';
 import { ProspecConfigSchema } from '../../../src/types/config.js';
-import { computeChangeState, computeEvidenceStates, type TestInputContext } from '../../../src/lib/drift-sources.js';
+import { computeChangeState, computeEvidenceStates, projectHistoricalInputs, type TestInputContext } from '../../../src/lib/drift-sources.js';
 import { gitIn } from '../../helpers/git-fixture.js';
 
 vi.mock('node:child_process', async (original) => ({ ...await original<typeof import('node:child_process')>() }));
@@ -339,4 +339,42 @@ describe('change inputs', () => {
     expect(calls.filter((args) => args.includes('diff'))).toHaveLength(2);
     expect(count).toBeLessThan(25);
   });
+});
+
+it('exposes opted-in Git anchors separately from ordinary identities', () => {
+  const head = git('rev-parse', 'HEAD');
+  git('rm', 'shared');
+  const ctx = context();
+  const ordinary = capture(ctx);
+  expect(ordinary.mergeBasis).toBeUndefined();
+  ctx.config.test_evidence!.reuse_after_merge = true;
+  const opted = capture(ctx);
+  expect(opted.mergeBasis).toEqual({ head, tip: head, ancestor: head, paths: ['shared'] });
+  expect(opted.forChange!('x', [])).toEqual(ordinary.forChange!('x', []));
+  expect(opted.replay!('x', [], ['src/a.ts'])).not.toEqual(opted.forChange!('x', []));
+});
+
+it('shares projection and byte framing with historical members', () => {
+  const ctx = context(['shared']);
+  ctx.config.test_evidence!.reuse_after_merge = true;
+  map(['src/**']);
+  put('src/a.ts', 'edited');
+  const states = capture(ctx);
+  const ordinary = states.forChange!('x', ['lib']);
+  const entries = new Map(['src/a.ts', 'src/b.js', 'shared'].map(file => [file, { mode: '100644', oid: '' }]));
+  const projectHistory = () => projectHistoricalInputs(project, ctx, states.mergeBasis!.paths, {
+    entries, glob: () => [...entries.keys()].filter(file => file.startsWith('src/')),
+    read: file => readFileSync(path.join(project, file)),
+  }, 'x', ['lib']);
+  expect(projectHistory().review.digest).toEqual(ordinary.review.digest);
+  expect(projectHistory().test.digest).toEqual(ordinary.test.digest);
+  entries.get('src/a.ts')!.mode = '100755';
+  expect(projectHistory().review.digest).not.toBe(ordinary.review.digest);
+  entries.get('src/a.ts')!.mode = '100644';
+  put('shared', 'changed');
+  expect(projectHistory().test.digest).not.toBe(ordinary.test.digest);
+  map(['src']);
+  expect(projectHistory().review.identity).not.toEqual(ordinary.review.identity);
+  put('.prospec.yaml', 'other');
+  expect(projectHistory).toThrow(/configuration/i);
 });

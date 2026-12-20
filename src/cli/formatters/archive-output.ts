@@ -28,10 +28,11 @@ function printProductSpecDecline(decline: ProductSpecDecline | null): void {
  */
 export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): void {
   const { batch } = result;
+  const syncFailure = result.syncError ?? batch?.syncError;
+  if (syncFailure) process.stderr.write(`Shared sync failed — ${singleLine(syncFailure)}. Inspect shared files before continuing.\n`);
   if (batch) {
     const { total, blocked, stale, syncError } = batch;
     if (logLevel !== 'quiet') console.log(`Archive batch — ${total} total · ${blocked} blocked · ${stale} stale`);
-    if (syncError) process.stderr.write(`Shared sync failed — ${singleLine(syncError)}. Inspect shared files before continuing.\n`);
     for (const item of batch.items) {
       const name = singleLine(item.name);
       const failure = changeEntry(result.skippedDetails, item.name);
@@ -54,16 +55,39 @@ export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): 
     }
     if (blocked) process.stderr.write('Resolve blockers and preview again. Retry only confirmed unpublished changes by name.\n');
   }
-  const scopeNote = (name: string) => {
+  const scopeNote = (name: string, outcome: 'accepted' | 'refused' | 'skipped' | 'missing') => {
     const scope = changeEntry(result.evidenceScopes, name);
-    return scope ? ` — ${formatEvidenceScope(scope)}` : '';
+    const note = scope ? ` — ${formatEvidenceScope(scope)}` : '';
+    const merge = changeEntry(result.mergeDecisions, name);
+    if (!merge) return note;
+    const decision = (kind: 'review' | 'test') => {
+      const { reused, reason } = merge[kind];
+      return `  ${kind}: ${reused ? 'reused' : 'not reused'} — ${singleLine(reason)}`;
+    };
+    const next = {
+      accepted: result.dryRun
+        ? 'Confirm the target set and keep the same --merged mappings for execution.'
+        : 'Complete the summary and semantic graduation before archive finalize.',
+      refused: 'Resolve blockers, refresh any stale review or full test evidence and preview again.',
+      skipped: 'Inspect publication status before retrying.',
+      missing: 'Check the change name before previewing again.',
+    };
+    if (syncFailure) next.accepted = result.dryRun
+      ? 'Resolve the sync failure and preview again.'
+      : 'Do not replay the transfer. Inspect the retained bundle and repair shared files before continuing.';
+    return [note, `  --merged ${singleLine(name)}=${singleLine(merge.target)} · scope=${singleLine(merge.scope)}`,
+      decision('review'), decision('test'), `  ${next[outcome]}`].join('\n');
   };
-  if (logLevel !== 'quiet') {
-    for (const item of result.archived) {
+  for (const item of result.archived) {
+    if (logLevel !== 'quiet') {
       for (const line of formatPremiseNotice(item.premise)) console.log(line);
-      const note = scopeNote(item.name);
-      if (note) console.log(`${sanitizeTerminal(item.name)}${note}`);
     }
+    const note = scopeNote(item.name, 'accepted');
+    if (syncFailure && changeEntry(result.mergeDecisions, item.name)) {
+      process.stderr.write(`${singleLine(item.name)}${note}\n`);
+    } else if (note && logLevel !== 'quiet') console.log(`${sanitizeTerminal(item.name)}${note}`);
+  }
+  if (logLevel !== 'quiet') {
     if (result.dryRun) {
       console.log(pc.bold('Dry-run — nothing was written. Planned mutations:'));
       if (result.planned.length === 0) {
@@ -222,17 +246,17 @@ export function formatArchiveOutput(result: ArchiveResult, logLevel: LogLevel): 
   for (const name of result.skipped) {
     const reason = changeEntry(result.skippedReasons, name) ?? 'archive failed';
     process.stderr.write(
-      `${pc.yellow('!')} skipped ${sanitizeTerminal(name)} — ${sanitizeTerminal(reason)}${scopeNote(name)}\n`,
+      `${pc.yellow('!')} skipped ${sanitizeTerminal(name)} — ${sanitizeTerminal(reason)}${scopeNote(name, 'skipped')}\n`,
     );
   }
   for (const r of result.refused) {
     process.stderr.write(
-      `${pc.red('✗')} refused ${sanitizeTerminal(r.name)} — ${sanitizeTerminal(r.reason)}${scopeNote(r.name)}\n`,
+      `${pc.red('✗')} refused ${sanitizeTerminal(r.name)} — ${sanitizeTerminal(r.reason)}${scopeNote(r.name, 'refused')}\n`,
     );
   }
   for (const name of result.notFound) {
     process.stderr.write(
-      `${pc.red('✗')} not found ${sanitizeTerminal(name)} — no such change under .prospec/changes/; run \`prospec status\` to list in-progress changes\n`,
+      `${pc.red('✗')} not found ${sanitizeTerminal(name)} — no such change under .prospec/changes/; run \`prospec status\` to list in-progress changes${scopeNote(name, 'missing')}\n`,
     );
   }
 }

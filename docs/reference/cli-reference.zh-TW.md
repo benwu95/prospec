@@ -228,7 +228,7 @@ Entry Points、Dependencies、Config Files 沒有逐語言覆寫機制——未�
 | `prospec spec show <feature> [options]` | 唯讀且精確讀取 Feature Spec 的指定 REQ 或 Story 區段 |
 | `prospec constitution show --station <s> \| --rule <name>` | 唯讀讀取單一站的 Constitution 切片（依規則的 `stations:` 宣告）或單條規則；無法切片時 fail-open 到全文 |
 | `prospec archive --pending --dry-run` | 唯讀預檢所有 verified 變更，列出阻擋原因與已確認證據過期的件數。 |
-| `prospec archive <name...> [--dry-run]` | 封存 verified 變更：搬移目錄、生成摘要並機械式同步 Feature Spec |
+| `prospec archive <name...> [--dry-run] [--merged <name>=<full-oid>...]` | 封存 verified 變更：搬移目錄、生成摘要並機械式同步 Feature Spec |
 | `prospec archive finalize <name> [--bundle <identity>] [--dry-run]` | 歸檔後置完成步驟：複製 final summary 至歷史目錄、對帳 spec 計數，並刷新 product Feature Map |
 | `prospec history paths [--json]` | 唯讀回報來源與 canonical history roots |
 | `prospec history import --from <project-root> [--dry-run] [--json]` | 複製匯入同專案 legacy 歷史並保留來源 |
@@ -327,14 +327,16 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
 
 - **`prospec archive --pending --dry-run`**
   - `verify record` 評級達 S 或 A 時會提醒預檢。`status --json` 提供 `verifiedCount`，各 verified 變更的 `archiveWaitDays` 從最近一次 S/A 起按 UTC 日曆日計算。缺少紀錄、日期無效或在未來時為 `null`。
-  - 此組合只讀取本機 verified 候選，不接受名稱、`--allow-incomplete` 或 `finalize`。沒有候選時回報 0。受阻時以 1 結束。每件只計一次確定的 review、test 或 delta 基準差異。缺漏、無法判定或測試失敗本身不計為過期。
+  - 此組合只讀取本機 verified 候選，不接受名稱、`--merged`、`--allow-incomplete` 或 `finalize`。沒有候選時回報 0。受阻時以 1 結束。每件只計一次確定的 review、test 或 delta 基準差異。缺漏、無法判定或測試失敗本身不計為過期。
   - 歸檔時，`metadata.yaml`、`proposal.md`、`delta-spec.md` 和 `tasks.md` 只要存在，就必須是可讀的一般檔案。各 scale 仍可省略原本允許缺少的檔案。這四個路徑的 symlink 一律要換成一般檔案才能重試。若無法從 metadata 確認 `verified` 狀態，pending 清單會排除該 change，可指定名稱執行 dry-run 查看原因。附件的 symlink 仍原樣複製。
   - quick 的 proposal 請在 `## Spec Impact` 下每行寫一筆宣告，例如 `- MODIFIED REQ-CLI-001` 或 `- REQ-CLI-002 + ADDED`。CLI 從行首辨識兩種順序。自由敘述與語意重疊須另行審閱。
-  - 先處理 delta 或 quick Spec Impact 重複宣告的 REQ。確認名單後執行 `prospec archive a b`。CLI 預檢具名集合，寫入前逐件重查。前件寫入可能使後件的證據失效。保留輸出，依 change、Feature 和 REQ 審閱。
+  - 先處理 delta 或 quick Spec Impact 重複宣告的 REQ。初篩沿用一般判定。合併後若顯示證據過期，仍可按下方說明具名預覽。CLI 預檢具名集合，寫入前逐件重查。前件寫入可能使後件的證據失效。保留輸出，依 change、Feature 和 REQ 審閱。
   - 重試前先檢查 history 與共用同步結果。只重試確認安全且尚未發布的項目。已發布者從原 bundle 接續，完成摘要與語意審查後逐件執行 `prospec archive finalize <name> --bundle <identity>`。進度不明時先停下核對。
 
-- **`prospec archive <name...> [--dry-run]`**
+- **`prospec archive <name...> [--dry-run] [--merged <name>=<full-oid>...]`**
   - **核心用途**：封存 `verified` 的變更。舊版記錄可以用 `--allow-incomplete` 略過 `metadata-completeness` 這一項檢查。若有待處理的 escalation，或最新評級為 B、C、D，仍無法封存。
+  - Git merge 後立即或延後歸檔時，可為每件指定一次 `--merged <name>=<full-oid>`。請填入該變更實際 merge commit 的完整物件 ID。格式錯誤、名稱重複、名稱未列入本次歸檔或與 `--pending`、`finalize` 混用時，CLI 會在寫入前拒絕。
+  - 例如，先執行 `prospec archive a b --dry-run --merged a=<oid-a> --merged b=<oid-b>`，檢查每件的目標、範圍、review 和測試的判定、原因與下一步。確認後沿用相同對應執行 `prospec archive a b --merged a=<oid-a> --merged b=<oid-b>`。未指定對應的變更沿用一般判定。Knowledge、delta-spec、最新評級與衝突檢查仍須通過。
   - **執行行為**：
     - 將完整 bundle 複製、驗證並發布至 main worktree 對應專案的 `.prospec/archive/{date}-{name}/`，再清理來源；產生 `summary.md` 骨架並設定 `status: archived`。使用回傳的 `archivePath` 與 `archiveIdentity`，勿自行推導日期或 cwd 路徑。Spec／Knowledge 寫入仍位於執行的來源專案。
     - 執行 Feature Spec 機械式同步：將 delta-spec 中的 `**Spec:**` 區塊合併進正式規格，並在 stderr 輸出兩份工作清單（保留原規格 body 的 REQ 清單，以及被取代且漏掉既有 `WHEN/THEN` 條點的清單）。
@@ -646,6 +648,8 @@ Knowledge freshness 蓋章或記錄 review／test evidence 前，先用 `git add
 另一個選項是 `test_evidence.scope: change`。請使用完整 Git 歷史、直接指向 commit 的完整分支 ref 作為 `base`，並明確宣告 `related_modules` 與全套測試命令。若有共用相依檔案，請列在 `dependencies`。同一工作樹的所有 change 共用從 `HEAD` 與 `base` 唯一的 merge base 到工作樹的 diff。Prospec 再加入目標模組與相依檔案。若同步主線只改變選取範圍外的輸入，即可保留相容的 review 與已認證的全套測試結果。未宣告的範圍外輸入可能影響結果，請獨立執行完整的 pre-merge CI。
 
 Review 使用 `change-review-v1`，測試使用 `change-test-v1`。兩者均採用 `change-inputs-v1`，並以 `scope_digest` 識別範圍，測試的 policy 版本為 2。啟用後，`status`、`verify` 和 `archive`（含預覽）會分別顯示設定範圍及 review 與測試的實際紀錄範圍，並標示缺少或不支援的紀錄。狀態標籤無法證明證據仍有效。範圍、設定內容或選取的輸入改變時，請重新驗證。解析出的測試命令改變也需要重跑。驗證上下文始終涵蓋整個儲存庫，快照變更後即使可重用測試，仍須重新執行 `prospec verify context --change <name>`。
+
+在 change 模式記錄證據前啟用 `test_evidence.reuse_after_merge: true`，具名歸檔才能用 `--merged <name>=<full-oid>` 比對合併前的非空 diff。目標必須有兩個 parent，並同時位於 `base` 與 `HEAD` 的 first-parent 歷史。分支與實際合併的差異路徑都須符合原紀錄。CLI 會在第二個 parent、合併結果與目前工作樹重算選取範圍及輸入，並納入目前新增的 diff。範圍外已提交的變更可保留證據。若缺少證明、無法確認 squash 或 rebase 歷史、歷史專案含任何 gitlink、選取了 symlink、啟用自動 CRLF 轉換、檔案含 checkout 轉換屬性（含外部規則）、檔名有歧義、無法讀取屬性檔或輸入不同，受影響的項目回到一般判定。仍受阻時，依提示重新審查或執行全套測試。
 
 無論採用哪一種 scope，`prospec check --record-tests --scoped` 改跑 `test_evidence.scoped_command`，同樣排進佇列，並在 attempt 與寫入的 provenance 記錄 `tier: scoped`。沒設定這個 key 時不寫入任何紀錄，`--scoped` 沒搭配 `--record-tests` 會被拒絕。只有 `review merge` 接受 scoped 證據，並印出一行提醒仍需全套。設定了 key 而 review merge 拒收時，補救指令會同時列出 scoped 與全套。`implemented`、`test-provenance` 與 verify 拒絕 scoped 證據。變更最新的證據是 scoped 時，`prospec status` 會顯示 `tests:` 行。
 
