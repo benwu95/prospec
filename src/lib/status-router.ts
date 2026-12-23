@@ -11,7 +11,7 @@ import { AGENT_CONFIGS } from '../types/skill.js';
 import { RELATED_MODULE_HALT_CONDITION } from './knowledge-sync.js';
 import type { ValidAgent } from '../types/config.js';
 import { confirmationGate, gradeBelowBar, pendingEscalation, planChoiceGate, verifierPending } from './workflow-admission.js';
-import { applicableGrant, escalationDecision } from './escalation.js';
+import { applicableGrant, pendingEscalationDecision } from './escalation.js';
 
 /**
  * The executable copy of `prospec/ai-knowledge/_status-lifecycle.md` — a pure,
@@ -105,13 +105,7 @@ export const OTHERWISE = (): boolean => true;
 const isTerminal = (status: ChangeStatus): boolean => status === 'archived' || status === 'abandoned';
 const hasPendingEscalation = (c: RouteContext): boolean => !isTerminal(c.facts.status) && pendingEscalation(c.history);
 const pendingGrant = (c: RouteContext) => applicableGrant(c.history!, c.history!.pending!.station);
-const pendingDecision = (c: RouteContext) => {
-  const pending = c.history!.pending!;
-  return escalationDecision({
-    event_id: pending.event_id, station: pending.station,
-    trigger: pending.trigger, ordinal: c.history!.events.length,
-  });
-};
+const pendingDecision = (c: RouteContext) => pendingEscalationDecision(c.history!)!;
 const pendingReason = (c: RouteContext): string =>
   `${c.history!.pending!.trigger}: ${c.history!.events.length} lifetime escalation event(s); recommended: ${pendingDecision(c).recommended}`;
 // Streak escalation is the legacy bound: once a structured escalation history exists, it governs.

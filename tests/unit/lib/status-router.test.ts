@@ -1,3 +1,4 @@
+import { ESCALATION_GRANTED_RULE, ESCALATION_STOP_RULE } from '../../../src/types/cascade.js';
 import { describe, it, expect } from 'vitest';
 import { routeChange, resolveNextSkill, resolveNextSkillPath } from '../../../src/lib/status-router.js';
 import { RELATED_MODULE_HALT_CONDITION } from '../../../src/lib/knowledge-sync.js';
@@ -1014,6 +1015,7 @@ describe('shared escalation routing', () => {
     expect(result.code).toBe('ESCALATE_TO_HUMAN');
     expect(result.escalation?.recommended).toBe('re-scope');
     expect(result.escalation?.ordinal).toBe(2);
+    expect(result.escalation?.handling_rules[0]).toBe(ESCALATION_STOP_RULE);
   });
   it('routes a scoped grant back to its station without forging a PASS', () => {
     const result = routeChange(facts({ status: 'plan', lastPlanVerifierResult: 'FAIL', planFlawsStreak: 4,
@@ -1022,6 +1024,10 @@ describe('shared escalation routing', () => {
     expect(result.next).toBe('plan');
     expect(result.code).not.toBe('ESCALATE_TO_HUMAN');
     expect(result.escalation?.recommended).toBe('re-scope');
+    // The route authorizes an attempt, so its decision must not also say stop.
+    expect(result.blockingGates.join(' ')).toContain('One new accepted attempt is authorized');
+    expect(result.escalation?.handling_rules).toContain(ESCALATION_GRANTED_RULE);
+    expect(result.escalation?.handling_rules).not.toContain(ESCALATION_STOP_RULE);
   });
   it('does not block a resolved event from lifetime history alone', () => {
     const result = routeChange(facts({ status: 'plan', lastPlanVerifierResult: 'PASS', escalationHistory: { ...history, pending: null } }));

@@ -128,10 +128,8 @@ Later input edits stale `review-provenance` and require a fresh review.
 ### Output Summary
 Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-line>`
 
-### Exit Gate (Constitution)
-
-Verify the output against this skill's **site-specific** Constitution rule (**dependency-direction/layering** — the spec-architecture lens's concern), not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only. When the rule carries RFC-2119 severity, grade by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (the grade vocabulary stays PASS/WARN/FAIL). A free-text Constitution falls back to judgment-based grading. For each accepted merge round, close the round with a `prospec-review` entry in `quality_log` per Review Provenance. Only after the clean baseline suggest `prospec-verify`.
-
+{{#> exit-gate scope="this skill's **site-specific** Constitution rule (**dependency-direction/layering** — the spec-architecture lens's concern)"}}For each accepted merge round, close the round with a `prospec-review` entry in `quality_log` per Review Provenance. Only after the clean baseline suggest `prospec-verify`.{{/exit-gate}}
+{{!-- the partial ends with its own newline: this line stands in for the blank one --}}
 ## NEVER
 
 - **NEVER** return evidence prose to this context — a delegated reviewer or verifier writes it to the payload file and returns the path; an unbounded relay costs the very context delegation was meant to save
@@ -151,7 +149,7 @@ Verify the output against this skill's **site-specific** Constitution rule (**de
 
 | Scenario | Action |
 |----------|--------|
-| metadata status is BEFORE `implemented` (`story`/`plan`/`tasks` — implementation unfinished) | Stop; point to `prospec-implement` to finish tasks first. A status at or past `implemented` — `verified` included — is NOT this scenario: the Entry Gate item is a floor |
+| metadata status is BEFORE `implemented` (`story`/`plan`/`tasks`) | Stop; point to `prospec-implement` to finish tasks first. `implemented` or later — `verified` included — is NOT this scenario: the Entry Gate item is a floor |
 | No change diff vs branch base | Report no diff and check scope before proceeding. Never bypass the evidence gate |
 | Sub-agent spawn fails at runtime | Use the runtime fallback in Harness Degradation subject to the delegation protocol. Never skip |
 | Fix repeatedly turns tests red | Roll back, leave the finding unresolved, escalate to the human |

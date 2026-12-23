@@ -212,6 +212,19 @@ describe('startup-mandatory stays the legacy metric boundary (REQ-TESTS-116)', (
     expect(mandatory('prospec-verify')).toEqual([]);
   });
 
+  it('routes the quick scale to verify-quick before Phase 1, outside the marker-derived inventory (REQ-TEMPLATES-134)', () => {
+    const entry = STATION_REFERENCES['prospec-verify']!;
+    expect(entry.files.map((file) => file.outputName)).toContain('verify-quick.md');
+    const uses = entry.uses.filter((u) => u.target.kind === 'reference' && u.target.reference === 'verify-quick.md');
+    expect(uses.map((u) => u.id)).toEqual(['startup-verify-quick']);
+    const use = uses[0]!;
+    expect(use.phase).toBe('Startup Loading');
+    expect(use.loading).toBe('startup-conditional');
+    expect(use.scales).toEqual(['quick']);
+    expect(use.conditionHint).toMatch(/quick.*before Phase 1/);
+    expect(mandatory('prospec-verify')).toEqual([]);
+  });
+
   it('declares the implement station project dependency the inventory measures', () => {
     const targets = mandatory('prospec-implement').map((use) => use.target);
     expect(targets).toContainEqual({ kind: 'project', path: '{{knowledge_base_path}}/_conventions.md' });

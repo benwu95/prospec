@@ -10,6 +10,7 @@ const decision = {
   trigger: 'oscillation', station: 'prospec-review', event_id: 'review:1', ordinal: 1,
   exits: [{ id: 'revert-and-redesign', label: 'Revert and redesign', description: 'Reassess the patch.' }],
   recommended: 'revert-and-redesign',
+  handling_rules: ['Present this block to the developer and stop.'],
 };
 const legacy = { type: 'oscillation', message: 'Stop', tradeoffOptions: ['Reassess'], diagnostics: { flips: 2 } };
 
@@ -32,7 +33,8 @@ describe('escalation contracts', () => {
   it.each([
     { ...decision, recommended: 'abandon' }, { ...decision, ordinal: -1 },
     { ...decision, exits: [] }, { ...decision, exits: [...decision.exits, ...decision.exits] },
-  ])('refuses decisions with impossible ordinal or recommendation: %j', (invalid) => {
+    { ...decision, handling_rules: [] }, { ...decision, handling_rules: undefined },
+  ])('refuses decisions with impossible ordinal, recommendation or no handling rule: %j', (invalid) => {
     expect(EscalationReportSchema.safeParse({ ...legacy, decision: invalid }).success).toBe(false);
   });
 });

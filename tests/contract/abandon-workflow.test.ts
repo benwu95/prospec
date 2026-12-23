@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderTemplate } from '../../src/lib/template.js';
+import { ABANDON_ORDER_HELP } from '../../src/cli/commands/change-abandon.js';
+import { ABANDON_FAILURE_LINE } from '../../src/cli/formatters/error-output.js';
+import { AbandonError } from '../../src/types/errors.js';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 function section(file: string, heading: string) {
@@ -47,11 +50,15 @@ it('defines metadata restoration boundaries, retry ownership and light-scale dif
 it('keeps the abandon exit CLI-owned, preservation-first and outside successful archive', () => {
   const body = section('src/templates/skills/_escalation-guidance.hbs', '### Abandon an attempt');
   expect(body).toContain('prospec change abandon');
-  expect(body.indexOf('Save work')).toBeGreaterThanOrEqual(0);
-  expect(body.indexOf('metadata')).toBeGreaterThanOrEqual(0);
-  expect(body.indexOf('Save work')).toBeLessThan(body.indexOf('metadata'));
-  expect(body).toContain('.prospec/abandoned/');
-  expect(body).toMatch(/partial|incomplete/); expect(body).not.toMatch(/git (reset|clean|checkout)|prospec archive/);
+  // The section points at the command; the order and the failure handling are the command's own text.
+  expect(body).toMatch(/`--help` gives the order/); expect(body).toContain('Relay its output and use the paths it reports');
+  expect(ABANDON_ORDER_HELP.indexOf('save work')).toBeGreaterThanOrEqual(0);
+  expect(ABANDON_ORDER_HELP.indexOf('save work')).toBeLessThan(ABANDON_ORDER_HELP.indexOf('metadata'));
+  expect(ABANDON_ORDER_HELP.indexOf('metadata')).toBeLessThan(ABANDON_ORDER_HELP.indexOf('clean the source'));
+  const failure = new AbandonError({ phase: 'publishing', sourceDir: 's', archiveDir: 'd', preservationDir: 'p', moved: [], pending: [], sourceEntries: [], archiveEntries: null }, new Error('x'));
+  expect(failure.message).toMatch(/incomplete/); expect(failure.suggestion).toContain('abandoned destination d');
+  expect(ABANDON_FAILURE_LINE).toMatch(/Nothing is unlocked automatically; inspect the reported paths/);
+  expect(body).not.toMatch(/git (reset|clean|checkout)|prospec archive/);
   for (const file of ['src/templates/init/status-lifecycle.md.hbs', 'prospec/ai-knowledge/_status-lifecycle.md']) {
     const terminal = section(file, '## Abandoned attempts');
     expect(terminal).toContain('retry_of'); expect(terminal).toContain('retry_difference'); expect(terminal).toContain('terminal');

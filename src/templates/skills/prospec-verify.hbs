@@ -10,8 +10,8 @@ description: "{{skill_description}} Triggers: {{trigger_words}}"
 
 When triggered, briefly describe:
 - That you'll perform a comprehensive audit of the implementation
-- All 5+1 verification dimensions will be checked (task completion, spec compliance, Constitution full audit, Knowledge ↔ implementation consistency, tests, and design conformance when proposal.md declares a Design Source other than `none`)
-- That the dimensions are **adjudicated by two different authorities**: 1/5, 4/5 and 5/5 by `prospec verify record` using live check results and change scope, 2/5 and 6 by an independent fresh-context reviewer, 3/5 by both (mechanical rule inventory, judged violations)
+- All 5+1 verification dimensions will be checked (design conformance only when proposal.md declares a Design Source other than `none`)
+- That the dimensions are **adjudicated by two different authorities**: 1/5, 4/5 and 5/5 by `prospec verify record`, 2/5 and 6 by an independent fresh-context reviewer, 3/5 by both
 - A quality grade ({{#with (verifyGrades)}}{{join grades "/"}}{{/with}}) with deployment recommendation will be provided
 
 {{> cli-probe}}
@@ -26,11 +26,11 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 4. [DYNAMIC] Read `.prospec/changes/[name]/delta-spec.md` — file specifications (**skip for `scale: quick`** — no delta-spec by contract; 2/5 is `not-applicable`)
 5. [DYNAMIC] Read `.prospec/changes/[name]/proposal.md` — acceptance scenarios
 6. [DYNAMIC] Read `.prospec/changes/[name]/metadata.yaml` — current status (updated on pass; see Status Update)
-7. [DYNAMIC] Load the Feature Spec requirements this change touches — for each REQ id the delta-spec names, run `prospec spec show <feature> --req <ids>` (Bash), the `**Feature:**` field giving the feature. Quote them for the 2/5 comparison; **never read the whole `{{base_dir}}/specs/features/` directory or a whole spec file** — 2/5 compares this change against the REQs it touches, and one spec can run to tens of thousands of tokens of unrelated capability record. Add `--story <US-N>` when a REQ's surrounding story matters. **An ADDED REQ is expected to be missing here**: requirements graduate into the trust zone at `prospec-archive` Phase 3.5, so the command reports every ADDED id as unmatched and exits non-zero — that is the designed state, never a 2/5 finding. Read the MODIFIED/REMOVED ids from the spec (they exist), and take each ADDED REQ's text from the delta-spec entry itself; `--story <US-N>` is what shows you the section an ADDED REQ will land in. (**skip for `scale: quick`** — no delta-spec REQs to compare)
+7. [DYNAMIC] Load the Feature Spec requirements this change touches — for each REQ id the delta-spec names, run `prospec spec show <feature> --req <ids>` (Bash), the `**Feature:**` field giving the feature. Quote them for the 2/5 comparison; **never read the whole `{{base_dir}}/specs/features/` directory or a whole spec file**. **An ADDED REQ is expected to be missing here**: it graduates at `prospec-archive` Phase 3.5, so the command reports it unmatched and exits non-zero — the designed state, never a 2/5 finding. Take its text from the delta-spec entry; `--story <US-N>` shows the section it will land in, or a REQ's surrounding story. (**skip for `scale: quick`** — no delta-spec REQs to compare)
 8. [DYNAMIC] Read `{{base_dir}}/specs/product.md` — understand product-level overview
-9. [DYNAMIC] Run `prospec check --json` (Bash), then **read the `prospec-report.json` file** — the deterministic facts for Verification 1/5, 4/5 and 5/5, plus the Constitution rule inventory 3/5 audits against (the same engine the CI gate runs). `--json` **writes the file**; stdout is a human-readable summary, **not JSON** — take structured facts from the file. Its shape (checks keyed by `id` under `structural.checks[]`, problems under `structural.findings[]`, freshness under `structural.knowledge_health.modules[]`, rules under `structural.constitution.rules[]`) is documented in [`references/drift-report-format.md`](references/drift-report-format.md) — consult it instead of reverse-engineering the JSON. The CLI is a required file (see CLI Prerequisite — a missing engine is a STOP at the probe, never a gradable state); never adjudicate a machine dimension yourself
+9. [DYNAMIC] Run `prospec check --json` (Bash), then **read the `prospec-report.json` file** — the deterministic facts for Verification 1/5, 4/5 and 5/5, plus the Constitution rule inventory 3/5 audits against. `--json` **writes the file**; stdout is a human-readable summary, **not JSON**. Its shape (`structural.checks[]`, `structural.findings[]`, `structural.knowledge_health.modules[]`, `structural.constitution.rules[]`) is documented in [`references/drift-report-format.md`](references/drift-report-format.md). The CLI is a required file (see CLI Prerequisite — a missing engine is a STOP at the probe, never a gradable state); never adjudicate a machine dimension yourself
 
-> **Scale-aware execution (`metadata.scale: quick`)** — a quick change is genuinely lighter here, not just relabeled: skip Startup Loading items 3, 4, and 7 (plan/delta-spec/Feature-Spec-comparison — absent or moot by contract), run dimension 2/5 as `not-applicable` (spec impact is re-checked against the actual diff at the `prospec-archive` Entry Gate), and emit the **condensed report** below (omit the `not-applicable` dimension's detail block). The dimensions that genuinely apply to a quick change (1/5 tasks, 3/5 Constitution, 4/5 Knowledge, 5/5 tests) still run in full — this trims ceremony, never a dimension that applies. `standard`/`full` run every item above.
+> **Scale `quick`**: read [`references/verify-quick.md`](references/verify-quick.md) before Phase 1 — skipped loading items, 2/5 `not-applicable`, condensed report. `standard`/`full` run every item above.
 
 > **SCALE: BACKFILL MANDATORY ROUTING**:
 > When `metadata.scale` is `backfill`, **STOP immediately and read `references/verify-backfill.md`** BEFORE Phase 1. Do NOT proceed with standard verification rules — backfill follows the spec-fidelity contract and quality relaxations defined in that reference.
@@ -39,15 +39,13 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 
 ## Key Difference from Other Skills
 
-Verify is the **sole** station that performs a Constitution **full audit** (every principle checked), and the only one whose dimensions are decided by two different authorities — the deterministic engine and an independent reviewer. Both differences are spelled out below.
+Verify is the **sole** station that performs a Constitution **full audit** (every principle checked), and the only one whose dimensions are decided by two authorities — the deterministic engine and an independent reviewer.
 
 ### Where verify ends and review begins
 
 `prospec-review` is **open-ended defect discovery** — an unbounded search over code that could be wrong anywhere, which is why it must be probabilistic and adversarial. `prospec-verify` is **closed-ended contract checking** — a bounded comparison of the change against artifacts that already state what it must satisfy (tasks.md, delta-spec, the Constitution, the Knowledge base, the test suite), which is why it is mechanical wherever an oracle exists. This is the single statement of that division: no other skill restates it, and verify never re-runs review's search (a defect review missed is not verify's to find; an unmet contract is not review's to grade).
 
 ### Two adjudicators, two ledgers
-
-The 5+1 dimensions are not one kind of thing, so they are not decided by one authority:
 
 | Dimension | Adjudicator | Fact source |
 |-----------|-------------|-------------|
@@ -58,30 +56,29 @@ The 5+1 dimensions are not one kind of thing, so they are not decided by one aut
 | 5/5 Test Verification | **machine** | `test-provenance` check |
 | 6 Design Conformance (conditional) | **judgment** (fresh context) | Design Source vs rendered implementation |
 
-- A **machine** dimension's verdict is the live `prospec verify record` verdict, adopted **verbatim**. Read the check's status, cite its findings, and explain what they mean — you never upgrade, downgrade, or argue with it. A machine FAIL is a FAIL no matter how the narrative reads.
+- A **machine** dimension's verdict is the live `prospec verify record` verdict, adopted **verbatim**: cite its findings and explain what they mean — never upgrade, downgrade, or argue with it.
 - A **judgment** dimension is graded by an independent reviewer that does not share the implementation's context (see 2/5 and 6).
 - The two ledgers are merged for the grade but never laundered into each other: machine PASSes cannot offset a judgment WARN, and a judgment PASS cannot excuse a machine FAIL.
 
 ### When a machine check skips
 
-The CLI is required (the probe STOPs before verify when it is missing), so "engine unavailable" is
-not a gradable state. An individual check can still honestly `skip` — that
-dimension is **`not-adjudicated`**, a distinct state from both PASS and `not-applicable`:
+A missing CLI STOPs at the probe, so "engine unavailable" is not a gradable state. An individual
+check can still honestly `skip` — that dimension is **`not-adjudicated`**, distinct from both PASS
+and `not-applicable`:
 
 - `prospec verify record` sources it from the report and records it as a **WARN** (with the check's
   own skip reason spelled out in the warnings ledger).
 {{#with (verifyGrades)}}
 - **Grade {{clean}} becomes unreachable** for this run: {{clean}} asserts that everything mechanically checkable was mechanically checked.
-- **Every WARN counts against grade {{within_budget}}'s ≤ {{warn_budget}} budget — there is no exemption class.** The old
-  three-shape engine-unavailability exclusion existed for CLI-less projects; with the CLI required,
-  that population is empty and the carve-out is gone.
+- **Every WARN counts against grade {{within_budget}}'s ≤ {{warn_budget}} budget — there is no exemption class**: with the CLI
+  required, the carve-out is gone.
 {{/with}}
-- Do **not** substitute your own reasoning for the missing verdict. Reading tasks.md yourself and calling 1/5 PASS re-creates exactly the generator-is-its-own-validator problem this split exists to remove; the honest output is "not adjudicated", plus the command the developer should run.
+- Do **not** substitute your own reasoning for the missing verdict: the honest output is "not adjudicated", plus the command the developer should run.
 - `not-applicable` remains reserved for a dimension that genuinely does not apply (no delta-spec under `quick`, no tasks.md under `backfill`, no or `none` Design Source, no Knowledge base). Never conflate the two.
 
 ### Why the full audit converges here
 
-Every other **SDD-pipeline** skill (new-story → plan → tasks → implement → review → archive, plus periodic learn) checks only its **site-specific** rule — new-story→INVEST, plan→dependency/layering, tasks→TDD coverage, implement→TDD/commit, review→dependency/layering, learn→promotion-approval — never a generic multi-principle scan. (The pre-SDD `prospec-explore` thinking-partner keeps its own advisory multi-principle Constitution Checkpoint — it is a decision aid, not a verification gate.) Converging the every-principle audit to this one station is why verify's Constitution audit is the one that gates.
+Every other **SDD-pipeline** skill checks only its **site-specific** rule — new-story→INVEST, plan→dependency/layering, tasks→TDD coverage, implement→TDD/commit, review→dependency/layering, learn→promotion-approval — never a generic multi-principle scan (`prospec-explore`'s advisory Constitution Checkpoint is a decision aid, not a verification gate). That convergence is why this audit is the one that gates.
 
 ## Entry Gate
 
@@ -137,8 +134,7 @@ never counted in the rate.
 **No mechanical oracle exists here** — deciding whether the code satisfies a REQ's *intent* needs
 understanding, not comparison. So this dimension is graded by an **independent reviewer that does not
 share the implementation's context**: run it by the mechanism the capability block below resolves,
-with only the delta-spec, the code, and this contract as its inputs. A grader that just implemented
-the change is validating its own reasoning, not the change against the spec.
+with only the delta-spec, the code, and this contract as its inputs.
 
 **Route the grading to the strongest model / agent tier the harness makes available** — the detection
 power of a judgment gate is bounded by its grader, so a fresh subagent on the strongest available tier
@@ -158,16 +154,11 @@ JSON array to the payload path its ticket assigns and **returns only that path p
 verdicts**; the evidence never travels back, and `verify record --dimensions` lands it in
 `verify.md`.
 
-{{> harness-capabilities degraded_action="where the delegation protocol allows a fresh run, offer a fresh single-pass review or the harness's own reviewer command; otherwise grade 2/5 in the implementation's own context and record it honestly with `--graded-by in-session` — which mechanically caps the grade below S (not merely a disclosure WARN), the remedy being to re-grade in fresh context and re-record"}}
+{{> harness-capabilities degraded_action="where the delegation protocol allows a fresh run, offer a fresh single-pass review or the harness's own reviewer command; otherwise grade 2/5 in the implementation's own context and record it honestly with `--graded-by in-session`, which carries the grade cap and remedy above"}}
 
 Dimension 2/5 receives `delta-spec.md`, frozen acceptance scenarios, and Step 0 `test_attempt` summary via prepared context (`prospec verify context --change <name>`).
 - Supply prepared context (`context_id`) and grade applicable requirements into per-REQ `items` (evidence, optional repro); report `scenario_findings` for semantic deviation against frozen acceptance scenarios.
 - Executable REQs require reproducible evidence; document/architecture REQs cite checkable evidence (`file:line`, commands, tests) without fabricated repro.
-
-**`metadata.scale: quick`**: this dimension is `not-applicable` — there is no delta-spec to
-compare against (proposal, baseline, tests are informational). Report it as `not-applicable` (NEVER as PASS — an unchecked dimension must not
-look checked); it does not enter the grade. Spec impact is re-checked against the actual diff
-at the `prospec-archive` Entry Gate.
 
 **`metadata.scale: backfill`**: this dimension is the **primary graded dimension** (spec-fidelity contract; see [`references/verify-backfill.md`](references/verify-backfill.md)), and backfill never fabricates an original pre-implementation story baseline.
 
@@ -187,7 +178,7 @@ declared rule (`verify record` refuses naming any it lacks).
   no principles), state so and audit from the file directly — this dimension is mixed, so the
   judgment half still runs; record the WARN for the missing inventory (budget-counted like every
   other WARN — there is no exemption class).
-- **Machine sub-ledger**: a declared rule's verdict is CLI-filled from the report, and a grader verdict may only add a WARN on top of a machine PASS. The grader writes a statement for each rule with no `check:`, each `covers:` gap, and each not-adjudicated declared rule. The grader can never flip a machine verdict.
+- **Machine sub-ledger**: a declared rule's verdict is CLI-filled from the report, and a grader verdict may only add a WARN on top of a machine PASS. The grader can never flip a machine verdict.
 - Find **evidence** from code and planning; mark PASS / WARN / FAIL. Every PASS must carry checkable evidence (file, command, or REQ id). A rule's `Verify` hint guides the check.
 - **`metadata.scale: backfill`**: pre-existing code-quality debt is informational; see [`references/verify-backfill.md`](references/verify-backfill.md).
 - FAIL items must include specific remediation steps
@@ -231,9 +222,7 @@ Read the check, cite the recorded command and exit code, and explain what failed
   carry `--record-tests`'s reported reason into the FAIL so the remediation names the hang, not just
   the absent record.
 - **The project has no resolvable test command** → the check itself reports `skipped`, so this
-  dimension is `not-adjudicated`. Say what must be configured (`tech_stack.test_command`). This is
-  deliberately not a FAIL: a project that cannot satisfy the check must not be permanently barred
-  from `verified`. One exception, and it is the engine's, not yours: a **recorded non-zero exit
+  dimension is `not-adjudicated`. Say what must be configured (`tech_stack.test_command`). One exception, and it is the engine's, not yours: a **recorded non-zero exit
   still FAILs even under an unresolvable command** — a known-red run is a fact that needs no
   runnable command.
 - A `skipped` check → `not-adjudicated`.
@@ -250,9 +239,7 @@ regression test gets a WARN naming it.
 
 Like 2/5, no mechanical oracle decides whether an implementation honors a design intent, so this
 dimension is graded in **fresh context** — an independent reviewer that does not share the
-implementation's context — and 2/5's harness-degradation contract applies unchanged (take its
-degraded path, record it honestly with `--graded-by in-session` on the same branch 2/5 does —
-the mechanical grade cap below S and its remedy follow, per 2/5's disclosure — never grade it
+implementation's context — and 2/5's harness-degradation contract applies unchanged (its degraded path, `--graded-by in-session` and the grade cap included — never grade it
 silently in-session). Ticket its grader as `grader-design` per
 [`references/delegation-protocol.md`](references/delegation-protocol.md); it writes to its ticket's payload path.
 
@@ -296,13 +283,7 @@ Merge rules executed by `prospec verify record`:
 - For {{join late_capture_scales "/"}}, when the current revision's `captured_status` is `tasks` or later, context is valid and every REQ in a nonempty set is adjudicated, late-capture caps {{clean}} at {{late_capture_cap}} without spending a WARN. Preserve actual judgments. Missing baseline, context or coverage still costs a gap WARN.
 - **A judgment dimension graded `in-session` caps the grade below {{clean}}** — {{clean}} asserts independent
   verification, so a judgment the implementing session graded itself can reach at most {{self_cap}}. The cap is a
-  separate signal from the WARN budget (it never pushes an already-warned run lower — it only blocks
-  the top grade), and `verify record` prints the remedy: re-grade in fresh context, then re-record.
-
-> **Condensed report (`metadata.scale: quick`)**: present the grade + a single dimension table
-> (one row per applicable dimension: 1/5, 3/5, 4/5, 5/5, plus a `2/5 — not-applicable` row and
-> 6 only with a Design Source other than `none`) instead of the full per-dimension prose blocks. Same grade, same
-> evidence-per-row rule — fewer sections, matched to a small change.
+  separate signal from the WARN budget: it only blocks the top grade.
 
 ## Record & Status Update (CLI-executed)
 
@@ -344,7 +325,7 @@ Full lifecycle (`implemented → verified`) in `{{@root.knowledge_base_path}}/_s
 
 **Commit prompt ({{join advancing "/"}} only)**: reaching {{join advancing "/"}} is the single commit point — the last gate that can require code changes. Follow the canonical **Tastemaker Presentation & Human Gate** protocol defined in [`references/cascade-protocol.md §Tastemaker Presentation & Human Gate`](references/cascade-protocol.md) (confirm the implement exit synchronized affected-module Knowledge and counts, with descriptions citing no not-yet-graduated REQ ids). Prompt the user to commit the change as a single atomic-by-feature commit that folds the implement, review, and verify fixes plus Knowledge sync together. Do not commit automatically.
 
-Commits preserving provable scope and effective inputs preserve evidence. Before re-verifying after a commit, inspect `knowledge-health` and name the modules whose Knowledge needs reconfirmation; their synchronization runs at the knowledge-update station, and its stamp reopens the recorded evidence for reassessment against the configured scope. The `prospec-archive` Entry Gate remains the synchronization **backstop**.
+Commits preserving provable scope and effective inputs preserve evidence. Before re-verifying after a commit, inspect `knowledge-health` and name the modules whose Knowledge needs reconfirmation, per 4/5's Knowledge inputs rule.
 
 ## Knowledge Quality Gate
 
@@ -384,10 +365,8 @@ WARN items are deployment risks — recommend resolving before `prospec-archive`
 ### Output Summary
 Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-line>`
 
-### Exit Gate (Constitution)
-
-Verify the output against the Constitution. When rules carry RFC-2119 severity, grade by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (the grade vocabulary stays PASS/WARN/FAIL). A free-text Constitution falls back to judgment-based grading. Fold each WARN/FAIL into the same `prospec-verify` `quality_log` entry written in Status Update (`skill` / `date` / `result` / `warnings`, plus the structured `grade` / `dimensions`) — one entry per verify run, not a second one. Advisory — surface issues, do not hard-block.
-
+{{#> exit-gate scope="the Constitution" full=true}}Fold each WARN/FAIL into the same `prospec-verify` `quality_log` entry written in Status Update (`skill` / `date` / `result` / `warnings`, plus the structured `grade` / `dimensions`) — one entry per verify run, not a second one. Advisory — surface issues, do not hard-block.{{/exit-gate}}
+{{!-- the partial ends with its own newline: this line stands in for the blank one --}}
 ## NEVER
 
 - **NEVER** only spot-check the Constitution — Verify's core distinction from other Skills is full audit; spot-checking defeats the purpose of a dedicated verification phase

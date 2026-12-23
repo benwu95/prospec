@@ -174,6 +174,7 @@ function ensureBuiltinPartials(): void {
   Handlebars.registerPartial('premise', readTemplateSource('skills/_premise.hbs'));
   Handlebars.registerPartial('human-decision', readTemplateSource('skills/_human-decision.hbs'));
   Handlebars.registerPartial('external-research', readTemplateSource('skills/_external-research.hbs'));
+  Handlebars.registerPartial('exit-gate', readTemplateSource('skills/_exit-gate.hbs'));
   builtinPartialsRegistered = true;
 }
 

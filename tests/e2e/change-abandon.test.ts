@@ -95,3 +95,15 @@ it('links three real same-name story attempts to immutable same-issue history', 
     for (let index = 1; index <= attempt; index++) expect(human).toContain(`Attempt ${index}`);
   }
 });
+
+it('states the order the command works in under --help (REQ-CLI-061)', async () => {
+  const { ABANDON_ORDER_HELP } = await import('../../src/cli/commands/change-abandon.js');
+  expect(ABANDON_ORDER_HELP).toMatch(/save work[^.]*stage metadata[^.]*verify and publish[^.]*clean the source/i);
+  const abandon = createProgram().commands.find((command) => command.name() === 'change')!
+    .commands.find((command) => command.name() === 'abandon')!;
+  let help = '';
+  abandon.configureOutput({ writeOut: (text) => { help += text; } });
+  abandon.outputHelp();
+  expect(help).toContain(ABANDON_ORDER_HELP);
+  expect(help.indexOf(ABANDON_ORDER_HELP)).toBeGreaterThan(help.indexOf('--overturned'));
+});

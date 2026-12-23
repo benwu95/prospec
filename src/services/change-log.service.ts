@@ -28,7 +28,7 @@ import { sha256 } from '../lib/source-digest.js';
 import { atomicWrite, captureFileInputs } from '../lib/fs-utils.js';
 import { resolveConfigPath, resolveMaxStationRetries, resolveMaxVerifierConfirmations, validateConfig } from '../lib/config.js';
 import {
-  admitEscalation, canonicalAttemptId, canonicalDigest, escalationTransitions, escalationFailureDetails, escalationDecision,
+  admitEscalation, canonicalAttemptId, canonicalDigest, escalationTransitions, escalationFailureDetails, pendingEscalationDecision,
   hasVerificationGrade, legacyEscalationRecords, manualOverrideReason, planningFlawsStreak, verifierConfirmation, planVersionDigest, reduceEscalationHistory,
 } from '../lib/escalation.js';
 import { ESCALATION_STATIONS, type PlanningAttemptInputs } from '../types/change.js';
@@ -184,7 +184,7 @@ export async function execute(options: ChangeLogOptions): Promise<ChangeLogResul
       ...(verifiedReport && diagnostic && { diagnostic }),
       escalationHistory,
       ...(escalationHistory.pending && {
-        escalation: escalationDecision({ ...escalationHistory.pending, ordinal: escalationHistory.events.length }),
+        escalation: pendingEscalationDecision(escalationHistory)!,
       }),
     };
   };

@@ -24,6 +24,7 @@ describe('deployment projection (REQ-TYPES-099)', () => {
     const verify = projectStationDeployment('prospec-verify');
     expect(verify.map((file) => file.outputName)).toEqual([
       'verify-backfill.md',
+      'verify-quick.md',
       'debug-recovery-format.md',
       'drift-report-format.md',
       'delegated-evidence-format.md',

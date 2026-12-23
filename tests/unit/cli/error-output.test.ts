@@ -286,3 +286,121 @@ it('retains HistoryError partial details in JSON and sanitizes human output', ()
   const human = captureStderr(() => handleError(error));
   expect(human).toContain('operationPath'); expect(human).not.toContain('\u0007'); expect(process.exitCode).toBe(1);
 });
+
+describe('escalation rule lines (REQ-CLI-070)', () => {
+  const decisionOf = async () => {
+    const { escalationFailureDetails, reduceEscalationHistory } = await import('../../../src/lib/escalation.js');
+    const history = reduceEscalationHistory(['e1', 'e2'].map(event_id => ({ skill: 'prospec-escalation', result: 'WARN', escalation: { kind: 'trigger' as const, station: 'prospec-review' as const, event_id, trigger: 'oscillation' as const } })), 3);
+    return escalationFailureDetails(history, 'prospec-review', 'persistent_test_failure', { artifact_persisted: true });
+  };
+
+  it('appends the fixed rule lines after the exits, and only there', async () => {
+    const { formatEscalationDecision, ESCALATION_RULE_LINES } = await import('../../../src/cli/formatters/error-output.js');
+    const { decision } = await decisionOf();
+    const lines = formatEscalationDecision(decision!);
+    expect(lines).toHaveLength(1 + decision!.exits.length + ESCALATION_RULE_LINES.length);
+    expect(lines.slice(1, 1 + decision!.exits.length).every((line) => line.startsWith('  • '))).toBe(true);
+    expect(lines.slice(-ESCALATION_RULE_LINES.length)).toEqual([...ESCALATION_RULE_LINES]);
+  });
+
+  it('states each handling rule the exits do not', async () => {
+    const { ESCALATION_RULE_LINES } = await import('../../../src/cli/formatters/error-output.js');
+    const { BREAK_GLASS_PREFIX } = await import('../../../src/types/status.js');
+    const text = ESCALATION_RULE_LINES.join('\n');
+    expect(ESCALATION_RULE_LINES.length).toBeGreaterThan(0);
+    expect(text).toMatch(/present this block to the developer and stop/i);
+    expect(text).toMatch(/observ\w+[^.;]*report warning[^.;]*grants? no attempt/i);
+    expect(text).toContain(BREAK_GLASS_PREFIX);
+    expect(text).toMatch(/replay\w*[^.;]*consumes no grant/i);
+    expect(text).toMatch(/resolv\w+[^.;]*expires[^.;]*unused grants/i);
+    // Host-neutral: no host command, harness tool or model name.
+    expect(text).not.toMatch(/claude|codex|copilot|antigravity|gemini|anthropic|openai|gpt|subagent|slash command|\/prospec-/i);
+  });
+
+  it('prints the rule lines with an error that carries a decision, and JSON carries the same rules', async () => {
+    const { EscalationError } = await import('../../../src/types/errors.js');
+    const { ESCALATION_RULE_LINES } = await import('../../../src/cli/formatters/error-output.js');
+    const details = await decisionOf();
+    const error = new EscalationError('refused', 'Inspect the current event', details);
+    const text = captureStderr(() => handleError(error));
+    for (const line of ESCALATION_RULE_LINES) expect(text).toContain(`${line}\n`);
+    const raw = captureStderr(() => handleError(error, false, true));
+    expect(JSON.parse(raw).error.escalation.decision.handling_rules).toEqual(ESCALATION_RULE_LINES.map(line => line.trim()));
+  });
+
+  const grantedHistory = async () => {
+    const { reduceEscalationHistory } = await import('../../../src/lib/escalation.js');
+    return reduceEscalationHistory([
+      { skill: 'prospec-escalation', result: 'WARN', escalation: { kind: 'trigger' as const, station: 'prospec-plan' as const, event_id: 'e1', trigger: 'station_retry_limit_exceeded' as const } },
+      { skill: 'prospec-escalation', result: 'WARN', escalation: { kind: 'override' as const, station: 'prospec-plan' as const, event_id: 'e1', grant_id: 'g1', reason: 'inspect one attempt' } },
+    ], 3);
+  };
+
+  it('replaces the stop rule while a grant for the pending event is available', async () => {
+    const { pendingEscalationDecision, reduceEscalationHistory } = await import('../../../src/lib/escalation.js');
+    const { formatEscalationDecision } = await import('../../../src/cli/formatters/error-output.js');
+    const { ESCALATION_GRANT_RULES, ESCALATION_GRANTED_RULE, ESCALATION_STOP_RULE } = await import('../../../src/types/cascade.js');
+    const granted = pendingEscalationDecision(await grantedHistory())!;
+    expect(granted.handling_rules).toEqual([ESCALATION_GRANTED_RULE, ...ESCALATION_GRANT_RULES]);
+    const text = formatEscalationDecision(granted).join('\n');
+    expect(text).toContain(`  ${ESCALATION_GRANTED_RULE}`);
+    expect(text).not.toContain(ESCALATION_STOP_RULE);
+    expect(ESCALATION_GRANTED_RULE).toMatch(/authorizes one new attempt/);
+    expect(ESCALATION_GRANTED_RULE).not.toMatch(/claude|codex|copilot|antigravity|gemini|anthropic|openai|gpt|subagent|slash command|\/prospec-/i);
+    // Without a grant the same pending event still says stop.
+    const pendingOnly = reduceEscalationHistory([{ skill: 'prospec-escalation', result: 'WARN', escalation: { kind: 'trigger' as const, station: 'prospec-plan' as const, event_id: 'e1', trigger: 'station_retry_limit_exceeded' as const } }], 3);
+    expect(pendingEscalationDecision(pendingOnly)!.handling_rules[0]).toBe(ESCALATION_STOP_RULE);
+    expect(pendingEscalationDecision(reduceEscalationHistory([], 3))).toBeUndefined();
+  });
+
+  it('prints no rule lines for an escalation that carries no decision object', async () => {
+    const { ESCALATION_RULE_LINES } = await import('../../../src/cli/formatters/error-output.js');
+    const err = new TestGateError({
+      changeName: 'feat-x', entrance: 'review merge', reason: 'failing test attempt',
+      circuitBreaker: { tripped: true, reviewRounds: 1, oscillatingSignatures: [], escalationReport: {
+        type: 'persistent_test_failure', message: 'three failed attempts',
+        diagnostics: { count: 3, threshold: 3 }, tradeoffOptions: ['ESCALATE_TO_HUMAN: stop automated review retries'],
+      } },
+    });
+    const out = captureStderr(() => handleError(err));
+    expect(out).toContain('ESCALATE_TO_HUMAN');
+    for (const line of ESCALATION_RULE_LINES) expect(out).not.toContain(line);
+  });
+
+  it('every decision-printing surface delegates to the one formatter', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const dir = path.resolve(__dirname, '../../../src/cli/formatters');
+    const { ESCALATION_RULE_LINES } = await import('../../../src/cli/formatters/error-output.js');
+    for (const file of ['status-output.ts', 'change-log-output.ts', 'verify-record-output.ts', 'review-merge-output.ts']) {
+      const source = fs.readFileSync(path.join(dir, file), 'utf-8');
+      expect(source, file).toMatch(/formatEscalationDecision\(/);
+      for (const line of ESCALATION_RULE_LINES) expect(source, file).not.toContain(line.trim());
+    }
+  });
+});
+
+describe('abandon failure line (REQ-CLI-061)', () => {
+  const abandonDetails = { phase: 'publishing' as const, sourceDir: 'source', archiveDir: 'dest', preservationDir: 'keep',
+    moved: [], pending: ['proposal.md'], sourceEntries: ['proposal.md'], archiveEntries: null };
+
+  it('follows an AbandonError and states that nothing unlocks automatically', async () => {
+    const { AbandonError } = await import('../../../src/types/errors.js');
+    const { ABANDON_FAILURE_LINE } = await import('../../../src/cli/formatters/error-output.js');
+    expect(ABANDON_FAILURE_LINE).toMatch(/inspect the reported paths before/i);
+    expect(ABANDON_FAILURE_LINE).toMatch(/nothing is unlocked automatically/i);
+    const out = captureStderr(() => handleError(new AbandonError(abandonDetails, new Error('disk full'))));
+    expect(out.endsWith(`${ABANDON_FAILURE_LINE}\n`)).toBe(true);
+    expect(out).toContain('phase: "publishing"');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('is absent from a HistoryError and from JSON output', async () => {
+    const { AbandonError } = await import('../../../src/types/errors.js');
+    const { ABANDON_FAILURE_LINE } = await import('../../../src/cli/formatters/error-output.js');
+    const history = new HistoryError('disk full', { phase: 'published', sourceDir: 's', stagingDir: 'g', finalDir: 'f', operationPath: 'o' });
+    expect(captureStderr(() => handleError(history))).not.toContain(ABANDON_FAILURE_LINE);
+    const json = captureStderr(() => handleError(new AbandonError(abandonDetails, new Error('disk full')), false, true));
+    expect(json).not.toContain(ABANDON_FAILURE_LINE);
+  });
+});

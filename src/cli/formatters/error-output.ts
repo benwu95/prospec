@@ -1,14 +1,24 @@
-import type { EscalationDecision, EscalationFailureDetails } from '../../types/cascade.js';
+import { ESCALATION_GRANT_RULES, ESCALATION_STOP_RULE, type EscalationDecision, type EscalationFailureDetails } from '../../types/cascade.js';
 import type { EscalationHistory } from '../../types/change.js';
 import pc from 'picocolors';
 import { AbandonError, HistoryError, EscalationError, MetadataWriteError, ProspecError, SignoffWriteError, TestGateError, type MetadataWriteFailure, type SignoffWriteFailure } from '../../types/errors.js';
 import { sanitizeTerminal } from './sanitize.js';
 
-/** Project the service's decision without deriving exits or retry eligibility. */
+/** The decision's handling rules as printed when no grant is available: one indented line each. */
+export const ESCALATION_RULE_LINES: readonly string[] = [ESCALATION_STOP_RULE, ...ESCALATION_GRANT_RULES].map(rule => `  ${rule}`);
+
+/** Printed after an AbandonError's details; a HistoryError does not carry it. */
+export const ABANDON_FAILURE_LINE = 'Nothing is unlocked automatically; inspect the reported paths before any retry.';
+
+/**
+ * Project the service's decision without deriving exits or retry eligibility; its
+ * handling rules follow the exits, the same lines the JSON decision carries.
+ */
 export function formatEscalationDecision(decision: EscalationDecision): string[] {
   return [
     `ESCALATE_TO_HUMAN — ${sanitizeTerminal(decision.trigger)} · lifetime=${decision.ordinal} · event=${sanitizeTerminal(decision.event_id ?? 'unpersisted')} · station=${sanitizeTerminal(decision.station)}`,
     ...decision.exits.map(exit => `  • ${sanitizeTerminal(exit.id)}${exit.id === decision.recommended ? ' (recommended)' : ''}: ${sanitizeTerminal(exit.description)}`),
+    ...decision.handling_rules.map(rule => `  ${sanitizeTerminal(rule)}`),
   ];
 }
 
@@ -64,6 +74,7 @@ export function formatProspecError(error: ProspecError): void {
     for (const [key, value] of Object.entries(error.details)) {
       process.stderr.write(`  ${sanitizeTerminal(key)}: ${sanitizeTerminal(JSON.stringify(value))}\n`);
     }
+    if (error instanceof AbandonError) process.stderr.write(`${ABANDON_FAILURE_LINE}\n`);
   }
   // A tripped test breaker is a refusal that must also stop automated retries:
   // name the trigger and the observed count so the loop escalates, never re-runs.

@@ -47,7 +47,14 @@ it('uses canonical roots for harvest and learn while keeping committed evidence 
 });
 it('keeps shared abandon guidance on returned paths with manual recovery boundaries', () => {
   const abandon = section(read('src/templates/skills/_escalation-guidance.hbs'), '### Abandon an attempt');
-  for (const token of ['archiveDir', 'main worktree', 'partial', 'not restored', 'explicit authorization']) expect(abandon).toContain(token);
+  // The section defers to the paths the command returns; the returned path, the unrestored
+  // tree and the authorization rule are the command's own output, and the main-worktree
+  // destination is the lifecycle reference's.
+  expect(abandon).toContain('use the paths it reports'); expect(abandon).toMatch(/Never restore abandoned work without the human's authorization/);
+  const output = read('src/cli/formatters/change-abandon-output.ts');
+  for (const token of ['`Abandoned artifacts: ${result.archiveDir}`', 'Work tree was not restored', "requires the developer's explicit authorization"]) expect(output).toContain(token);
+  expect(read('src/cli/formatters/error-output.ts')).toMatch(/inspect the reported paths before any retry/);
+  expect(section(read('src/templates/init/status-lifecycle.md.hbs'), '## Abandoned attempts')).toContain('main worktree');
   expect(abandon).not.toContain('Save work → move → terminal metadata');
 });
 it('documents history commands and storage boundaries in both CLI references', () => {

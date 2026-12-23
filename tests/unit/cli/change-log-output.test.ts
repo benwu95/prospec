@@ -95,3 +95,20 @@ it('names a scoped grant and its reason instead of a generic verdict', () => {
   expect(out).toContain('event=e2');
   expect(out).toContain('one new attempt');
 });
+
+it('prints the granted rule, not the stop rule, after recording a grant', async () => {
+  const { pendingEscalationDecision, reduceEscalationHistory } = await import('../../../src/lib/escalation.js');
+  const { ESCALATION_GRANTED_RULE, ESCALATION_STOP_RULE } = await import('../../../src/types/cascade.js');
+  const override = { kind: 'override' as const, station: 'prospec-plan' as const, event_id: 'e1', grant_id: 'g1', reason: 'inspect one attempt' };
+  const escalationHistory = reduceEscalationHistory([
+    { skill: 'prospec-escalation', result: 'WARN', escalation: { kind: 'trigger' as const, station: 'prospec-plan' as const, event_id: 'e1', trigger: 'station_retry_limit_exceeded' as const } },
+    { skill: 'prospec-escalation', result: 'WARN', escalation: override },
+  ], 3);
+  const out = captureStdout(() => formatChangeLogOutput(baseResult({
+    entry: { skill: 'prospec-escalation', result: 'WARN', date: '2026-10-05', warnings: [], escalation: override },
+    escalationHistory, escalation: pendingEscalationDecision(escalationHistory)!,
+  })));
+  expect(out).toContain('one new attempt');
+  expect(out).toContain(ESCALATION_GRANTED_RULE);
+  expect(out).not.toContain(ESCALATION_STOP_RULE);
+});

@@ -279,6 +279,7 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
     - `--json` 將整份 status 報告（含各變更的 `nextSkill`、`unresolvedWarnings` 與 `nextReferenceMap`）輸出至 stdout，供機器讀取。
     - 無任何進行中變更時，讀取 `prospec-report.json` 並回報其**狀態**：`--auto-draft` 會起草的 finding 數量，或該報告無法解析、或是對著不同的程式碼產生的（以 `change_digest` 比對）。無法信任的報告會如實回報，絕不當成「沒有漂移」。
     - 當站點恢復迴圈（verify below-bar、plan verifier flaws、tasks verifier flaws）達到 `workflow.max_station_retries`（預設 3）時，`status` 會路由至 `next: null` 並帶穩定代碼 `ESCALATE_TO_HUMAN`，印出 HALT 指引與失敗摘要，不再無限循環回原站。
+    - 每個 escalation 決策區塊（出現在 `status`、`change log`、`verify record`、`review merge` 與拒絕訊息）在 exits 之後都附上同一組固定的處理規則：把區塊呈現給開發者並停下；observed escalation 與 report warning 不授權任何嘗試；replay 已記錄的事件不消耗 grant；resolve 事件會讓尚未使用的 grant 失效。待處理事件仍有可用的 grant 時，「停下」那一條會換成「該 grant 授權一次新的嘗試」。`--json` 的 decision 以 `handling_rules` 欄位帶出同一組規則。
     - 在尚未 review 的 `implemented` 與 `verified`，`prospec-knowledge-update` 修不了的 knowledge-sync gap——缺少 scope 宣告、非 canonical REQ id、無法解析的 `module-map.yaml`、module-map 未註冊、且沒有 ADDED REQ 以新模組引入的 `related_modules` 名稱——會路由至 `next: null` 並帶穩定代碼 `KNOWLEDGE_INPUT_INVALID`，印出 HALT 與每個 gap 的原因及修復方式，每個代碼一條 reason（各自保留自己的代碼）；stale 模組仍路由至 `prospec-knowledge-update`（`KNOWLEDGE_UNSYNCED`）。
     - **升級後的規劃站**。處理必要的方向決策後，缺少 verifier 結果時，`status` 和 `status --json` 會留在 plan（`PLAN_VERIFIER_PENDING`）或 tasks（`TASKS_VERIFIER_PENDING`）。執行該站的 verifier，再用 `prospec change log --skill prospec-plan --verifier-report <file>` 或 `prospec change log --skill prospec-tasks --verifier-report <file>` 記錄 PASS 或 WARN。quick 略過 plan，backfill 略過兩站。已通過的站別免補報告。Break-Glass 僅授權一次重試，沒有 pending escalation 時仍沿用舊版非結構化 Manual override WARN 的判讀方式。
     - **必修項目**。優先處理 `ESCALATE_TO_HUMAN` 或 `AWAITING_HUMAN_PLAN_SIGNOFF` 等前置關卡。當必修項目決定路由時，`status --json` 會顯示目前站別的 `confirmation`。該站 verifier 的 `change log --json` 也會列出待修狀態，內含 `attemptId`、`mandatory`、`count`、`limit` 和 `halted`。未達上限時依提示回到原站。重新授權方向後須做完整稽核。達上限時，`AWAITING_HUMAN_VERIFIER_DECISION` 會以 `next: null` 暫停驗證，等你決定整批項目的處理方式。實作期間調整範圍時，維持原狀態，依 verifier 的 `change log` 輸出處理。
@@ -378,7 +379,8 @@ Review 維持 artifact→metadata，verify 維持 metadata→evidence 的寫入�
 
 - **`prospec change abandon <name> --reason <text> [--overturned <field>]`**
   - **核心用途**：先保存 Prospec 專案根目錄內的 staged／unstaged binary patches 與改動工作檔 bytes，再結束這次嘗試；不包含 monorepo 其他專案。原 artifacts、preservation 與理由發布至 main worktree 對應專案首個可用的 `.prospec/abandoned/YYYY-MM-DD-name/`，使用 CLI 回傳的 `archiveDir`；同日重複依序使用 `-2`、`-3` 等後綴；incomplete attempt 仍阻擋重試，配置競態會拒絕且不覆寫。完整發布並驗證後才清理來源；部分失敗列出 source／staging／final／operation 路徑，供人工核對，不自動 unlock 或 restore。
-  - **成功輸出**：一般輸出呈現保存數；JSON 新增 `preservedFileCount`，計算 captured manifest entries（含刪除／symlink，排除 gitlink pins），不是目前 dirty files 數量，零也不代表工作樹乾淨。Quiet 維持無輸出。工作樹未還原：檢查 preservation 資料，由人類決定保留工作或使用版本控制還原。Agent 必須取得明確還原授權，並沿用已給的決定；單獨反套 unstaged patch 不等於完整 rollback。
+  - **成功輸出**：一般輸出呈現保存數；JSON 新增 `preservedFileCount`，計算 captured manifest entries（含刪除／symlink，排除 gitlink pins），不是目前 dirty files 數量，零也不代表工作樹乾淨。Quiet 維持無輸出。工作樹未還原：檢查 preservation 資料，由人類決定保留工作或使用版本控制還原。輸出本身會說明還原需要開發者明確授權，已給過的決定沿用；單獨反套 unstaged patch 不等於完整 rollback。
+  - **失敗輸出與 help**：放棄未完成時先印出階段與路徑，再說明不會自動 unlock，重試前要先檢視回報的路徑。`prospec change abandon --help` 說明指令的執行順序：保存工作、stage metadata、驗證並發布、清理來源。
   - **極限**：不支援的 Git 輸入會拒絕；不還原工作樹、不寫入 tracker。同 issue 新 Story 會列出前次理由，所有 scale 都須填寫 Premise `retry_difference`。
   - **Submodule**：專案內乾淨的 submodule 會記錄在 `preservation/gitlinks.json`——路徑，以及 HEAD 記錄、index 記錄與 submodule 實際 checkout 的 commit（不存在或未初始化時為 null）——不會當成保存的檔案；submodule 內有未 commit、未追蹤、skip-worktree、assume-unchanged 或 unmerged 的工作，或 submodule 目錄非空卻沒有 `.git` 時會拒絕。還原記錄的 pin 需要該 commit 仍然存在：`git submodule deinit` 會保留 module 的 repository，但只存在於 detached HEAD 上的 commit，在 HEAD 移走、garbage collection 清掉之後就會遺失。
 
@@ -712,8 +714,8 @@ src/
 ├── services/     — 業務邏輯（38 個 service）
 ├── lib/          — 純工具函式（config、fs、logger 等）
 ├── types/        — Zod schema + TypeScript 型別
-└── templates/    — Handlebars 範本（78 個 .hbs 檔案）
-    └── skills/   — 16 個 Skill 範本 + 27 個 reference 範本
+└── templates/    — Handlebars 範本（80 個 .hbs 檔案）
+    └── skills/   — 16 個 Skill 範本 + 28 個 reference 範本
 ```
 
 ### Tech Stack

@@ -18,19 +18,13 @@ When triggered, briefly describe:
 Write each generated document in the language the Constitution's Language Policy rule assigns to **its path** — change artifacts and their archived summaries in the project's artifact language, the trust zone (Knowledge base, Feature Specs, index) in English. One skill run may write both. Free text you pass the CLI that lands in a change artifact follows the artifact language too, leaving its paths, commands, enum values and the fixed prefixes the CLI matches untranslated. Keep code, identifiers, technical terms, and git commit messages in English.
 ## CLI Prerequisite (required)
 
-> The prospec CLI is a required file for this skill — its deterministic steps call `prospec`
-> commands. Probe BEFORE any other step; there is no manual fallback.
+> This skill's deterministic steps call `prospec`. Probe BEFORE any other step; there is no manual fallback.
 
-1. Run `prospec --version` (Bash).
-2. **Command not found / not executable** → STOP. Ask the user to install the prospec standalone
-   executable — the one-click installer script from the project README (macOS/Linux `install.sh`,
-   Windows `install.ps1`) or a release binary from GitHub Releases; prospec is NOT published to
-   npm. Then re-run this skill.
-3. **Version older than 2.14.1** → STOP. Report the installed vs required version
-   and ask the user to upgrade, then re-run this skill.
+1. Run `prospec --version`.
+2. **Not found / not executable** → STOP. Ask the user to install the standalone executable — the README's installer script (`install.sh`, Windows `install.ps1`) or a GitHub Releases binary; prospec is NOT on npm — then re-run this skill.
+3. **Older than 2.14.1** → STOP. Report the installed vs required version, ask the user to upgrade, then re-run this skill.
 
-Hand-executing a CLI-owned mutation is NEVER the fallback — that re-introduces the
-nondeterministic serialization this contract exists to remove.
+Hand-executing a CLI-owned mutation is NEVER the fallback.
 
 Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
 
@@ -197,15 +191,14 @@ Then point the user at `prospec-learn` for Score/Promote — auto-harvest only a
 
 ## Escalation Decision (CLI-Owned)
 
-- Present CLI trigger/lifetime ordinal/exits/recommendation; stop.
-- Only human `Manual override: <reason>` composed WARN grants one event/station attempt; observations/report warnings grant none. Replay consumes none; resolution expires grants; tests independent.
-- Re-scope keeps amendment gates/status, no unlock. PASS retains history/prose/fences.
+On `ESCALATE_TO_HUMAN`, present the CLI block — it carries the exits and handling rules — and stop.
+
+- Only the human's `Manual override: <reason>` grants an attempt; never self-authorize.
+- PASS retains override history, prose and fences.
 
 ### Abandon an attempt
 
-`prospec change abandon <name> --reason <text>` → `archiveDir` (main worktree `.prospec/abandoned/`). `--overturned`: disproved leaves. Save work → stage metadata → verify/publish → clean source; inspect partial paths; no auto-unlock.
-
-Report preservedFileCount: manifest entries, not gitlink pins; worktree not restored. Human decides keep/restore via preservation/version control. Restore requires explicit authorization; reuse prior decision.
+When the human abandons: `prospec change abandon <name> --reason <text>` (`--help` gives the order). Relay its output and use the paths it reports. Never restore abandoned work without the human's authorization.
 
 ## Output Contract
 
