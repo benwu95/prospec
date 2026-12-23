@@ -1,9 +1,9 @@
 ---
 feature: workflow-evaluation
 status: active
-last_updated: 2026-12-13
+last_updated: 2026-12-23
 story_count: 1
-req_count: 7
+req_count: 8
 ---
 
 # workflow-evaluation
@@ -117,6 +117,16 @@ The maintainer study isolates the deployed Verify grading region while retaining
 
 ---
 
+
+#### REQ-TESTS-177: Standard change path ceiling
+The startup-loading baseline records the mandatory-context total of the standard change path — new-story, plan, tasks, implement, knowledge-update, review, verify, archive — and the fixed instruction text the CLI output carries in place of the skills; an anchor outside the fixture bounds the path total.
+- WHEN the contract test runs, THEN the path total equals the sum of the eight stations' recorded mandatory context and does not exceed `STANDARD_PATH_CEILING_ANCHOR`
+- WHEN the path total exceeds the anchor, THEN the failure names the path, the measured total and the anchor
+- WHEN the cumulative and reference totals are measured, THEN each stays within its own anchor outside the fixture, and the `verify-quick` reference has its own recorded row
+- WHEN the CLI's fixed escalation rule lines, granted-state rule line, abandon restoration line, abandon failure line and `change abandon --help` order text are measured, THEN each matches its recorded token row
+
+---
+
 ## Edge Cases
 
 - Executor unavailable, out of quota or rate-limited: the affected runs stay incomplete and the batch is preserved; a partial batch is never averaged into a verdict.
@@ -145,6 +155,7 @@ _(None)_
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-23 | lower-skill-context-cost | ADDED REQ-TESTS-177 | REQ-TESTS-177 |
 | 2026-12-13 | diagnose-read-only-handoffs | MODIFIED REQ-TESTS-114 | REQ-TESTS-114 |
 | 2026-12-13 | bound-guidance-evidence | ADDED REQ-TESTS-166 | REQ-TESTS-166 |
 | 2026-12-12 | guard-read-only-gateway | MODIFIED REQ-TESTS-115 | REQ-TESTS-115 |
