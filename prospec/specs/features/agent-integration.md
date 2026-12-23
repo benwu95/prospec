@@ -1,7 +1,7 @@
 ---
 feature: agent-integration
 status: active
-last_updated: 2026-12-11
+last_updated: 2026-12-23
 story_count: 26
 req_count: 116
 ---
@@ -183,6 +183,7 @@ The repository's English and Traditional Chinese root READMEs are an equivalent 
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-23 | guard-release-owned-versions | MODIFIED REQ-TEMPLATES-160 | REQ-TEMPLATES-160 |
 | 2026-12-11 | continue-context-by-request-scope | MODIFIED REQ-TEMPLATES-194 | REQ-TEMPLATES-194 |
 | 2026-12-10 | mark-station-context-boundaries | MODIFIED REQ-TEMPLATES-194 | REQ-TEMPLATES-194 |
 | 2026-11-05 | replace-design-station | MODIFIED REQ-AGNT-013; MODIFIED REQ-SKILL-012; MODIFIED REQ-AGNT-033; MODIFIED REQ-TESTS-053; MODIFIED REQ-TESTS-029; MODIFIED REQ-TYPES-035; MODIFIED REQ-TEMPLATES-147; MODIFIED REQ-TESTS-103; MODIFIED REQ-TEMPLATES-160; MODIFIED REQ-TYPES-099; MODIFIED REQ-TESTS-119 | REQ-AGNT-013, REQ-SKILL-012, REQ-AGNT-033, REQ-TESTS-053, REQ-TESTS-029, REQ-TYPES-035, REQ-TEMPLATES-147, REQ-TESTS-103, REQ-TEMPLATES-160, REQ-TYPES-099, REQ-TESTS-119 |
