@@ -50,9 +50,9 @@ bun build ./dist/cli-bundle.js --compile --minify --outfile ~/.prospec/bin/prosp
 prospec --version                                              # must be >= MINIMUM_CLI_VERSION
 ```
 
-`MINIMUM_CLI_VERSION` (`src/types/version.ts`) names the version that **ships** the commands the
-skills call, so during development it runs ahead of `package.json` until the release bumps to match.
-Never lower it to make a probe pass — that lets an older binary without those commands through.
+`MINIMUM_CLI_VERSION` (`src/types/version.ts`) and the `package.json` version are release-owned:
+both change only in the release commit, and the floor is never higher than the package version. A
+feature change leaves both untouched — `pnpm versions:check` fails a pull request that moves either.
 
 ## Development Workflow
 
@@ -60,7 +60,7 @@ Never lower it to make a probe pass — that lets an older binary without those 
 # Watch mode (recompile on change)
 pnpm run dev
 
-# Run all tests (11193 total)
+# Run all tests (11222 total)
 pnpm test
 
 # Run tests in watch mode
@@ -91,14 +91,19 @@ pnpm agents:check
 # makes `lib` source-touched via the regenerated `src/lib/bundled-templates.ts`,
 # so stamp `lib` too — `prospec knowledge update --change` lists it as stamp-only.
 pnpm knowledge:check
+
+# Release-owned versions untouched: the `package.json` version and `MINIMUM_CLI_VERSION`
+# must equal their values at `git merge-base origin/main HEAD`. It fails by design on
+# a tree that is preparing a release — the release checklist does not run it.
+pnpm versions:check
 ```
 
 ## Testing
 
 Passed and skipped counts depend on the host environment; consult the test run or CI report for execution results. Static counts below describe the test inventory.
 
-**Test Coverage**: 11193 total tests across 4 categories:
-- Unit tests (types + lib + services + cli): 7793 tests
+**Test Coverage**: 11222 total tests across 4 categories:
+- Unit tests (types + lib + services + cli): 7822 tests
 - Contract tests (CLI output + Skill format): 2528 tests
 - Integration tests: 402 tests
 - E2E tests: 470 tests

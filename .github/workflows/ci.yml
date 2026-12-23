@@ -54,6 +54,11 @@ jobs:
       # verify`). Diffs merge-base(origin/main, HEAD)..HEAD — needs fetch-depth: 0 above.
       - run: pnpm run knowledge:check
 
+      # The package version and MINIMUM_CLI_VERSION change in the release commit, which is
+      # pushed to main directly. Compares both against merge-base(origin/main, HEAD), so a
+      # pull request that moves either fails and the release push (HEAD is the merge-base) passes.
+      - run: pnpm run versions:check
+
       - name: Record the pull request number
         if: always() && github.event_name == 'pull_request'
         env:

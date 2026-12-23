@@ -123,6 +123,10 @@ Use `mergeContent()` from `lib/content-merger.ts` when updating files that may h
 <!-- prospec:user-start -->
 <!-- Add team-specific conventions, exceptions, or overrides here -->
 
+## Release-Owned Versions
+
+- The `package.json` version and `MINIMUM_CLI_VERSION` (`src/types/version.ts`) change only in the release commit: a feature change edits neither (`pnpm versions:check` fails a change that moves either), and the floor is never higher than the package version.
+
 ## Skill Registration
 
 - `excludeFromEntryConfig` (in `SkillConfig`) is reserved for **self-terminating one-shot flows** (onboarding, migration, repair) whose value does not recur per session. Such a skill is still deployed as a `SKILL.md` (invocable on demand) but is omitted from the always-loaded entry config (`CLAUDE.md`/`AGENTS.md`), so it costs no recurring Layer-0 tokens. Do NOT use it to hide routinely-used skills from discovery — that degrades trigger routing. A contract test pins the entry-excluded set; a unit test asserts each still emits a `SKILL.md`.

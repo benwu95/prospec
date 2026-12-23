@@ -24,7 +24,7 @@ export const PROSPEC_VERSION: string = process.env.PROSPEC_VERSION || pkgVersion
  * The oldest CLI supporting the deployed skills' command and evidence contracts.
  * Injected into every startup probe as `{{minimum_cli_version}}`.
  * In-place backfill promotion requires 2.14.1.
- * Raise this floor when shipped skills require a newer contract,
- * independently of package releases.
+ * Release-owned: it changes only in the release commit, with the package version,
+ * and is never higher than that version.
  */
 export const MINIMUM_CLI_VERSION = '2.14.1';

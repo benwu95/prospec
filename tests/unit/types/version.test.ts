@@ -49,4 +49,19 @@ describe('MINIMUM_CLI_VERSION', () => {
     expect(MINIMUM_CLI_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
     expect(MINIMUM_CLI_VERSION).not.toBe('9.9.9-test');
   });
+
+  it('is no higher than the package version', async () => {
+    vi.resetModules();
+    const { MINIMUM_CLI_VERSION } = await import('../../../src/types/version.js');
+    const parts = (version: string): number[] =>
+      version
+        .split('.')
+        .slice(0, 3)
+        .map((part) => Number.parseInt(part, 10));
+    const floor = parts(MINIMUM_CLI_VERSION);
+    const released = parts(pkg.version);
+    const firstDifference = floor.findIndex((part, index) => part !== released[index]);
+    const floorIsHigher = firstDifference !== -1 && floor[firstDifference]! > released[firstDifference]!;
+    expect(floorIsHigher, `floor ${MINIMUM_CLI_VERSION} exceeds package version ${pkg.version}`).toBe(false);
+  });
 });
