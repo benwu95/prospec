@@ -76,30 +76,23 @@ describe('scoped test guidance rendering (REQ-TEMPLATES-283)', () => {
   });
 });
 
-// REQ-TEMPLATES-284: verify names the full-run reuse opt-in only where the project
-// enabled it; unset, verify renders exactly as without the condition.
-describe('full-run reuse guidance rendering (REQ-TEMPLATES-284)', () => {
-  const INLINE = /\{\{#if full_run_reuse\}\}[^{]*\{\{\/if\}\}/g;
-  const verify = (reuse: boolean) =>
-    renderTemplate('skills/prospec-verify.hbs', { ...planningVerifierContext(), full_run_reuse: reuse });
-
-  it('has one inline condition, and unset renders as the template without it', () => {
+// REQ-TEMPLATES-284: verify renders the path the resolved settings select, and the
+// scoped-record reminder rides either path.
+describe('reuse assessment rendering beside the scoped reminder (REQ-TEMPLATES-284)', () => {
+  it('conditions Step 0 on the resolved flag alone', () => {
     const source = readTemplateSource('skills/prospec-verify.hbs');
-    expect(source.match(INLINE) ?? []).toHaveLength(1);
-    expect(source.replace(INLINE, '')).not.toMatch(/full_run_reuse|reuse_full_run/);
-    const baseline = Handlebars.compile(source.replace(INLINE, ''), { noEscape: true })({ ...planningVerifierContext(), full_run_reuse: false });
-    expect(verify(false)).toBe(baseline);
+    const step = source.slice(source.indexOf('### Step 0: Record the test run'), source.indexOf('### Verification 1/5'));
+    expect(step.match(/\{\{#if [a-z_]+\}\}/g)).toEqual(['{{#if test_reuse_assessment}}', '{{#if scoped_test_command}}']);
+    expect(step).not.toContain('test_evidence.');
   });
 
-  it('when enabled, Step 0 sends the opt-in to the certified-reuse assessment path and keeps a real run otherwise', () => {
-    const combined = renderTemplate('skills/prospec-verify.hbs', { ...context(true), full_run_reuse: true });
-    for (const content of [verify(true), combined]) {
-      const body = section(content, '### Step 0: Record the test run');
-      const lines = body.split('\n');
-      const defaultLine = lines.find((line) => line.startsWith('1. **Default**'));
-      expect(defaultLine).toBe('1. **Default** — Unless `test_evidence.exclude_knowledge: true`, `test_evidence.reuse_full_run: true` or `test_evidence.scope: change`, execute below.');
-      expect(lines.find((line) => line.startsWith('2. **Opt-in assessment**'))).toMatch(/omit execution only when the target is enumerated in `subjects` and has certified `test_evidence\[<name>\]` for the compatible full-suite run\. Otherwise execute below/);
-    }
-    expect(section(combined, '### Step 0: Record the test run')).toMatch(/A scoped record .* never satisfies 5\/5 — record a full run/);
+  it.each([true, false])('keeps the scoped-record reminder after the execution step (assessment: %s)', (assessment) => {
+    const body = section(renderTemplate('skills/prospec-verify.hbs', { ...context(true), test_reuse_assessment: assessment }),
+      '### Step 0: Record the test run');
+    expect(body.includes('**Assessment**')).toBe(assessment);
+    expect(body.split('**Execution and refresh**')[1]).toMatch(/A scoped record .* never satisfies 5\/5 — record a full run/);
+    const unscoped = section(renderTemplate('skills/prospec-verify.hbs', { ...planningVerifierContext(), test_reuse_assessment: assessment }),
+      '### Step 0: Record the test run');
+    expect(unscoped).not.toContain('A scoped record');
   });
 });

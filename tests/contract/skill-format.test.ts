@@ -22,7 +22,7 @@ import {
   skillHasReferences,
 } from '../../src/types/skill.js';
 import type { ValidAgent, ProspecConfig } from '../../src/types/config.js';
-import { readConfig, resolveKnowledgeTokenBudget, resolveScopedTestCommand } from '../../src/lib/config.js';
+import { readConfig, resolveKnowledgeTokenBudget, resolveScopedTestCommand, resolveTestEvidenceSettings } from '../../src/lib/config.js';
 import { buildIndexTemplateContext } from '../../src/lib/index-template.js';
 import { DRIFT_CHECK_IDS, KnowledgeHealthModuleSchema, KNOWLEDGE_FRESHNESS_BASES, ConstitutionRuleEntrySchema } from '../../src/types/drift-report.js';
 import { isLegalCheckId } from '../../src/lib/constitution-audit.js';
@@ -1646,7 +1646,7 @@ describe('Skill Format Contract', () => {
 
     it('project-test-runner names the fixed Knowledge exclusion, not the deprecated knowledge.base_path', () => {
       const rendered = renderTemplate('skills/references/project-test-runner.hbs', TEMPLATE_CONTEXT);
-      expect(rendered).toContain('The CLI excludes `{paths.base_dir}/ai-knowledge`');
+      expect(rendered).toContain('the CLI excludes `{paths.base_dir}/ai-knowledge`');
       expect(rendered).not.toContain('knowledge.base_path');
     });
 
@@ -4012,7 +4012,7 @@ const TEST_QUALITY_CRITERIA = [
   'An assertion passes **vacuously** — the slice, glob, or collection it inspects can be empty and the expectation still holds (`expect(found).not.toContain(x)` over an empty `found`)',
   'An existing assertion is **weakened or deleted** without a basis (an exact check loosened to a negation or a range, an assertion or test case removed); the finding quotes the assertion before and after the change',
   'A test **disable or focus marker** is added without a basis (`.skip`, `.only`, `xit`, `xdescribe` or the equivalent in the project\'s runner)',
-  'A **test gate is relaxed** without a basis — `tech_stack.test_command` narrowed, `test_evidence.exclude_knowledge` enabled, `test_evidence.scope: change` enabled, a test-runner exclude added, a lint suppression added, or a coverage threshold lowered',
+  'A **test gate is relaxed** without a basis — `tech_stack.test_command` narrowed, an explicit `test_evidence.exclude_knowledge: false` removed or set to `true`, `test_evidence.scope: change` enabled, a test-runner exclude added, a lint suppression added, or a coverage threshold lowered',
 ];
 
 // The three loosening rows, by the bold label each one carries.
@@ -4910,8 +4910,10 @@ describe('Startup Loading cache-stable prefix ordering (REQ-TEMPLATES-080/081)',
 
   const renderSkill = (name: string) => {
     const skill = SKILL_DEFINITIONS.find((s) => s.name === name)!;
+    // Verify Step 0 deploys at two sizes; the baseline records the larger, assessment path.
     return renderTemplate(`skills/${name}.hbs`, {
       ...TEMPLATE_CONTEXT,
+      test_reuse_assessment: true,
       skill_description: escapeYamlScalar(skill.description),
     });
   };
@@ -7506,7 +7508,7 @@ describe('Structured quality_log (issue #61)', () => {
       const config = await readConfig(process.cwd());
       const fresh = renderTemplate('skills/prospec-verify.hbs', {
         ...TEMPLATE_CONTEXT,
-        full_run_reuse: config.test_evidence?.reuse_full_run === true,
+        test_reuse_assessment: resolveTestEvidenceSettings(config).reuseAssessable,
         scoped_test_command: resolveScopedTestCommand(config) !== null,
       });
       const sections = [
@@ -7925,7 +7927,7 @@ describe('archive delegates deterministic mutations to the CLI (REQ-TEMPLATES-15
       const selection = sectionOf(skill, '### Phase 1:');
       expect(selection).toMatch(/prospec archive --pending --dry-run`[^]*stale[^]*prospec archive <names\.\.\.> --dry-run --merged <name>=<full-oid>`[^]*Confirm the set/);
       expect(selection).toContain('Resolve overlapping REQs');
-      expect(selection).toMatch(/test_evidence\.reuse_after_merge: true[^]*before recording[^]*pre-merge CI/);
+      expect(selection).toMatch(/change scope without `test_evidence\.reuse_after_merge: false` before recording[^]*pre-merge CI/);
       const execute = sectionOf(skill, '### Phase 3:');
       expect(execute).toMatch(/1\. Preview .*--merged <name>=<full-oid>[^]*2\. Run .*same .*--merged[^]*Compare/);
     };

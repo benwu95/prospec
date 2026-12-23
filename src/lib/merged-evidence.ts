@@ -1,6 +1,7 @@
 import { MergeProofSchema, type MergeBasis, type MergeProof } from '../types/change.js';
 import type { ChangeEvidenceStates, EvidenceStates, MergeDecision, TestInputState } from '../types/drift-report.js';
 import { acceptedInputs, type ArchiveInputSet } from './archive-inputs.js';
+import { resolveTestEvidenceSettings } from './config.js';
 import { projectHistoricalInputs, type TestInputContext } from './drift-sources.js';
 import { canonicalDigest } from './escalation.js';
 import { verifyMergeHistory, withHistoricalTree } from './git-tree-inputs.js';
@@ -55,12 +56,13 @@ export function assessMergedEvidence(
 ) {
   const decisions: Record<string, MergeDecision> = Object.create(null);
   const replacements = new Map<string, ChangeEvidenceStates>();
-  const scope = context.config.test_evidence?.scope ?? 'repository';
+  const { scope, mergeReuse } = resolveTestEvidenceSettings(context.config);
   for (const [name, target] of targets) {
     const { forChange, mergeBasis, replay } = states;
-    const decision = unavailableMerge(target, 'Requires change scope and test_evidence.reuse_after_merge', scope);
+    const decision = unavailableMerge(target, scope === 'change'
+      ? 'test_evidence.reuse_after_merge is false' : 'Requires change scope', scope);
     decisions[name] = decision;
-    if (scope !== 'change' || !context.config.test_evidence?.reuse_after_merge) continue;
+    if (!mergeReuse) continue;
     const bytes = acceptedInputs(archive, name)?.['metadata.yaml'];
     if (!forChange || !mergeBasis || !replay || !bytes) {
       decisions[name] = unavailableMerge(target, states.test.reason ?? 'Missing target or current Git observation', scope);

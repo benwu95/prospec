@@ -18,7 +18,7 @@ const facts = (): TestEvidenceFacts => ({
     beforeDigest: 'digest', afterDigest: 'digest', exitCode: 0 },
 });
 
-describe('certified opt-in test evidence', () => {
+describe('certified Knowledge-exclusion test evidence', () => {
   it('binds every change evidence record to one supported policy and run', () => {
     const scopeDigest = 'f'.repeat(64);
     const descriptor = { version: 2, scope_digest: scopeDigest };

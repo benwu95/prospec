@@ -121,16 +121,21 @@ describe('prospec check E2E', () => {
     expect(fs.readFileSync(metadataPath, 'utf-8')).toMatch(/test_attempt:\n(?:[ \t]+\S[^\n]*\n)*?[ \t]+tier: scoped/);
   });
 
-  it('certifies a full-run reuse without invoking the suite again, never for a scoped run (REQ-TESTS-171)', async () => {
+  it.each([
+    ['unset', '', { version: 1, excluded_path: 'prospec/ai-knowledge' }],
+    ['false', '  exclude_knowledge: false\n', { version: 1, reuse: 'full-run' }],
+  ] as const)('with exclude_knowledge %s, every gate cites the recorded full run and never a scoped one (REQ-TESTS-171, REQ-TESTS-179)', async (state, key, policy) => {
     scaffoldProject();
     const counter = path.join(path.dirname(tmpDir), `${path.basename(tmpDir)}-invocations.log`);
     writeFixture('count.cjs', `require('node:fs').appendFileSync(${JSON.stringify(counter)}, 'x');\n`);
     const node = JSON.stringify(`${process.execPath} count.cjs`);
     fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'),
-      `\ntech_stack:\n  test_command: ${node}\ntest_evidence:\n  scoped_command: ${node}\n  reuse_full_run: true\n`);
+      `\ntech_stack:\n  test_command: ${node}\ntest_evidence:\n  scoped_command: ${node}\n${key}`);
+    writeFixture('prospec/CONSTITUTION.md', '# Constitution\n\n## Principles\n\n### [MUST] Tests\n\n**Description**: Test behavior.\n\n**Verify**: Tests pass.\n');
+    writeFixture('prospec/ai-knowledge/notes.md', '# Notes\n');
     writeFixture(
       '.prospec/changes/done/metadata.yaml',
-      ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented'].join('\n') + '\n',
+      ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented', 'scale: quick'].join('\n') + '\n',
     );
     gitInitFixture();
     const invocations = () => (fs.existsSync(counter) ? fs.readFileSync(counter, 'utf-8').length : 0);
@@ -139,23 +144,79 @@ describe('prospec check E2E', () => {
       const report = JSON.parse(fs.readFileSync(path.join(tmpDir, 'prospec-report.json'), 'utf-8'));
       return report.test_evidence?.done;
     };
+    const certified = { exit_code: 0, command: expect.stringContaining('count.cjs'), test_policy: policy };
     try {
       expect((await runCli(['check', '--record-tests', '--change', 'done'])).exitCode).toBe(0);
       expect(invocations()).toBe(1);
       // First round clean, inputs unchanged: the report certifies reuse and verify adds 0 runs.
-      expect(await reuse()).toMatchObject({ exit_code: 0, command: expect.stringContaining('count.cjs'), test_policy: { version: 1, reuse: 'full-run' } });
-      expect(invocations()).toBe(1);
+      expect(await reuse()).toMatchObject(certified);
+      // A Knowledge-only edit keeps the record only while Knowledge stays out of the test inputs.
+      writeFixture('prospec/ai-knowledge/notes.md', '# Notes\n\nEdited.\n');
+      if (state === 'unset') expect(await reuse()).toMatchObject(certified);
+      else {
+        expect(await reuse()).toBeUndefined();
+        expect((await runCli(['check', '--record-tests', '--change', 'done'])).exitCode).toBe(0);
+      }
+      const recorded = invocations();
+      expect(recorded).toBe(state === 'unset' ? 1 : 2);
+      // Review merge and verify record adjudicate from the same record without another run.
+      await mergeCliReview(tmpDir, 'done');
+      for (const args of [
+        ['change', 'log', '--change', 'done', '--skill', 'prospec-review', '--result', 'PASS'],
+        ['check', '--record-review', '--graded-by', 'fresh-subagent', '--change', 'done'],
+        ['verify', 'record', '--change', 'done', '--dimension', 'delta-spec-compliance=PASS', '--dimension', 'constitution=PASS',
+          '--dimension', 'design=not-applicable', '--graded-by', 'fresh-subagent'],
+      ]) {
+        const result = await runCli(args);
+        expect(result.exitCode, `${args.join(' ')}: ${result.stderr}`).toBe(0);
+      }
+      expect(invocations()).toBe(recorded);
       // An explicit record still runs the suite.
       expect((await runCli(['check', '--record-tests', '--change', 'done'])).exitCode).toBe(0);
-      expect(invocations()).toBe(2);
+      expect(invocations()).toBe(recorded + 1);
       // Only a scoped run since: no reuse, so verify needs one more full run.
       expect((await runCli(['check', '--record-tests', '--scoped', '--change', 'done'])).exitCode).toBe(0);
-      expect(invocations()).toBe(3);
+      expect(invocations()).toBe(recorded + 2);
       expect(await reuse()).toBeUndefined();
-      expect(invocations()).toBe(3);
+      expect(invocations()).toBe(recorded + 2);
     } finally {
       fs.rmSync(counter, { force: true });
     }
+  });
+
+  it.skipIf(process.platform === 'win32').each([
+    ['a record written under the repository-input policy', true],
+    ['no record', false],
+  ])('names exclude_knowledge: false when the default exclusion cannot be proven, starting from %s (REQ-TYPES-115)', async (_start, recordedFirst) => {
+    scaffoldProject();
+    const key = 'test_evidence:\n  exclude_knowledge: false\n';
+    const configPath = path.join(tmpDir, '.prospec.yaml');
+    fs.appendFileSync(configPath, `\ntech_stack:\n  test_command: ${JSON.stringify(`${process.execPath} -e 0`)}\n${recordedFirst ? key : ''}`);
+    writeFixture('prospec/ai-knowledge/notes.md', '# Notes\n');
+    fs.symlinkSync('prospec/ai-knowledge/notes.md', path.join(tmpDir, 'alias'));
+    const metadataPath = path.join(tmpDir, '.prospec', 'changes', 'done', 'metadata.yaml');
+    writeFixture('.prospec/changes/done/metadata.yaml',
+      ['name: done', 'created_at: 2026-08-01T00:00:00.000Z', 'status: implemented'].join('\n') + '\n');
+    gitInitFixture();
+    const record = () => runCli(['check', '--record-tests', '--change', 'done']);
+    if (recordedFirst) {
+      const kept = await record();
+      expect(kept.exitCode).toBe(0);
+      expect(kept.stdout).not.toContain('exclude_knowledge');
+      expect(fs.readFileSync(metadataPath, 'utf-8')).toContain('scope: repository-inputs-v2');
+      fs.writeFileSync(configPath, fs.readFileSync(configPath, 'utf-8').replace(key, ''));
+    }
+    const refused = await record();
+    const wayOut = 'set test_evidence.exclude_knowledge: false in .prospec.yaml';
+    expect(refused.stdout).toMatch(/not recorded[^\n]*Symlink crosses Knowledge exclusion: alias/);
+    expect(refused.stdout).toContain(wayOut);
+    const attempt = /^test_attempt:\n(?:[ \t].*\n)*/m.exec(fs.readFileSync(metadataPath, 'utf-8'))?.[0] ?? '';
+    expect(attempt).toContain('outcome: unprovable');
+    expect(attempt.replace(/\s+/g, ' ')).toContain(wayOut);
+    // Following the hint makes the same inputs provable again.
+    fs.appendFileSync(configPath, key);
+    expect((await record()).exitCode).toBe(0);
+    expect(fs.readFileSync(metadataPath, 'utf-8')).toContain('outcome: passed');
   });
 
   it('lists the two adjudication checks and the parsed Constitution inventory', async () => {

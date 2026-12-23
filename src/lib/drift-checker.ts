@@ -1106,8 +1106,8 @@ export function evaluateChangeTestEvidence(
   // Tier (REQ-LIB-118): after the known failures and the machine-wide
   // no-command exemption, before the unavailable-attempt exemption and the
   // identity checks — so a scoped command that cannot spawn never exempts an
-  // entrance that requires the full run, and an opt-in project's scoped record
-  // is refused for its tier rather than as an incompatible identity.
+  // entrance that requires the full run, and a Knowledge-excluding project's
+  // scoped record is refused for its tier rather than as an incompatible identity.
   const rejectedTier = [attempt?.tier ?? 'full', ...(facts.recordedDigest !== null ? [facts.recordedTier ?? 'full'] : [])]
     .find((tier) => !(tierPolicy.acceptedTiers as readonly string[]).includes(tier));
   if (rejectedTier !== undefined) {

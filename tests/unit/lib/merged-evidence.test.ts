@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { mergeProof, readMergeProof } from '../../../src/lib/merged-evidence.js';
+import type { ArchiveInputSet } from '../../../src/lib/archive-inputs.js';
+import { assessMergedEvidence, mergeProof, readMergeProof } from '../../../src/lib/merged-evidence.js';
+import { ProspecConfigSchema } from '../../../src/types/config.js';
+import type { EvidenceStates } from '../../../src/types/drift-report.js';
 
 const oid = 'b'.repeat(40);
 const basis = { head: oid, tip: oid, ancestor: oid, paths: ['deleted'] };
@@ -21,4 +24,26 @@ it('does not create proof for unlinked or empty observations', () => {
   expect(mergeProof('x', 'review', undefined, record)).toEqual({});
   expect(mergeProof('x', 'review', { ...basis, paths: [] }, record)).toEqual({});
   expect(mergeProof('x', 'review', basis, { ...record, attempt_id: undefined })).toEqual({});
+});
+
+it('names the setting that makes merge replay unavailable, before reading any evidence', () => {
+  const identity = { fingerprintVersion: 'snapshot-v2', scope: 'repository-inputs-v2' } as const;
+  const state = { digest: 'digest', clean: true };
+  const states: EvidenceStates = { repository: state, test: { ...state, identity } };
+  const unread = new Proxy({}, { get: () => { throw new Error('archive inputs were read'); } }) as ArchiveInputSet;
+  const reasonFor = (test_evidence: Record<string, unknown> | undefined) => {
+    const config = ProspecConfigSchema.parse({ project: { name: 'fixture' }, ...(test_evidence ? { test_evidence } : {}) });
+    const { decisions } = assessMergedEvidence('/unused', { config, configBytes: Buffer.alloc(0), command: null }, states, unread, new Map([['x', oid]]));
+    const decision = decisions.x!;
+    expect(decision.review).toEqual({ reused: false, reason: decision.test.reason });
+    return [decision.scope, decision.test.reason];
+  };
+  const change = { scope: 'change', base: 'refs/heads/trunk' };
+  for (const repository of [undefined, { reuse_after_merge: true }, { scope: 'repository' }]) {
+    expect(reasonFor(repository)).toEqual(['repository', 'Requires change scope']);
+  }
+  expect(reasonFor({ ...change, reuse_after_merge: false })).toEqual(['change', 'test_evidence.reuse_after_merge is false']);
+  for (const enabled of [change, { ...change, reuse_after_merge: true }]) {
+    expect(() => reasonFor(enabled)).toThrow('archive inputs were read');
+  }
 });

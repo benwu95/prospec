@@ -17,7 +17,7 @@ When triggered, briefly describe:
 
 {{> cli-probe}}
 
-Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
+Review, and tests keeping Knowledge, use `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits keep evidence if scope and inputs stay provably equal. Revalidate legacy records once.
 
 ## Startup Loading
 
@@ -49,7 +49,7 @@ Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree c
 
 Run `prospec archive --pending --dry-run` alone because only `verified` changes are archivable. Show totals, blocked and distinct confirmed stale counts even on error. Read core files only when discovery or named preview reports ready. When present, `metadata.yaml`, `proposal.md`, `delta-spec.md` and `tasks.md` must be regular files.
 
-For immediate or delayed archive, check whether the project set `test_evidence.reuse_after_merge: true` under change scope before recording evidence. Keep independent pre-merge CI. Discovery uses ordinary checks. For opted-in changes, preview even stale candidates with `prospec archive <names...> --dry-run --merged <name>=<full-oid>`. Repeat the flag per known two-parent Git merge on the base and HEAD first-parent chains. Review and full tests independently fall back to ordinary checks without proven equivalence.
+For immediate or delayed archive, check whether the project used change scope without `test_evidence.reuse_after_merge: false` before recording evidence. Keep independent pre-merge CI. Discovery uses ordinary checks. For such changes, preview even stale candidates with `prospec archive <names...> --dry-run --merged <name>=<full-oid>`. Repeat the flag per known two-parent Git merge on the base and HEAD first-parent chains. Review and full tests independently fall back to ordinary checks without proven equivalence.
 
 Resolve overlapping REQs before selection. Never split conflicts to bypass holds. Check quick impacts and semantic overlap manually.
 

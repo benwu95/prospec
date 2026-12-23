@@ -30,7 +30,7 @@ This display artifact preserves legacy readability. Snapshot trace adds version/
 {"attempt_id": "run-1", "date": "2026-07-28", "command": "node --test", "exit_code": 0, "test_policy": {"version": 1, "excluded_path": "prospec/ai-knowledge"}, "reason": "Compatible effective inputs; Knowledge excluded by policy"}
 ```
 
-Under default repository scope with `test_evidence.reuse_full_run: true`, a certified full run of the same change under unchanged inputs and command carries `"test_policy": {"version": 1, "reuse": "full-run"}` instead. Knowledge stays in its digest and a scoped run never qualifies.
+Under repository scope with `test_evidence.exclude_knowledge: false`, unless `reuse_full_run: false`, the same change's certified full run under unchanged inputs and command carries `"test_policy": {"version": 1, "reuse": "full-run"}`. Its digest keeps Knowledge; scoped runs never qualify.
 
 For change scope, expect a digest identifying this target's selection.
 

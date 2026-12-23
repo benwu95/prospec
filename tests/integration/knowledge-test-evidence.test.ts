@@ -41,9 +41,10 @@ const report = async () => {
 const judgment: QualityDimension[] = ['delta-spec-compliance', 'constitution', 'design'].map((name) => ({
   name, result: name === 'design' ? 'not-applicable' : 'PASS', graded_by: 'fresh-subagent',
 }));
-function seed(enabled = true, base = 'prospec', status = 'implemented'): string {
+/** `exclusion` writes `test_evidence.exclude_knowledge`; `null` leaves the key unset. */
+function seed(exclusion: boolean | null = true, base = 'prospec', status = 'implemented'): string {
   const knowledgeRoot = `${base}/ai-knowledge`;
-  write('.prospec.yaml', `version: "1.0"\nproject:\n  name: fixture\ntech_stack:\n  test_command: ${JSON.stringify(`${process.execPath} suite.cjs`)}\npaths:\n  base_dir: ${base}\n${enabled ? 'test_evidence:\n  exclude_knowledge: true\n' : ''}`);
+  write('.prospec.yaml', `version: "1.0"\nproject:\n  name: fixture\ntech_stack:\n  test_command: ${JSON.stringify(`${process.execPath} suite.cjs`)}\npaths:\n  base_dir: ${base}\n${exclusion === null ? '' : `test_evidence:\n  exclude_knowledge: ${exclusion}\n`}`);
   write('suite.cjs', "const fs=require('node:fs');const p='.prospec/invocations';fs.writeFileSync(p,String(Number(fs.existsSync(p)?fs.readFileSync(p,'utf8'):0)+1));\n");
   write(`${base}/CONSTITUTION.md`, '# Constitution\n\n## Principles\n\n### [MUST] Tests\n\n**Description**: Test behavior.\n\n**Verify**: Tests pass.\n');
   write(`${knowledgeRoot}/modules/example/README.md`, '# Example\n\nExisting Knowledge.\n');
@@ -85,8 +86,8 @@ describe('real recorded Knowledge evidence', () => {
     expect(count()).toBe(1);
   });
 
-  it.each(['prospec', 'custom-docs'])('reuses Knowledge edits across Git states with base %s', async (base) => {
-    const knowledgeRoot = seed(true, base);
+  it.each([['prospec', true], ['custom-docs', true], ['prospec', null], ['custom-docs', null]] as const)('reuses Knowledge edits across Git states with base %s and exclude_knowledge %s', async (base, exclusion) => {
+    const knowledgeRoot = seed(exclusion, base);
     expect(await run()).toMatchObject({ recorded: true, exitCode: 0 });
     await recordCleanReview(root, change);
     const original = records();
@@ -117,7 +118,7 @@ describe('real recorded Knowledge evidence', () => {
     expect(records().attempt!.id).not.toBe(original.attempt!.id);
   });
 
-  it('retains default rerun behavior after Knowledge changes', async () => {
+  it('reruns under the repository-input policy after Knowledge changes', async () => {
     const knowledgeRoot = seed(false);
     await run();
     const original = read(metadataFile);
@@ -128,18 +129,21 @@ describe('real recorded Knowledge evidence', () => {
     expect(count()).toBe(1);
     await run();
     expect(count()).toBe(2);
-    expect((await assessCurrentTestEvidence(root, change)).decision).toEqual({ verdict: 'pass', attemptId: records().attempt!.id });
+    expect((await assessCurrentTestEvidence(root, change)).decision).toMatchObject({ verdict: 'pass', attemptId: records().attempt!.id });
+    expect(records().provenance).toMatchObject({ fingerprint_version: 'snapshot-v2', scope: 'repository-inputs-v2' });
   });
 
-  it.each([false, true])('requires a new baseline when switching from enabled=%s', async (enabled) => {
-    seed(enabled);
+  it.each([[false, true], [true, false], [false, null], [null, false]] as const)('requires a new baseline when exclude_knowledge goes from %s to %s', async (from, to) => {
+    seed(from);
     await run();
     const original = records();
+    const key = (value: boolean | null) => value === null ? '' : `test_evidence:\n  exclude_knowledge: ${value}\n`;
     const config = read('.prospec.yaml');
-    write('.prospec.yaml', enabled
-      ? config.replace('test_evidence:\n  exclude_knowledge: true\n', '')
-      : `${config}test_evidence:\n  exclude_knowledge: true\n`);
-    expect((await assessCurrentTestEvidence(root, change)).decision.verdict).toBe('refuse');
+    const switched = from === null ? config + key(to) : config.replace(key(from), key(to));
+    expect(switched).not.toBe(config);
+    write('.prospec.yaml', switched);
+    const refused = (await assessCurrentTestEvidence(root, change)).decision;
+    expect(refused).toMatchObject({ verdict: 'refuse', reason: expect.stringContaining('incompatible test evidence policy or run identity') });
     expect((await report()).test_evidence?.[change]).toBeUndefined();
     expect(records()).toEqual(original);
     expect(count()).toBe(1);

@@ -60,7 +60,7 @@ describe('config example completeness contract', () => {
     const enabled = parse(content.replace(/^test_evidence:\n(?: {2}.*\n)+/m,
       block => block.replace(/^ {2}# /gm, '  ')));
     expect(ProspecConfigSchema.parse(enabled).test_evidence).toEqual({
-      ...obj.test_evidence, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'], reuse_after_merge: false,
+      ...obj.test_evidence, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'], reuse_after_merge: true,
     });
     // Each entry derives its expected key set from the nested schema's own shape,
     // so adding a field to any nested object without documenting it fails here.

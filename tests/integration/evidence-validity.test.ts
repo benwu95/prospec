@@ -26,7 +26,7 @@ const bytes = (): Record<string, string> => Object.fromEntries(readdirSync(root,
 beforeEach(async () => {
   root = mkdtempSync(path.join(os.tmpdir(), 'evidence-lifecycle-'));
   git('init', '-q'); git('config', 'user.name', 'test'); git('config', 'user.email', 'test@example.com');
-  write('.prospec.yaml', `version: "1.0"\nproject:\n  name: fixture\ntech_stack:\n  test_command: ${process.execPath} suite.cjs\n`);
+  write('.prospec.yaml', `version: "1.0"\nproject:\n  name: fixture\ntech_stack:\n  test_command: ${process.execPath} suite.cjs\ntest_evidence:\n  exclude_knowledge: false\n  reuse_full_run: false\n`);
   write('suite.cjs', "const fs=require('fs');const p='.prospec/suite-count';fs.writeFileSync(p,String(Number(fs.existsSync(p)?fs.readFileSync(p,'utf8'):0)+1));");
   write('prospec/CONSTITUTION.md', '# Constitution\n\n## Principles\n\n### [MUST] Tests\n\n**Description**: Test the behavior.\n\n**Verify**: Tests pass.\n');
   write('.prospec/changes/x/metadata.yaml', 'name: x\ncreated_at: "2026-09-05"\nstatus: implemented\nscale: full\nrelated_modules: []\n');

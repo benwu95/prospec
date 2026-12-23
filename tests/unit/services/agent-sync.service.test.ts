@@ -85,6 +85,27 @@ knowledge:
     expect(ctx.readme_max_lines).toBe(DEFAULT_KNOWLEDGE_TOKEN_BUDGET.readme_max_lines);
   });
 
+  it.each([
+    ['', true],
+    ['test_evidence:\n  exclude_knowledge: false\n', true],
+    ['test_evidence:\n  exclude_knowledge: false\n  reuse_full_run: false\n  reuse_after_merge: false\n', false],
+    ['test_evidence:\n  scope: change\n  base: refs/heads/main\n  reuse_full_run: false\n  reuse_after_merge: false\n', true],
+  ])('renders the resolved reuse assessment for %j into every skill context (REQ-TEMPLATES-284)', async (evidence, expected) => {
+    vol.fromJSON({ '/project/.prospec.yaml': `project:\n  name: test-project\nagents:\n  - claude\n${evidence}` });
+    const rt = vi.mocked(renderTemplate);
+    rt.mockClear();
+
+    await execute({ cwd: '/project' });
+
+    const contexts = rt.mock.calls.filter(([name]) => String(name).startsWith('skills/'))
+      .map(([, context]) => context as Record<string, unknown>);
+    expect(contexts.length).toBeGreaterThan(0);
+    for (const context of contexts) {
+      expect(context.test_reuse_assessment).toBe(expected);
+      expect(context).not.toHaveProperty('full_run_reuse');
+    }
+  });
+
   it('keeps the shipped skill/reference budgets at DEFAULT even when .prospec.yaml writes them', async () => {
     vol.fromJSON({
       '/project/.prospec.yaml': `project:

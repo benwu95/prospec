@@ -1250,10 +1250,19 @@ describe('test-provenance gate + --record-tests (REQ-SERVICES-068)', () => {
       expect(rec).toMatchObject({ recorded: true, exitCode: 0 });
     });
 
-    it('a scoped key removed while queued records nothing — never a full run labelled scoped', async () => {
-      initGitChange(); setCommands(0, 0);
+    it.each([
+      ['exclude_knowledge: false', 'no longer configured'],
+      [undefined, 'test command unavailable'],
+    ])('a scoped key removed while queued records nothing — never a full run labelled scoped (%s)', async (policy, refusal) => {
+      const configured = (scoped: boolean) => write('.prospec.yaml', [
+        'version: "1.0"', 'project:', '  name: t', 'paths:', '  base_dir: prospec',
+        'tech_stack:', '  language: typescript', `  test_command: ${NODE} -e process.exit(0)`,
+        ...(policy || scoped ? ['test_evidence:'] : []), ...(policy ? [`  ${policy}`] : []),
+        ...(scoped ? [`  scoped_command: ${NODE} scoped.cjs`] : []),
+      ].join('\n'));
+      initGitChange(); setCommands(0, 0); configured(true);
       const before = meta().test_provenance;
-      afterConfigRead.once = () => setTestCommand(0);
+      afterConfigRead.once = () => configured(false);
       const rec = await execute({ cwd: tmpDir, recordTests: true, scoped: true });
       expect(rec).toMatchObject({ recorded: false, tier: 'scoped', reason: expect.stringContaining('test_evidence.scoped_command') });
       expect(meta().test_attempt).toMatchObject({ outcome: 'unavailable', tier: 'scoped' });
@@ -1261,7 +1270,7 @@ describe('test-provenance gate + --record-tests (REQ-SERVICES-068)', () => {
       expect(meta().test_provenance).toEqual(before);
       // …and that attempt never buys review merge the no-command exemption (review R2-1).
       const review = await assessCurrentTestEvidence(tmpDir, 'c1', REVIEW_MERGE_TEST_EVIDENCE_POLICY);
-      expect(review.decision).toMatchObject({ verdict: 'refuse', reason: expect.stringContaining('no longer configured') });
+      expect(review.decision).toMatchObject({ verdict: 'refuse', reason: expect.stringContaining(refusal) });
     });
 
     it('a failing scoped run is a durable failure carrying its tier', async () => {

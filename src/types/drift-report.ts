@@ -479,8 +479,8 @@ export interface InputSnapshot {
 
 export interface TestInputState extends InputSnapshot {
   identity: TestEvidenceIdentity;
-  /** Captured from a config whose `test_evidence.reuse_full_run` is true (REQ-TYPES-121);
-   *  never part of `identity`, so recorded evidence is unchanged by the opt-in. */
+  /** Captured while full-run reuse resolves on (REQ-TYPES-121, REQ-LIB-124); never part of
+   *  `identity`, so recorded evidence is the same with it on or off. */
   fullRunReuse?: true;
 }
 

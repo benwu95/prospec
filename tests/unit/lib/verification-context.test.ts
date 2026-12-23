@@ -361,6 +361,7 @@ Spec text.
 
   it('accepts only full evidence: a current green scoped record is not reported as passed (REQ-LIB-118)', () => {
     setupRepo();
+    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'), 'test_evidence:\n  exclude_knowledge: false\n');
     setupChange('c-probe');
     const digest = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
     const record = (tier?: 'scoped') => ({
@@ -375,8 +376,10 @@ Spec text.
     expect(scoped.summary).toMatch(/scoped test run .* requires a full run/);
   });
 
-  it('carries the full-run reuse opt-in into the gate collector: a certified full run is summarized as reused (REQ-LIB-119)', () => {
+  it('carries resolved full-run reuse into the gate collector: a certified full run is summarized as reused unless reuse is off (REQ-LIB-119)', () => {
     setupRepo();
+    const configPath = path.join(tmpDir, '.prospec.yaml');
+    fs.appendFileSync(configPath, 'test_evidence:\n  exclude_knowledge: false\n  reuse_full_run: false\n');
     setupChange('c-probe');
     const digest = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
     const record = {
@@ -385,9 +388,9 @@ Spec text.
     };
     setupChange('c-reuse', record);
     expect(assessVerificationContext(tmpDir, 'c-reuse').context.test_attempt.summary).toBe('test run passed against current repository inputs');
-    // Opting in edits .prospec.yaml — a repository input — so commit it and re-record against the new digest.
-    fs.appendFileSync(path.join(tmpDir, '.prospec.yaml'), 'test_evidence:\n  reuse_full_run: true\n');
-    execFileSync('git', ['-C', tmpDir, 'commit', '-qam', 'opt in'], { stdio: 'ignore' });
+    // Dropping the key edits .prospec.yaml — a repository input — so commit it and re-record against the new digest.
+    fs.writeFileSync(configPath, fs.readFileSync(configPath, 'utf8').replace('  reuse_full_run: false\n', ''));
+    execFileSync('git', ['-C', tmpDir, 'commit', '-qam', 'reuse on'], { stdio: 'ignore' });
     const next = assessVerificationContext(tmpDir, 'c-probe').context.snapshot.digest;
     const swap = (o: Record<string, unknown>) => JSON.parse(JSON.stringify(o).replaceAll(digest, next));
     setupChange('c-reuse-on', { testAttempt: swap(record.testAttempt), testProvenance: swap(record.testProvenance) });

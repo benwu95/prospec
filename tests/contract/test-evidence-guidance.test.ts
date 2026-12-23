@@ -16,37 +16,52 @@ function section(content: string, heading: string): string {
   return result;
 }
 
+const STEP_0 = '### Step 0: Record the test run (before reading the report)';
+const SAFEGUARDS = /full verification context, Knowledge checks, document review and pre-merge CI/;
+
 function assertWorkflow(content: string): void {
-  const body = section(content, '### Step 0: Record the test run (before reading the report)');
+  const body = section(content, STEP_0);
   const [paths, execution] = body.split('**Execution and refresh**');
   expect(execution).toBeDefined();
-  const steps = [...paths!.matchAll(/^\d+\. \*\*([^*]+)\*\*([^]*?)(?=^\d+\. |$(?![^]))/gm)];
-  expect(steps.map(match => match[1])).toEqual(['Default', 'Opt-in assessment']);
-  expect(paths).toContain('Choose exactly one path');
-  expect(steps[0]![2]).toMatch(/Unless `test_evidence\.exclude_knowledge: true` or `test_evidence\.scope: change`, execute below/);
-  expect(steps[1]![2]).toMatch(/prospec check --json[^]*prospec-report\.json[^]*structural\.checks\[\][^]*subjects[^]*test_evidence\[<name>\]/);
-  expect(steps[1]![2]).toMatch(/only when[^]*enumerated[^]*certified/);
-  expect(steps[1]![2]).toMatch(/Otherwise execute below/);
-  expect(steps[1]![2]).toContain('skipped or exempt');
-  expect(steps[1]![2]).toMatch(/certified .+full-suite.+scope.+5\/5/);
-  expect(execution).toMatch(/full verification context, Knowledge checks, document review and pre-merge CI/);
+  expect(paths).toContain('Take this path');
+  const [lead, assessment] = paths!.split('**Assessment**');
+  expect(assessment).toBeDefined();
+  expect(lead).not.toContain('prospec check');
+  expect(assessment).toMatch(/prospec check --json[^]*prospec-report\.json[^]*structural\.checks\[\][^]*subjects[^]*test_evidence\[<name>\]/);
+  expect(assessment).toMatch(/only when[^]*enumerated[^]*certified/);
+  expect(assessment).toMatch(/Otherwise execute below/);
+  expect(assessment).toContain('skipped or exempt');
+  expect(assessment).toMatch(/certified .+full-suite.+scope.+5\/5/);
+  expect(execution).toMatch(SAFEGUARDS);
   expect(paths).not.toContain('--record-tests');
   expect(body.match(/prospec check --record-tests --change <name>/g)).toHaveLength(1);
-  expect(execution).toMatch(/For default or uncertified opt-in[^]*run `prospec check --record-tests --change <name>` once[^]*re-run `prospec check --json` and re-read/);
+  expect(execution).toMatch(/^ — Without certified reuse, run `prospec check --record-tests --change <name>` once[^]*re-run `prospec check --json` and re-read/);
   expect(execution).not.toMatch(/If certification is missing[^]*re-run/);
+}
 
+function assertDirectExecution(content: string): void {
+  const body = section(content, STEP_0);
+  const [paths, execution] = body.split('**Execution and refresh**');
+  expect(execution).toBeDefined();
+  expect(paths).toContain('Take this path');
+  expect(paths).not.toMatch(/prospec check|\*\*Assessment\*\*/);
+  expect(body).not.toMatch(/certified|test_evidence|Otherwise/);
+  expect(body.match(/prospec check --record-tests --change <name>/g)).toHaveLength(1);
+  expect(execution).toMatch(/^ — Run `prospec check --record-tests --change <name>` once, then \*\*re-run `prospec check --json` and re-read the report\*\*\. On busy nothing ran — re-run it before reading the report\./);
+  expect(execution).toMatch(SAFEGUARDS);
 }
 
 function assertMetadataIdentity(content: string): void {
-  const body = section(content, '### Opt-in test identity');
+  const body = section(content, '### Knowledge-exclusion test identity');
   const yaml = body.match(/```yaml\n([^]*?)\n```/);
   expect(yaml).not.toBeNull();
   expect(parse(yaml![1]!)).toEqual({ fingerprint_version: 'test-inputs-v1', scope: 'repository-inputs-without-knowledge-v1', test_policy: { version: 1, excluded_path: 'prospec/ai-knowledge' } });
   expect(body).toMatch(/test_attempt[^]*test_provenance/);
   expect(body).toMatch(/`test_evidence\.scope: change`[^]*`change-review-v1`[^]*`change-test-v1`[^]*`change-inputs-v1`[^]*`scope_digest`[^]*`test_policy: \{version: 2, scope_digest: <same digest>\}`/);
   expect([...body.matchAll(/`test_evidence\.([^`]+)`/g)].map(match => match[1])).toEqual([
-    'exclude_knowledge: true', 'scope: change',
+    'exclude_knowledge: false', 'scope: change',
   ]);
+  expect(body).toMatch(/^Unless `test_evidence\.exclude_knowledge: false`, repository scope gives/);
 }
 
 function assertReportExample(content: string): void {
@@ -64,9 +79,9 @@ function assertReportExample(content: string): void {
   expect(body).toMatch(/Missing\/skipped\/exempt\/unenumerated[^]*never certifies/);
 }
 
-describe('Opt-in test evidence guidance', () => {
-  it('renders ordered default, certified opt-in, and fallback paths after the entry gate', () => {
-    const text = renderTemplate('skills/prospec-verify.hbs', {});
+describe('Test evidence guidance', () => {
+  it('renders the assessment path with its fallback after the entry gate', () => {
+    const text = renderTemplate('skills/prospec-verify.hbs', { test_reuse_assessment: true });
     assertWorkflow(text);
     expect(text.indexOf('## Entry Gate')).toBeLessThan(text.indexOf('### Step 0:'));
     expect(text.indexOf('## Entry Gate')).toBeGreaterThanOrEqual(0);
@@ -74,18 +89,40 @@ describe('Opt-in test evidence guidance', () => {
     expect(missingCertification).not.toBe(text);
     expect(() => assertWorkflow(missingCertification)).toThrow();
     for (const [before, after] of [
-      [' or `test_evidence.scope: change`', ''],
       ['full-suite', 'partial'],
       ['full verification context, Knowledge checks', 'Knowledge checks'],
-      ['For default or uncertified opt-in', 'For uncertified opt-in'],
-      ['Choose exactly one path', 'Follow these steps'],
+      ['Without certified reuse, run', 'Run'],
+      ['Take this path', 'Follow these steps'],
       ['**re-run `prospec check --json` and re-read the report**', 'continue'],
-      ['execute below.', 'run `prospec check --record-tests --change <name>` and execute below.'],
+      ['Otherwise execute below.', 'Otherwise run `prospec check --record-tests --change <name>` and execute below.'],
     ]) {
       const mutant = text.replace(before!, after!);
       expect(mutant).not.toBe(text);
       expect(() => assertWorkflow(mutant)).toThrow();
     }
+  });
+
+  it('renders direct execution, with no assessment, where no reuse can be certified (REQ-TEMPLATES-284)', () => {
+    const text = renderTemplate('skills/prospec-verify.hbs', {});
+    assertDirectExecution(text);
+    expect(renderTemplate('skills/prospec-verify.hbs', { test_reuse_assessment: false })).toBe(text);
+    expect(() => assertDirectExecution(renderTemplate('skills/prospec-verify.hbs', { test_reuse_assessment: true }))).toThrow();
+    for (const [before, after] of [
+      ['**re-run `prospec check --json` and re-read the report**', 'continue'],
+      ['On busy nothing ran — re-run it before reading the report.', ''],
+      ['full verification context, Knowledge checks', 'Knowledge checks'],
+    ]) {
+      const mutant = text.replace(before!, after!);
+      expect(mutant).not.toBe(text);
+      expect(() => assertDirectExecution(mutant)).toThrow();
+    }
+  });
+
+  it('differs between the two paths only inside Step 0', () => {
+    const [assessed, direct] = [true, false].map(test_reuse_assessment =>
+      renderTemplate('skills/prospec-verify.hbs', { test_reuse_assessment }));
+    const withoutStep = (text: string) => text.replace(section(text, STEP_0), '');
+    expect(withoutStep(assessed!)).toBe(withoutStep(direct!));
   });
 
   it('ships disabled configuration and an explicit versioned metadata example', () => {
@@ -124,7 +161,7 @@ describe('Opt-in test evidence guidance', () => {
       expect(block).not.toBeNull();
       expect(parse(block![1]!.replace(/^# {3}|^ {2}# /gm, '  '))).toEqual({
         ...(template.startsWith('references/') ? { scoped_command: 'node --test test/unit', reuse_full_run: false } : {}),
-        exclude_knowledge: false, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'], reuse_after_merge: false,
+        exclude_knowledge: false, scope: 'change', base: 'refs/remotes/origin/main', dependencies: ['package.json'], reuse_after_merge: true,
       });
     };
     assertConfig(text);
@@ -133,23 +170,36 @@ describe('Opt-in test evidence guidance', () => {
     expect(() => assertConfig(mutant)).toThrow();
   });
 
+  it.each(['init/prospec.yaml.hbs', 'references/config-example.yaml.hbs'])('states the three defaults in the comments of %s (REQ-TEMPLATES-284)', template => {
+    const text = renderTemplate(template, { project_name: 'example', base_dir: 'prospec' });
+    const defaults = /Default scope is repository, where a Knowledge-only edit keeps recorded test evidence\.[^]*exclude_knowledge: false[^]*when tests read Knowledge[^]*reuses a certified\s+(?:# )?full run[^]*unless reuse_full_run is false[^]*--merged reuses evidence recorded while reuse_after_merge is not false\./;
+    const comments = text.split('\n').filter(line => line.startsWith('#')).join('\n');
+    expect(comments).toMatch(defaults);
+    for (const clause of ['where a Knowledge-only edit keeps recorded test evidence', 'unless reuse_full_run is false', 'while reuse_after_merge is not false']) {
+      const mutant = comments.replace(clause, '');
+      expect(mutant).not.toBe(comments);
+      expect(mutant).not.toMatch(defaults);
+    }
+  });
+
   it.each(['src/templates/init/status-lifecycle.md.hbs', 'prospec/ai-knowledge/_status-lifecycle.md'])('separates the three policies in %s', file => {
     const lifecycle = readFileSync(file, 'utf8');
     const gates = section(lifecycle, '## Gates (why some transitions are conditional)');
     expect(gates).not.toMatch(/whole-tree digest|sibling's code edit still stales/i);
     const body = section(lifecycle, '## Provenance audit scope');
     const assertScope = (text: string) => {
-      expect(text).toMatch(/Default[^]*`snapshot-v2`[^]*amend preserves evidence when scope and effective inputs remain provably unchanged/);
+      expect(text).toMatch(/Review evidence, and test evidence that keeps Knowledge, uses `snapshot-v2`[^]*amend preserves evidence when scope and effective inputs remain provably unchanged/);
       expect(text).toMatch(/Clean Git state proves no prior review[^]*revalidate/i);
-      expect(text).toMatch(/`test_evidence\.exclude_knowledge: true`[^]*review and verification-context snapshots still include Knowledge/);
+      expect(text).toMatch(/test evidence excludes Knowledge unless `test_evidence\.exclude_knowledge: false`[^]*review and verification-context snapshots still include Knowledge/);
+      expect(text).toMatch(/With Knowledge kept, verify cites[^]*unless `test_evidence\.reuse_full_run: false`\. Reuse covers only a certified full run of the\s+same change whose retained test inputs are unchanged\./);
       expect(text).toMatch(/`test_evidence\.scope: change`[^]*unique merge base[^]*shared working-tree diff[^]*`related_modules`[^]*`dependencies`[^]*undeclared inputs[^]*full verification context[^]*pre-merge CI/);
       expect([...text.matchAll(/`test_evidence\.([a-z_]+):/g)].map(match => match[1])).toEqual([
         'exclude_knowledge', 'reuse_full_run', 'scope', 'reuse_after_merge',
       ]);
-      expect(text).toMatch(/test_evidence\.reuse_after_merge: true[^]*before recording[^]*archive[^]*--merged <name>=<full-oid>[^]*independently[^]*ordinary/);
+      expect(text).toMatch(/unless `test_evidence\.reuse_after_merge: false` is set before recording[^]*archive[^]*--merged <name>=<full-oid>[^]*independently[^]*ordinary/);
     };
     assertScope(body);
-    for (const clause of ['scope and ', 'shared working-tree diff', 'full verification context', 'undeclared inputs', '--merged']) {
+    for (const clause of ['scope and ', 'shared working-tree diff', 'full verification context', 'undeclared inputs', '--merged', 'unless `test_evidence.exclude_knowledge: false`', 'retained test inputs']) {
       const mutant = body.replace(clause, '');
       expect(mutant).not.toBe(body);
       expect(() => assertScope(mutant)).toThrow();
@@ -184,7 +234,8 @@ describe('Opt-in test evidence guidance', () => {
     expect(mutant).not.toMatch(scope);
     expect(body).toContain('--record-tests');
     expect(body).toContain('CI');
-    expect(body).toMatch(/test_evidence\.reuse_after_merge: true[^]*--merged <name>=<full-oid>/);
+    expect(body).toMatch(/test_evidence\.reuse_after_merge: false`[^]*--merged <name>=<full-oid>/);
+    expect(body).toMatch(/`test_evidence\.exclude_knowledge`[^`]*`false`[^]*`test-inputs-v1`/);
     const named = text.split('- **`prospec archive <name...>')[1]?.split('\n- **')[0];
     expect(named).toMatch(/--merged <name>=<full-oid>[^]*prospec archive a b --dry-run --merged a=<oid-a> --merged b=<oid-b>[^]*prospec archive a b --merged a=<oid-a> --merged b=<oid-b>/);
   });

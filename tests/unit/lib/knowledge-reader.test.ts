@@ -220,7 +220,7 @@ describe('contained read is single-sourced (REQ-MCP-006 / REQ-LIB-014)', () => {
     // reader, not a drift source — the failure mode this budget guards ("an
     // unreadable file aborts the drift run") does not apply, and the gate's own
     // contract (REQ-LIB-080) requires an unreadable target record to refuse loudly
-    // rather than degrade into a no-command exemption. The sixth is the opt-in
+    // rather than degrade into a no-command exemption. The sixth is the Knowledge-exclusion
     // config-byte fence: validateTest catches it into a null test digest without
     // invalidating the independent full capture. test-input-snapshot exercises
     // both unreadable and missing ignored config bytes through that boundary.

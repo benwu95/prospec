@@ -63,8 +63,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-23T08:03:11.920Z
-    source_digest: source-v1:6d54afdc29b5e787ebcbabef3f5e8571db45b786113b2a3dab6c628c3d4f1374
+    last_verified: 2026-12-23T11:35:10.155Z
+    source_digest: source-v1:db071bd9d509ef0d9af0ae7af8081475af721b2a2771aa1426a4f27e75d6d61a
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the drift
@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-23T06:35:39.579Z
-    source_digest: source-v1:bab29c2b46214b998ad6f6e18371d44c2452048710ca118c2cb16d86d130da3f
+    last_verified: 2026-12-23T11:35:10.155Z
+    source_digest: source-v1:d41304997d35e8740f386283d266c3e620d51eeb0239ad682d8807289b7fbde9
   - name: services
     description: Commands — init / quickstart / upgrade, knowledge init + update,
       change story / plan / tasks / direction / log / status / scale / progress,
@@ -208,8 +208,8 @@ modules:
       - 漂移檢查
       - 真相層
     rationale: Isolates business logic from I/O layer, enables testability
-    last_verified: 2026-12-23T06:35:39.579Z
-    source_digest: source-v1:047edb8e945c39326c033b57c48d9f73ac4da23297c6c894a14b77ace069fe72
+    last_verified: 2026-12-23T11:35:10.155Z
+    source_digest: source-v1:d36f5536b11f1e572731bd86b507aab2d5cf857d62220a8258b7a31a83755874
   - name: cli
     description: Thin CLI entry — 20 top-level Commander commands + shared
       formatters for service results and evidence scopes. Keep logic in
@@ -310,11 +310,11 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-23T06:35:39.579Z
-    source_digest: source-v1:26f3e6a0e5e40cf6540979d5ce5e4c44a858608a521bc6f4475bfd54027a9396
+    last_verified: 2026-12-23T11:35:10.155Z
+    source_digest: source-v1:17f282174b105cadb6d5fdd65623b1c17d68539e2f863c94727bce4ab591ea7e
   - name: tests
-    description: 4-layer test suite — 400 files, 11,250 tests (unit 7838 + contract
-      2539 + integration 402 + e2e 471). Covers format, public docs, CLI probes,
+    description: 4-layer test suite — 401 files, 11,292 tests (unit 7866 + contract
+      2545 + integration 407 + e2e 474). Covers format, public docs, CLI probes,
       station commands, drift, scoped evidence, workflow gates, Lean replay, TLC
       models and in-memory MCP. Real worktrees test publication faults, origin
       isolation and bundle retention.
@@ -361,5 +361,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-23T08:21:55.935Z
-    source_digest: source-v1:fd8d77b678de93a4e2708119dec846204afe23fa203c10de37eafff10e8b3d92
+    last_verified: 2026-12-23T11:35:10.155Z
+    source_digest: source-v1:eca7f8a177e88f4dafcf9c2ee028faba6cac385ad2d03b407f75d6c6a6716a88

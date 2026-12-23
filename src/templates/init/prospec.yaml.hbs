@@ -33,18 +33,20 @@ tech_stack:
   # test_queue_lease_ms: 300000
 {{/if}}
 
-# Default scope is repository. Set exclude_knowledge only if tests never read Knowledge.
+# Default scope is repository, where a Knowledge-only edit keeps recorded test evidence.
+# Set exclude_knowledge: false when tests read Knowledge; verify then reuses a certified
+# full run with unchanged inputs and command unless reuse_full_run is false.
 # Alternatively, uncomment the change settings for both review and full-suite test evidence.
-# Keep exclude_knowledge false. Use a direct refs/heads/ or refs/remotes/ base and
+# Keep exclude_knowledge false or unset. Use a direct refs/heads/ or refs/remotes/ base and
 # list shared inputs as exact indexed files. Each target adds its declared modules
 # to the shared working-tree diff. Undeclared inputs can escape detection. Run full CI.
-# For named archive --merged, enable reuse_after_merge before recording evidence.
+# Named archive --merged reuses evidence recorded while reuse_after_merge is not false.
 # test_evidence:
 #   exclude_knowledge: false
 #   scope: change
 #   base: refs/remotes/origin/main
 #   dependencies: [package.json]
-#   reuse_after_merge: false
+#   reuse_after_merge: true
 
 paths:
   base_dir: {{base_dir}}

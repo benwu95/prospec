@@ -34,6 +34,23 @@ prospec-upgrade                 # 步驟 2：AI Agent 依盤點報告遷移格�
 > - **舊版檔案清理**：若從早於 1.0 的舊版 Prospec 升級，完成升級同步後可手動清理不再使用的舊版檔案與目錄：`GEMINI.md`、`.gemini/skills/`、`.codex/skills/`、`.github/copilot-instructions.md` 與 `.github/instructions/`。
 > - **設定檔版本與觸發詞**：`.prospec.yaml` 的 `version` 會記錄專案上次升級的版本。若要自行補齊翻譯，請將 `prospec agent triggers` 的輸出存成檔案，翻譯各欄位值後執行 `prospec agent triggers --write <file>`，再執行 `prospec agent sync`。
 
+## 升級至 2.15.0
+
+先更新執行檔，再執行 `prospec upgrade`。`test_evidence` 有三個預設值改變，新版執行檔會套用到所有未設定這些 key 的專案。
+
+**行為變更**　在 repository 模式下，除非 `exclude_knowledge` 設為 `false`，測試證據不再包含 Knowledge，只改 Knowledge 時不需要重新跑全套測試。若測試會讀取 Knowledge，請在記錄證據前於 `.prospec.yaml` 加入：
+
+```yaml
+test_evidence:
+  exclude_knowledge: false
+```
+
+採用此設定時，只要輸入與命令不變，verify 會引用本 change 已認證的全套結果；設定 `reuse_full_run: false` 則每次都重跑。在 change 模式下，除非 `reuse_after_merge` 設為 `false`，新紀錄會帶有具名封存使用 `--merged` 所需的資料。
+
+升級前記錄的測試證據需要重跑一次。只要 `.prospec.yaml` 有變動，既有證據就會過期，包括 `prospec upgrade` 寫入的版本號。在 repository 模式下未設定 `exclude_knowledge` 時，舊證據也會因不相容而被拒絕。請為每個進行中的 change 執行一次 `prospec check --record-tests --change <name>`。這些設定不改變實際執行的測試，也不取代 pre-merge CI。詳見[測試證據](../reference/configuration.zh-TW.md#測試證據)。
+
+升級後執行 `prospec status` 與 `prospec check --strict`。
+
 ## 升級至 2.14.1
 
 先將 CLI 升級至 2.14.1 以上，再執行 `prospec upgrade`。同步後的 Skills 會使用 `--from-backfill-draft` 在原目錄晉升已審閱的草稿。無須修改設定。

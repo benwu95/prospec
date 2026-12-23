@@ -28,9 +28,13 @@ const statusLines = [
   ''
 ];
 
+// The review digests, and the test digests of the two explicit rows, are the ones 2.14.1 writes
+// for these fixtures; only the unset row's test digest follows the default exclusion.
 it.each([
-  [false, '3b705d1a67bd593000f393bbb867562f29849c4868b7cbb086a54961cd390389',
-    '3b705d1a67bd593000f393bbb867562f29849c4868b7cbb086a54961cd390389'],
+  [undefined, '3b705d1a67bd593000f393bbb867562f29849c4868b7cbb086a54961cd390389',
+    '71ceb3bf0efaa7e86e48bec4c5ba5014ecbb7695323a0afbcdc4961f31401630'],
+  [false, 'e54fdb75b42f426c7e0a776d7510ca8e4c821d02a0c2805e58f3cceb4034fffd',
+    'e54fdb75b42f426c7e0a776d7510ca8e4c821d02a0c2805e58f3cceb4034fffd'],
   [true, 'f0b0540494f77fd82da783b7be5a1fe5efc26acf6336ecb747e38236306dd111',
     '14741972a043c954a4606fc1a2b545b4c84bd6c333779a7bf4d30757405fe949'],
 ] as const)('preserves 2.13 repository evidence and status, exclude Knowledge %s', async (knowledge, review, test) => {
@@ -43,7 +47,7 @@ it.each([
   }
   git('init', '-q', '-b', 'trunk');
   write('.prospec.yaml', 'version: "1.0"\nproject:\n  name: fixture\ntech_stack:\n  test_command: node suite.cjs\n' +
-    (knowledge ? 'test_evidence:\n  exclude_knowledge: true\n' : ''));
+    (knowledge === undefined ? '' : `test_evidence:\n  exclude_knowledge: ${knowledge}\n`));
   write('suite.cjs', "require('fs').appendFileSync('.prospec/runs','x')");
   write('prospec/CONSTITUTION.md', '# Constitution\n\n## Principles\n\n### [MUST] Tests\n\n**Description**: Test the behavior.\n\n**Verify**: Tests pass.\n');
   write(metadataFile, 'name: x\ncreated_at: "2026-09-05"\nstatus: implemented\nscale: full\nrelated_modules: []\n');
@@ -63,7 +67,7 @@ it.each([
   const meta = readChangeMetadata(path.join(cwd, metadataFile), 'x').metadata;
   expect(meta.review_provenance).toMatchObject({ fingerprint_version: 'snapshot-v2', scope: 'repository-inputs-v2', digest: review });
   expect(meta.test_provenance).toMatchObject({ digest: test,
-    scope: knowledge ? 'repository-inputs-without-knowledge-v1' : 'repository-inputs-v2' });
+    scope: knowledge === false ? 'repository-inputs-v2' : 'repository-inputs-without-knowledge-v1' });
   expect(meta.test_attempt).not.toHaveProperty('scope_digest');
   const output = execFileSync(process.execPath, [path.resolve('dist/cli/index.js'), 'status'], {
     cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: undefined },

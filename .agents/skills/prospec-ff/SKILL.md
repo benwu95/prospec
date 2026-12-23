@@ -23,7 +23,7 @@ Write each generated document in the language the Constitution's Language Policy
 
 Hand-executing a CLI-owned mutation is NEVER the fallback.
 
-Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
+Review, and tests keeping Knowledge, use `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits keep evidence if scope and inputs stay provably equal. Revalidate legacy records once.
 
 ## Startup Loading
 

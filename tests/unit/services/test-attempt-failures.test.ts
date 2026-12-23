@@ -140,7 +140,7 @@ it('migrates a legacy record only through a real successful invocation', async (
   await writeChangeMetadataDoc(path.join(root, '.prospec/changes/x/metadata.yaml'), doc, 'x');
   expect(await status()).toBe('fail'); await run();
   expect(runTestCommand).toHaveBeenCalledTimes(1); expect(await status()).toBe('pass');
-  expect(meta().test_provenance?.fingerprint_version).toBe('snapshot-v2');
+  expect(meta().test_provenance?.fingerprint_version).toBe('test-inputs-v1');
 });
 
 it('records running and passing attempts without breaking metadata aliases (F-265-7)', async () => {

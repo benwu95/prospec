@@ -37,12 +37,49 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe('test input projection', () => {
-  it('retains the full snapshot and default identity byte-for-byte', () => {
+  it('retains the full snapshot and repository-input identity byte-for-byte', () => {
     const original = computeChangeState(root);
-    for (const ctx of [undefined, context('kb', false)]) {
+    const identity = { fingerprintVersion: 'snapshot-v2', scope: 'repository-inputs-v2' };
+    const reuseOff = context('kb', false);
+    reuseOff.config.test_evidence!.reuse_full_run = false;
+    for (const [ctx, flag] of [[undefined, {}], [reuseOff, {}], [context('kb', false), { fullRunReuse: true }]] as const) {
       const captured = computeEvidenceStates(root, ctx);
       expect(captured.repository).toEqual(original);
-      expect(captured.test).toEqual({ ...original, identity: { fingerprintVersion: 'snapshot-v2', scope: 'repository-inputs-v2' } });
+      expect(captured.test).toEqual({ ...original, identity, ...flag });
+    }
+  });
+
+  it('applies the Knowledge exclusion when the key is omitted, exactly as when it is set', () => {
+    const omitted = context();
+    delete omitted.config.test_evidence;
+    const captured = computeEvidenceStates(root, omitted);
+    expect(captured.test).toEqual(computeEvidenceStates(root, context()).test);
+    expect(captured.test.identity.testPolicy).toEqual({ version: 1, excluded_path: 'kb/ai-knowledge' });
+    expect(captured.test).not.toHaveProperty('fullRunReuse');
+    put('kb/ai-knowledge/README.md', 'second');
+    expect(computeTestState(root, omitted).digest).toBe(captured.test.digest);
+    expect(computeChangeState(root).digest).not.toBe(captured.repository.digest);
+  });
+
+  // Review R1-1: the default exclusion must not refuse a state the repository-input policy records.
+  it.each([
+    ['a file', () => { put('pkg', 'file'); }],
+    ...(process.platform === 'win32' ? [] : [
+      ['a symlink to a file', () => { fs.symlinkSync('source.ts', path.join(root, 'pkg')); }] as [string, () => void],
+    ]),
+  ] as [string, () => void][])('omits members beneath a directory replaced by %s, like their deletion', (_name, replace) => {
+    put('pkg/a.ts', 'a'); put('pkg/deep/b.ts', 'b'); git('add', '.'); git('commit', '-qm', 'pkg');
+    fs.rmSync(path.join(root, 'pkg'), { recursive: true });
+    const omitted = context();
+    delete omitted.config.test_evidence;
+    const deleted = computeEvidenceStates(root, omitted);
+    expect(deleted.test.digest).toBeTruthy();
+    replace();
+    for (const ctx of [omitted, context()]) {
+      const captured = computeEvidenceStates(root, ctx);
+      expect(captured.test.reason).toBeUndefined();
+      expect(captured.test.digest).toBe(deleted.test.digest);
+      expect(captured.repository.digest).toBe(deleted.repository.digest);
     }
   });
 
@@ -155,6 +192,50 @@ describe('test input projection', () => {
     expect(captured.repository).toEqual(computeChangeState(root));
     expect(captured.test.digest).toBeNull();
     expect(captured.test.reason).toMatch(/descendant/i);
+  });
+
+  describe('the way out of a default exclusion that cannot be proven (REQ-TYPES-115)', () => {
+    const WAY_OUT = ' — set test_evidence.exclude_knowledge: false in .prospec.yaml to use the repository-input policy';
+    const omitted = (baseDir = 'kb') => {
+      const ctx = context(baseDir);
+      delete ctx.config.test_evidence;
+      return ctx;
+    };
+    const reasons = (arrange: () => void, baseDir?: string) => {
+      arrange();
+      const explicit = computeEvidenceStates(root, context(baseDir)).test;
+      const byDefault = computeEvidenceStates(root, omitted(baseDir)).test;
+      expect([explicit.digest, byDefault.digest]).toEqual([null, null]);
+      return { explicit: explicit.reason!, byDefault: byDefault.reason! };
+    };
+
+    it.each<[string, () => void, string?]>([
+      ['an unsafe root', () => {}, '..'],
+      ['a file where an ancestor directory belongs', () => { put('blocked', 'file'); }, 'blocked'],
+      ['a Git submodule inside Knowledge', () => {
+        fs.mkdirSync(path.join(root, 'vendor/ai-knowledge/module'), { recursive: true });
+        const head = git('rev-parse', 'HEAD').toString().trim();
+        git('update-index', '--add', '--cacheinfo', `160000,${head},vendor/ai-knowledge/module`);
+      }, 'vendor'],
+      ...(process.platform === 'win32' ? [] : [
+        ['a retained symlink into Knowledge', () => {
+          fs.symlinkSync('kb/ai-knowledge/README.md', path.join(root, 'alias')); git('add', 'alias');
+        }] as [string, () => void],
+        ['a symlink inside Knowledge', () => { fs.symlinkSync('README.md', path.join(root, 'kb/ai-knowledge/link')); }] as [string, () => void],
+      ]),
+    ])('names the repository-input policy after %s, and only when the key is omitted', (_name, arrange, baseDir) => {
+      const { explicit, byDefault } = reasons(arrange, baseDir);
+      expect(explicit).not.toContain('exclude_knowledge');
+      expect(byDefault).toBe(explicit + WAY_OUT);
+    });
+
+    it('keeps a reason that the exclusion did not cause unchanged', () => {
+      const ctx = omitted();
+      put('.prospec.yaml', 'changed');
+      const captured = computeEvidenceStates(root, ctx).test;
+      expect(captured.digest).toBeNull();
+      expect(captured.reason).toBe('Configuration changed during test input capture');
+    });
   });
 
   it.skipIf(process.platform === 'win32')('refuses a retained symlink into excluded Knowledge', () => {

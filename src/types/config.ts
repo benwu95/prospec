@@ -392,7 +392,7 @@ const TestEvidenceConfigSchema = z.object({
    *  Review merge accepts its green run; implemented and verify still require
    *  the full `tech_stack.test_command`. */
   scoped_command: z.string().trim().min(1, 'test_evidence.scoped_command must be a non-empty command').optional(),
-  /** Opt-in reuse of the same change's certified full run (REQ-TYPES-121): a passing
+  /** Reuse of the same change's certified full run (REQ-TYPES-121), on unless `false`: a passing
    *  gate attaches a full-run reuse payload, so verify may cite it instead of re-running. */
   reuse_full_run: z.boolean().optional(),
   reuse_after_merge: z.boolean().optional(),

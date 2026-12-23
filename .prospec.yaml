@@ -5,6 +5,7 @@ tech_stack:
   language: typescript
   package_manager: pnpm
 test_evidence:
+  exclude_knowledge: false
   reuse_full_run: true
 paths:
   base_dir: prospec

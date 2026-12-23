@@ -112,7 +112,7 @@ Which statuses `review-provenance`, `test-provenance` and `delta-spec-provenance
 | `archived` | No | unreachable rather than exempt: the bundle has left `.prospec/changes/`, so no collector enumerates it |
 | `abandoned` | No | terminal attempt retained separately from successful workflow provenance |
 
-Default review and test evidence uses `snapshot-v2` / `repository-inputs-v2`: working-tree content, mode and symlink
+Review evidence, and test evidence that keeps Knowledge, uses `snapshot-v2` / `repository-inputs-v2`: working-tree content, mode and symlink
 semantics of git index members. New files enter after `git add`; HEAD is diagnostic only. Knowledge/count/generated-asset
 sync lands at the implement exit, before final review → tests → verify. An equivalent commit or
 amend preserves evidence when scope and effective inputs remain provably unchanged.
@@ -120,10 +120,11 @@ Clean Git state proves no prior review. Revalidate changed inputs and legacy rec
 provable equal before/after inputs with exit 0. Verify/archive read current workflow facts and
 recheck their observations before writing; saved reports are display artifacts, never gate authority.
 
-Under repository scope, `test_evidence.exclude_knowledge: true` permits certified test reuse when
-tests never read Knowledge. The review and verification-context snapshots still include Knowledge.
-With all repository inputs included, `test_evidence.reuse_full_run: true` lets verify cite the
-same change's certified full run when inputs and command are unchanged.
+Under repository scope, test evidence excludes Knowledge unless `test_evidence.exclude_knowledge: false`,
+which projects whose tests read Knowledge set. The review and verification-context snapshots still include Knowledge.
+With Knowledge kept, verify cites the same change's certified full run when inputs and command are
+unchanged, unless `test_evidence.reuse_full_run: false`. Reuse covers only a certified full run of the
+same change whose retained test inputs are unchanged.
 
 Alternatively, `test_evidence.scope: change` requires a direct full branch or remote-tracking
 `base` ref and a unique merge base with HEAD. Review and tests cover the shared working-tree diff
@@ -133,8 +134,8 @@ without invalidating evidence. Ordinary checks require fresh validation when sco
 certified full-suite result permits reuse. Keep the full verification context current and
 run Knowledge checks, document review and independent pre-merge CI under every policy.
 
-Under change scope, set `test_evidence.reuse_after_merge: true` before recording evidence
-to allow named archive to compare the original nonempty diff after a Git merge.
+Under change scope, unless `test_evidence.reuse_after_merge: false` is set before recording evidence,
+named archive may compare the original nonempty diff after a Git merge.
 Pending discovery still uses ordinary checks. For a stale candidate, preview with
 `prospec archive <names...> --dry-run --merged <name>=<full-oid>` and keep the same mappings
 for execution. Resolve REQ overlaps first. The CLI checks review and full tests independently

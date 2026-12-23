@@ -119,8 +119,35 @@ function configPathTopologyIssue(baseDir: string, projectDir: string): string | 
   return null;
 }
 
+export interface TestEvidenceSettings {
+  scope: 'repository' | 'change';
+  /** `default` is the exclusion a repository-scope project gets without setting the key. */
+  knowledgeExclusion: 'off' | 'explicit' | 'default';
+  fullRunReuse: boolean;
+  mergeReuse: boolean;
+  /** Whether a passing gate can certify reuse, so verify assesses before it runs the tests. */
+  reuseAssessable: boolean;
+}
+
+/** The effective `test_evidence` settings (REQ-LIB-124) — the one reading of its three booleans. */
+export function resolveTestEvidenceSettings(config: ProspecConfig): TestEvidenceSettings {
+  const evidence = config.test_evidence;
+  const scope = evidence?.scope ?? 'repository';
+  const change = scope === 'change';
+  const knowledgeExclusion = evidence?.exclude_knowledge === true ? 'explicit'
+    : change || evidence?.exclude_knowledge === false ? 'off' : 'default';
+  const fullRunReuse = !change && knowledgeExclusion === 'off' && evidence?.reuse_full_run !== false;
+  return {
+    scope,
+    knowledgeExclusion,
+    fullRunReuse,
+    mergeReuse: change && evidence?.reuse_after_merge !== false,
+    reuseAssessable: change || knowledgeExclusion !== 'off' || fullRunReuse,
+  };
+}
+
 export function resolveTestEvidencePolicy(config: ProspecConfig, cwd: string): KnowledgeTestPolicy | undefined {
-  if (config.test_evidence?.exclude_knowledge !== true) return undefined;
+  if (resolveTestEvidenceSettings(config).knowledgeExclusion === 'off') return undefined;
   const root = fs.realpathSync.native(cwd);
   const target = resolveBasePaths(config, root).knowledgePath;
   const relative = path.relative(root, target);

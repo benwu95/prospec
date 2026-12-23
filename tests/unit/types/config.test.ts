@@ -292,6 +292,21 @@ describe('test evidence policy configuration', () => {
   it.each(['true', 1, null, [], {}])('rejects nonboolean exclusion %j', (exclude_knowledge) => {
     expect(ProspecConfigSchema.safeParse({ ...config, test_evidence: { exclude_knowledge } }).success).toBe(false);
   });
+
+  it('accepts change scope with the exclusion omitted or off and refuses it only when set', () => {
+    expect(parse(change).success).toBe(true);
+    expect(parse({ ...change, exclude_knowledge: false }).success).toBe(true);
+    const refused = parse({ ...change, exclude_knowledge: true });
+    expect(refused.error?.issues.map(issue => issue.path.join('.'))).toEqual(['test_evidence.exclude_knowledge']);
+  });
+
+  it.each(['reuse_full_run', 'reuse_after_merge'] as const)('accepts both booleans for %s and names the key otherwise', key => {
+    for (const value of [true, false]) expect(parse({ ...change, [key]: value }).data?.test_evidence?.[key]).toBe(value);
+    for (const value of ['false', 0, null]) {
+      expect(parse({ ...change, [key]: value }).error?.issues.map(issue => issue.path.join('.')))
+        .toEqual([`test_evidence.${key}`]);
+    }
+  });
 });
 
 describe('project-local artifact path rules', () => {

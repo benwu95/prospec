@@ -72,7 +72,7 @@ import type { TestEvidenceFacts } from '../types/station.js';
 import { readChangeMetadata } from './change-metadata.js';
 import { PrerequisiteError } from '../types/errors.js';
 import type { InputSnapshot, TestInputState, EvidenceStates, ChangeEvidenceStates, SourceInventory } from '../types/drift-report.js';
-import { resolveBasePaths, resolveTestEvidencePolicy } from './config.js';
+import { resolveBasePaths, resolveTestEvidencePolicy, resolveTestEvidenceSettings } from './config.js';
 import { nonDirectoryAncestor, type AncestorKind } from './fs-utils.js';
 import { AGENT_CONFIGS, SKILL_DEFINITIONS } from '../types/skill.js';
 import type { KnowledgeSizeBudget, KnowledgeSizeKind, ProspecConfig } from '../types/config.js';
@@ -414,7 +414,7 @@ export interface TestProvenanceChange {
 
 export interface TestProvenanceSource {
   current_identity?: TestEvidenceIdentity;
-  /** The test input state opted into full-run reuse (REQ-TYPES-121). */
+  /** The test input state allows full-run reuse (REQ-TYPES-121). */
   full_run_reuse?: true;
   current_command?: string | null;
   snapshot_reason?: string;
@@ -2864,10 +2864,14 @@ function validateExcludedTopology(root: string): void {
   }
 }
 
+const EXCLUSION_WAY_OUT = ' — set test_evidence.exclude_knowledge: false in .prospec.yaml to use the repository-input policy';
+
 /** Hash the working-tree content of the selected members. */
 export function computeEvidenceStates(cwd: string, context?: TestInputContext, membership: SnapshotMembership = 'index'): EvidenceStates {
-  const enabled = context?.config.test_evidence?.exclude_knowledge === true;
-  const change = context?.config.test_evidence?.scope === 'change' ? context : undefined;
+  // Without a configuration context there is nothing to resolve: no exclusion, no reuse.
+  const settings = context ? resolveTestEvidenceSettings(context.config) : undefined;
+  const enabled = settings !== undefined && settings.knowledgeExclusion !== 'off';
+  const change = settings?.scope === 'change' ? context : undefined;
   const fileDigests = new Map<string, string>();
   const links = new Map<string, LinkRoute>();
   let diff: ReturnType<typeof observeChangeDiff> | undefined;
@@ -2880,10 +2884,16 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
   let inventory: SourceInventory | undefined;
   const testHash = enabled ? createHash('sha256') : undefined;
   const describeError = (error: unknown): string => error instanceof Error ? error.message : String(error);
+  // A project that never set the key is told how to leave an exclusion it cannot prove (REQ-TYPES-115).
+  const blockExclusion = (reason: string): void => {
+    testReason ??= settings?.knowledgeExclusion === 'default' ? `${reason}${EXCLUSION_WAY_OUT}` : reason;
+  };
   const inputPath = (file: string): string => {
     try { return path.relative(cwd, realpathSync.native(path.resolve(cwd, file))).split(path.sep).join('/'); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') testReason ??= describeError(error);
+      // ENOTDIR: a file now stands where a parent directory was, so the member is absent too.
+      const { code } = error as NodeJS.ErrnoException;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') blockExclusion(describeError(error));
       return file;
     }
   };
@@ -2895,14 +2905,17 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
   const validatePolicy = (): void => {
     if (!context || !enabled) return;
     validateEvidenceConfig(cwd, context);
-    const current = resolveTestEvidencePolicy(context.config, cwd);
+    let current: KnowledgeTestPolicy | undefined;
+    try { current = resolveTestEvidencePolicy(context.config, cwd); }
+    catch (error) { return blockExclusion(describeError(error)); }
     if (policy !== undefined && JSON.stringify(current) !== JSON.stringify(policy)) {
       throw new Error('Knowledge exclusion changed during test input capture');
     }
     policy = current;
-    if (policy === undefined) throw new Error('Knowledge exclusion policy is unavailable');
+    if (policy === undefined) return blockExclusion('Knowledge exclusion policy is unavailable');
     identity = { ...identity, testPolicy: policy };
-    validateExcludedTopology(path.join(cwd, policy.excluded_path));
+    try { validateExcludedTopology(path.join(cwd, policy.excluded_path)); }
+    catch (error) { blockExclusion(describeError(error)); }
   };
   const validateTest = (validate: () => void): void => {
     try { validate(); } catch (error) { testReason ??= describeError(error); }
@@ -3046,7 +3059,7 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
           return linked === '' || policy!.excluded_path.startsWith(`${linked}/`);
         };
         if (enabled && (excluded(file) || excluded(path.relative(cwd, target).split(path.sep).join('/')) || (directory && policy !== undefined && holdsExclusion()))) {
-          testReason ??= `Symlink crosses Knowledge exclusion: ${file}`;
+          blockExclusion(`Symlink crosses Knowledge exclusion: ${file}`);
         }
         frame(readlinkSync(absolute, { encoding: 'buffer' }));
       } else regularFileFrames(frame, file, (stat.mode & 0o111) !== 0, readFileSync(absolute));
@@ -3080,7 +3093,7 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
         const projectWith = (paths: string[]) => projectChangeInputs(change, { ...observed, paths },
           modules, fileDigests, links, expandedLinks, repository.clean);
         project = projectWith(diff.paths);
-        if (change.config.test_evidence?.reuse_after_merge) {
+        if (settings?.mergeReuse) {
           const { head, tip, ancestor, paths } = observed;
           mergeBasis = { head, tip, ancestor, paths };
           replay = (name, related, original) => projectWith(byteSorted([...paths, ...original]))(name, related);
@@ -3090,12 +3103,12 @@ export function computeEvidenceStates(cwd: string, context?: TestInputContext, m
       return { repository, test: missing.test, forChange: project ?? (() => missing), inventory, mergeBasis, replay };
     }
     if (policy && gitlinkKeys.some((file) => excluded(file) || policy!.excluded_path.startsWith(`${inputPath(file)}/`))) {
-      testReason ??= 'Knowledge exclusion intersects a Git submodule';
+      blockExclusion('Knowledge exclusion intersects a Git submodule');
     }
     validateTest(validatePolicy);
-    // Full-run reuse rides the state, never the identity (REQ-TYPES-121), and only
-    // under the default identity: the Knowledge-exclusion identity has its own reuse.
-    const reuseFlag = !enabled && context?.config.test_evidence?.reuse_full_run === true ? { fullRunReuse: true as const } : {};
+    // Full-run reuse rides the state, never the identity (REQ-TYPES-121), and only under the
+    // repository-input identity: the Knowledge-exclusion identity has its own reuse.
+    const reuseFlag = settings?.fullRunReuse ? { fullRunReuse: true as const } : {};
     const test: TestInputState = testReason !== undefined
       ? { digest: null, clean: repository.clean, identity, reason: testReason }
       : { ...repository, digest: testHash ? testHash.digest('hex') : repository.digest, identity, ...reuseFlag };
