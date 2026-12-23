@@ -49,11 +49,13 @@ export function startupLoadingSection(raw: string, fail: (message: string) => ne
  *
  * **Known bound of this guard** — detection keys on the literal `**MANDATORY**` marker
  * appearing on the SAME line as the citation. A mandatory load declared any other way
- * is NOT counted, and the shipped instructions contain one such case today:
- * `prospec-verify`'s `> **SCALE: BACKFILL MANDATORY ROUTING**` block requires
+ * is NOT counted, and the shipped instructions contain two such cases today, both in
+ * `prospec-verify`: its `> **SCALE: BACKFILL MANDATORY ROUTING**` block requires
  * `references/verify-backfill.md` (~982 tokens) before Phase 1 when
- * `metadata.scale` is `backfill`, and neither the per-skill ledger nor the
- * `proven-backfill` closure includes it. So "quietly adding a mandatory load turns this
+ * `metadata.scale` is `backfill`, and its `> **Scale \`quick\`**` note requires
+ * `references/verify-quick.md` (~257 tokens) before Phase 1 when the scale is `quick`.
+ * Neither the per-skill ledger nor the `proven-backfill` / `quick` closures include
+ * them. So "quietly adding a mandatory load turns this
  * red" holds for the marker form only; a differently-phrased declaration passes
  * unmeasured until the phrasing is added here (round-3 T3-1, left as a stated limit
  * rather than an unbounded chase of every possible wording).

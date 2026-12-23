@@ -10,7 +10,7 @@
 | File | Purpose |
 |------|---------|
 | `commands/history.ts` / `formatters/history-output.ts` | Lazy paths/import dispatch, enriched help, sanitized human paths and per-entry JSON outcomes; partial import exits 1 while retaining successful entries |
-| `commands/change-abandon.ts` / `formatters/change-abandon-output.ts` | Lazy service dispatch, required reason/repeatable overturned leaves, JSON and sanitized local tracker summary |
+| `commands/change-abandon.ts` / `formatters/change-abandon-output.ts` | Lazy service dispatch, required reason/repeatable overturned leaves, JSON, tracker summary, `--help` order |
 | `index.ts` | Shebang entry only: imports `enable-compile-cache.js` → `setup-color.js` → `program.js`, then `void runProgram(process.argv)`; declares `GlobalOptions` (type-only import by the command layer, so the entry's run is never pulled into a consumer) |
 | `program.ts` | `createProgram()` registers all 20 top-level commands + async `preAction` hook: the config gate (resolves `.prospec.yaml` against the action's `--cwd`, else cwd), then — for every command but the top-level `print-template`/`config` (`GIT_EXEMPT_COMMANDS`, matched on the command under the root; Commander answers `help`/`--help` before the hook) — a lazily imported `services/git-prerequisite` work-tree check of the same target, followed by one lazy config-diagnostics service call for non-init/non-JSON actions; quickstart diagnoses an existing config and MCP uses the action target cwd; `runProgram(argv)` parses + dispatches errors (exit status on `process.exitCode`, never `process.exit`); registration imports no service (each loads lazily per action); `.version()` from `types/version`. Importable with NO side effects (no argv parse / no output on load) so the e2e suite drives it in-process |
 | `enable-compile-cache.ts` | Enables the Node module compile cache (guarded); MUST be the first import in `index.ts`, ahead of `setup-color` and `program` (touches no picocolors) |
@@ -60,7 +60,7 @@
 
 - Delegation formatters render the service assessment, sanitize every ref/reason, and distinguish allowed refs/stash prefixes from protected changes and unreadable facts. Receipt success and shared settlement output claim ticket-policy acceptance, never raw five-facet equality or actor attribution. Keep `change-delegate-output` and `delegation-settlement-output` wording aligned.
 
-- Abandon human output names the dedicated abandoned destination; its JSON preserves the `archiveDir` key with the same actual path and adds `preservedFileCount`. Normal output reports the captured count, unrestored work tree and human restoration decision using preservation/version control; quiet remains silent.
+- Abandon human output names the dedicated abandoned destination; its JSON preserves the `archiveDir` key with the same actual path and adds `preservedFileCount`. Normal output adds the captured count and restore-authorization line; failure the no-auto-unlock line. Escalation blocks print `handling_rules`.
 
 - History import JSON keeps the complete per-entry report on stdout even with exit 1; command-level errors, including `HistoryError` retained-path details, go to stderr. Quiet suppresses success text, never conflicts or failures.
 

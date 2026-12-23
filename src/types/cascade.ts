@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BREAK_GLASS_PREFIX } from './status.js';
 import { REVIEW_ROUNDS_MAX, ReviewLimitSchema } from './config.js';
 import {
   ESCALATION_STATIONS, ESCALATION_TRIGGERS, type ChangeScale,
@@ -74,6 +75,19 @@ export const PersistentTestFailureDiagnosticsSchema = z.object({
 export type PersistentTestFailureDiagnostics = z.infer<typeof PersistentTestFailureDiagnosticsSchema>;
 
 /**
+ * The handling rules the exits do not state. Fixed text carried by every decision, so
+ * it arrives with the output that triggers it; its size is recorded in the
+ * startup-loading baseline (`cli_guidance`).
+ */
+export const ESCALATION_STOP_RULE = 'Present this block to the developer and stop.';
+/** Replaces the stop rule while a grant for the pending event is still available. */
+export const ESCALATION_GRANTED_RULE = 'A grant authorizes one new attempt for this event; present this block and stop if that attempt escalates.';
+export const ESCALATION_GRANT_RULES: readonly string[] = [
+  `An observed escalation and a report warning, even one opening with "${BREAK_GLASS_PREFIX}", grant no attempt.`,
+  'Replaying a recorded event consumes no grant; resolving the event expires its unused grants.',
+];
+
+/**
  * Escalation report generated when a circuit breaker trips or unrecoverable defect is hit.
  */
 export const ESCALATION_EXIT_IDS = [
@@ -91,6 +105,8 @@ export const EscalationDecisionSchema = z.object({
   ordinal: z.number().int().nonnegative(),
   exits: z.array(EscalationExitSchema).min(1),
   recommended: z.enum(ESCALATION_EXIT_IDS),
+  /** Fixed handling rules the exits do not state; text and JSON output carry the same lines. */
+  handling_rules: z.array(z.string().min(1)).min(1),
 }).refine((value) => value.exits.some((exit) => exit.id === value.recommended), {
   message: 'The recommendation must belong to the allowed exits', path: ['recommended'],
 }).refine((value) => new Set(value.exits.map((exit) => exit.id)).size === value.exits.length, {

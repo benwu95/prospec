@@ -1,0 +1,3 @@
+### Exit Gate (Constitution)
+
+Verify the output against {{scope}}{{#unless full}} — not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only{{/unless}}. Grade RFC-2119 severity by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (grades stay PASS/WARN/FAIL); a free-text Constitution falls back to judgment-based grading. {{#if log}}Record each WARN/FAIL via `prospec change log --skill <station> --result WARN|FAIL --warning "<detail>"` — the CLI owns the `quality_log` serialization{{#if three_state}}; `result` stays the gate three-state, never a grade{{/if}}. Advisory — surface issues, do not hard-block.{{else}}{{#if @partial-block}}{{> @partial-block}}{{/if}}{{/if}}

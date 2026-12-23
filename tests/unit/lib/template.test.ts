@@ -178,6 +178,38 @@ describe('renderTemplate', () => {
     expect(out).toContain('Language Policy');
   });
 
+  it('registers the exit-gate partial: site scope, the shared grading sentence and each recording tail', () => {
+    vol.fromJSON(
+      { [path.join(TEMPLATES_ROOT, 'skills', '__uses_exit_gate.hbs')]: [
+        '{{> exit-gate scope="the **site** rule" log=true}}',
+        '## A',
+        '{{> exit-gate scope="the **site** rule" log=true three_state=true}}',
+        '## B',
+        '{{#> exit-gate scope="the Constitution" full=true}}Own tail.{{/exit-gate}}',
+        '## C',
+      ].join('\n') },
+      '/',
+    );
+    const [logged, threeState, own] = renderTemplate('skills/__uses_exit_gate.hbs', {})
+      .split(/^## [ABC]$/m).map((part) => part.trim());
+    for (const gate of [logged!, threeState!, own!]) {
+      expect(gate.startsWith('### Exit Gate (Constitution)\n\nVerify the output against the ')).toBe(true);
+      expect(gate).toContain('MUST→FAIL, SHOULD→WARN, MAY→informational');
+      expect(gate).toContain('a free-text Constitution falls back to judgment-based grading');
+    }
+    for (const gate of [logged!, threeState!]) {
+      expect(gate).toContain('**site** rule — not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only.');
+      expect(gate).toContain('`prospec change log --skill <station> --result WARN|FAIL --warning "<detail>"`');
+      expect(gate.endsWith('Advisory — surface issues, do not hard-block.')).toBe(true);
+    }
+    expect(logged).not.toContain('three-state');
+    expect(threeState).toContain('`result` stays the gate three-state, never a grade');
+    expect(own).toContain('against the Constitution. Grade');
+    expect(own).not.toContain('not the full Constitution');
+    expect(own!.endsWith('Own tail.')).toBe(true);
+    expect(own).not.toContain('prospec change log');
+  });
+
   it('reuses the cached builtin partial registration instead of re-reading the source file (L89 early return)', () => {
     const policyPath = path.join(TEMPLATES_ROOT, 'skills', '_language-policy.hbs');
     const policyBody = vol.readFileSync(policyPath, 'utf-8') as string;

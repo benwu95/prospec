@@ -5,7 +5,7 @@ import { planningVerdictToGateResult } from '../types/station.js';
 import { createHash } from 'node:crypto';
 import { PLANNING_VERDICTS, ESCALATION_STATIONS, ESCALATION_TRIGGERS, type QualityLogEntry, type VerifierConfirmation, type AcceptedAttempt, type GateResult, type ChangeScale, type PlanSignoffOption, type VerifyGrade, type EscalationHistory, type EscalationGrant, type EscalationRecord, type EscalationStation, type EscalationTrigger } from '../types/change.js';
 import { BREAK_GLASS_PREFIX } from '../types/status.js';
-import { REVIEW_LIMIT_GUIDANCE, type EscalationDecision, type EscalationExit, type EscalationFailureDetails, type EscalationReport, type PartialWriteOutcome } from '../types/cascade.js';
+import { ESCALATION_GRANT_RULES, ESCALATION_GRANTED_RULE, ESCALATION_STOP_RULE, REVIEW_LIMIT_GUIDANCE, type EscalationDecision, type EscalationExit, type EscalationFailureDetails, type EscalationReport, type PartialWriteOutcome } from '../types/cascade.js';
 
 const EXIT_DESCRIPTIONS: Record<EscalationExit['id'], EscalationExit> = {
   'revert-and-redesign': {
@@ -46,7 +46,8 @@ export interface EscalationAnchor {
 }
 
 /** One policy for status, accepted results and persistence failures. No I/O or counters. */
-export function escalationDecision(input: EscalationAnchor & { trigger: EscalationTrigger }): EscalationDecision {
+/** `granted` is the caller's fact: an applicable grant exists for this persisted event. */
+export function escalationDecision(input: EscalationAnchor & { trigger: EscalationTrigger }, granted = false): EscalationDecision {
   const redesign = input.trigger === 'oscillation' || input.trigger === 'fix_induced_threshold_exceeded';
   const recommended: EscalationExit['id'] = input.ordinal >= 2
     ? 're-scope' : redesign ? 'revert-and-redesign' : 'manual-intervention';
@@ -65,7 +66,7 @@ export function escalationDecision(input: EscalationAnchor & { trigger: Escalati
       description: `${EXIT_DESCRIPTIONS[id].description} ${TRIGGER_REMEDIES[input.trigger]}`,
     } : {}),
   }));
-  return { ...input, exits, recommended };
+  return { ...input, exits, recommended, handling_rules: [granted ? ESCALATION_GRANTED_RULE : ESCALATION_STOP_RULE, ...ESCALATION_GRANT_RULES] };
 }
 
 /** Keeps the legacy report contract while projecting its choices from the same decision. */
@@ -304,6 +305,16 @@ export function applicableGrant(history: EscalationHistory, station: EscalationS
   if (pending === null || pending.station !== station) return undefined;
   return [...history.grants].reverse().find((grant) => grant.event_id === pending.event_id &&
     grant.station === station && grant.grant_id !== null && !grant.legacy && !grant.expired && grant.consumed_by === null);
+}
+
+/** The decision for the pending event, stating whether one of its grants is still available. */
+export function pendingEscalationDecision(history: EscalationHistory): EscalationDecision | undefined {
+  const pending = history.pending;
+  if (pending === null) return undefined;
+  return escalationDecision(
+    { event_id: pending.event_id, station: pending.station, trigger: pending.trigger, ordinal: history.events.length },
+    applicableGrant(history, pending.station) !== undefined,
+  );
 }
 
 /** Admission is independent of tests/live-evidence gates, which each sink must still enforce. */

@@ -75,6 +75,10 @@ import { withoutFencedBlocks, hasUnclosedFence } from '../../src/lib/markdown-fe
 import { escapeYamlScalar, parseYaml } from '../../src/lib/yaml-utils.js';
 import { bootstrapProductSpec } from '../../src/services/archive.service.js';
 import { estimateTokens } from '../../src/lib/token-accounting.js';
+import { ABANDON_FAILURE_LINE, ESCALATION_RULE_LINES } from '../../src/cli/formatters/error-output.js';
+import { ESCALATION_GRANTED_RULE } from '../../src/types/cascade.js';
+import { ABANDON_RESTORE_LINE } from '../../src/cli/formatters/change-abandon-output.js';
+import { ABANDON_ORDER_HELP } from '../../src/cli/commands/change-abandon.js';
 import { DECLARED_NON_SHIPPED, mandatoryCitations, referenceOf, startupLoadingSection as sharedStartupLoadingSection } from '../helpers/mandatory-loads.js';
 
 const TEMPLATE_CONTEXT = {
@@ -4762,6 +4766,8 @@ describe('Startup Loading cache-stable prefix ordering (REQ-TEMPLATES-080/081)',
     reference_ceiling_tokens: number;
     references: Record<string, number>;
     skills: Record<string, { items: string[]; mandatory: number; mandatory_context_tokens: number }>;
+    paths: Record<string, { stations: string[]; mandatory_context_tokens: number }>;
+    cli_guidance: Record<string, number>;
   };
 
   /**
@@ -4881,8 +4887,26 @@ describe('Startup Loading cache-stable prefix ordering (REQ-TEMPLATES-080/081)',
   // serialize-test-runs: project-test-runner gains the queued full-suite section (REQ-TEMPLATES-276)
   // and verify's sentence on explicit --record-tests now covers a busy result (REQ-TEMPLATES-154); no
   // offsetting compaction. Reference total 48_276 → 48_379 and cumulative 86_591 → 86_609; anchors unchanged.
-  const REFERENCE_CEILING_ANCHOR = 52_315;
-  const CUMULATIVE_CEILING_ANCHOR = 91_150;
+  // lower-skill-context-cost (#536): the escalation guidance partial keeps one pointer and its standing
+  // rules (the operating rules now arrive with the CLI output that triggers them, recorded under the
+  // fixture's `cli_guidance`: 140 tokens, plus 27 for the granted-state rule line), the CLI probe partial is compressed, the seven Exit Gate copies
+  // are one partial, and verify drops narrative it stated twice. Cumulative measured 86_784 → 84_326;
+  // anchor LOWERED 91_150 → 84_326, earned, with no margin: the next rise must be argued in this comment.
+  // Reference total 52_292 → 52_376: the new `verify-quick` reference (+257) holds the quick-only blocks
+  // that left verify's body, and cascade-protocol and circuit-breaker shrank with the partial they include
+  // (−86, −87). Reference anchor 52_315 → 52_376: raised by 61 for that relocation, which took more out of
+  // verify's mandatory context (10_627 → 9_589) than it added here.
+  const REFERENCE_CEILING_ANCHOR = 52_376;
+  const CUMULATIVE_CEILING_ANCHOR = 84_326;
+  // lower-skill-context-cost (#536): one standard change runs eight stations, and the cumulative
+  // anchor above also counts the eight skills a change never loads — so a rise on the path could
+  // hide behind a cut elsewhere. This anchor bounds the path itself. Captured at 53_155;
+  // LOWERED to the measurement after the same change's cuts, 51_294, with no margin.
+  const STANDARD_PATH_CEILING_ANCHOR = 51_294;
+  const STANDARD_PATH_STATIONS = [
+    'prospec-new-story', 'prospec-plan', 'prospec-tasks', 'prospec-implement',
+    'prospec-knowledge-update', 'prospec-review', 'prospec-verify', 'prospec-archive',
+  ];
 
   const renderSkill = (name: string) => {
     const skill = SKILL_DEFINITIONS.find((s) => s.name === name)!;
@@ -5077,6 +5101,38 @@ describe('Startup Loading cache-stable prefix ordering (REQ-TEMPLATES-080/081)',
     expect(cumulative).toBeLessThanOrEqual(baseline.cumulative_ceiling_tokens);
     // Same reason as the reference ceiling: the bound lives outside the fixture.
     expect(baseline.cumulative_ceiling_tokens).toBeLessThanOrEqual(CUMULATIVE_CEILING_ANCHOR);
+  });
+
+  it('the standard change path matches its recorded total and stays under its anchor (REQ-TESTS-177)', () => {
+    expect(Object.keys(baseline.paths)).toEqual(['standard']);
+    const recorded = baseline.paths['standard']!;
+    // The station list is pinned here, not read from the fixture: dropping a station
+    // from the fixture row would otherwise lower the total it is checked against.
+    expect(recorded.stations).toEqual(STANDARD_PATH_STATIONS);
+    const measured = STANDARD_PATH_STATIONS
+      .reduce((sum, station) => sum + mandatoryContextTokens(station), 0);
+    const rowSum = STANDARD_PATH_STATIONS
+      .reduce((sum, station) => sum + baseline.skills[station]!.mandatory_context_tokens, 0);
+    // The anchor is checked first so a rise reports the path, the measured total and the
+    // anchor, rather than stopping at the row mismatch a rebaseline would silence.
+    expect(
+      measured <= STANDARD_PATH_CEILING_ANCHOR,
+      `standard change path: measured ${measured} tokens exceeds STANDARD_PATH_CEILING_ANCHOR ${STANDARD_PATH_CEILING_ANCHOR}`,
+    ).toBe(true);
+    expect(recorded.mandatory_context_tokens).toBe(rowSum);
+    expect(measured).toBe(recorded.mandatory_context_tokens);
+  });
+
+  it('instruction text moved from skills into CLI output keeps a recorded size (REQ-TESTS-177)', () => {
+    // Text that left the skills did not leave the books: each fixed block the CLI now
+    // prints has its own row, so growing one shows up in the fixture diff.
+    expect({
+      escalation_rule_lines: estimateTokens(ESCALATION_RULE_LINES.join('\n')),
+      escalation_granted_rule: estimateTokens(`  ${ESCALATION_GRANTED_RULE}`),
+      abandon_restore_line: estimateTokens(ABANDON_RESTORE_LINE),
+      abandon_failure_line: estimateTokens(ABANDON_FAILURE_LINE),
+      abandon_order_help: estimateTokens(ABANDON_ORDER_HELP),
+    }).toEqual(baseline.cli_guidance);
   });
 });
 
@@ -5878,10 +5934,14 @@ describe('scale adapter — verify kind-aware completion and quick reduction (RE
   });
 
   it('V2 reports not-applicable for quick and never PASS', () => {
-    const v2 = sectionOf(render(), '### Verification 2/5');
+    // The quick paragraph lives in the verify-quick reference (REQ-TEMPLATES-134); the
+    // skill keeps the rule itself as a NEVER item, which every scale loads.
+    const v2 = sectionOf(renderTemplate('skills/references/verify-quick.hbs', TEMPLATE_CONTEXT), '## Verification 2/5');
     expect(v2).toContain('`not-applicable`');
     expect(v2).toContain('NEVER as PASS');
     expect(v2).toContain('`prospec-archive` Entry Gate');
+    expect(sectionOf(render(), '## NEVER')).toMatch(/^- \*\*NEVER\*\* report a `not-applicable` dimension as PASS/m);
+    expect(sectionOf(render(), '### Verification 2/5')).not.toContain('`metadata.scale: quick`');
   });
 
   it('Entry Gate relaxes planning artifacts for quick only', () => {
@@ -7138,9 +7198,25 @@ describe('quick-scale-and-ceremony-cleanup — scale reduction + ceremony prunin
   it('verify gives quick a genuine scale-aware reduction, not just a relabel', () => {
     const v = render('prospec-verify');
     const startup = sectionOf(v, '## Startup Loading');
-    expect(startup).toContain('Scale-aware execution (`metadata.scale: quick`)');
-    expect(startup).toContain('genuinely lighter');
-    expect(v).toContain('Condensed report (`metadata.scale: quick`)');
+    // The branch's rules moved to the verify-quick reference (REQ-TEMPLATES-134): the skill
+    // routes a quick change there before Phase 1 and a standard change does not load them.
+    const routing = startup.split('\n').filter((line) => line.includes('references/verify-quick.md'));
+    expect(routing).toHaveLength(1);
+    expect(routing[0]).toMatch(/^> \*\*Scale `quick`\*\*: read \[`references\/verify-quick\.md`\]\(references\/verify-quick\.md\) before Phase 1/);
+    expect(startup.indexOf(routing[0]!)).toBeLessThan(startup.indexOf('SCALE: BACKFILL MANDATORY ROUTING'));
+    const quick = renderTemplate('skills/references/verify-quick.hbs', TEMPLATE_CONTEXT);
+    expect([...quick.matchAll(/^## (.+)$/gm)].map((match) => match[1]))
+      .toEqual(['Scale-aware execution', 'Verification 2/5', 'Condensed report']);
+    expect(quick).toContain('genuinely lighter');
+    const execution = sectionOf(quick, '## Scale-aware execution');
+    expect(execution).toMatch(/Skip Startup Loading items 3, 4 and 7/);
+    expect(execution).toMatch(/1\/5 tasks, 3\/5 Constitution, 4\/5 Knowledge and 5\/5 tests in full/);
+    const condensed = sectionOf(quick, '## Condensed report');
+    expect(condensed).toMatch(/single dimension table/);
+    expect(condensed).toContain('`2/5 — not-applicable` row');
+    for (const moved of ['genuinely lighter', 'Scale-aware execution', 'Condensed report', 'single dimension table']) {
+      expect(v, `still in the verify body: ${moved}`).not.toContain(moved);
+    }
   });
 
   it('verify has a single commit point — the checkpoint-commit escape hatch is gone (commit semantics unified)', () => {

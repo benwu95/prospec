@@ -5,6 +5,9 @@ import { resolveLogLevel } from '../log-level.js';
 import { formatChangeAbandonOutput } from '../formatters/change-abandon-output.js';
 import { handleError } from '../formatters/error-output.js';
 
+/** Fixed text: its size is recorded in the startup-loading baseline (`cli_guidance`). */
+export const ABANDON_ORDER_HELP = 'Order: save work, stage metadata, verify and publish, clean the source. A failure reports the paths it reached.';
+
 export function registerChangeAbandonCommand(program: Command): void {
   const change = program.commands.find((command) => command.name() === 'change');
   if (!change) return;
@@ -14,6 +17,7 @@ export function registerChangeAbandonCommand(program: Command): void {
     .requiredOption('--reason <text>', 'Why this attempt is ending')
     .option('--overturned <field>', 'Existing scalar Premise leaf disproved by evidence (repeatable)', collect, [])
     .option('--json', 'Emit JSON; failures go to stderr with exit status 1')
+    .addHelpText('after', `\n${ABANDON_ORDER_HELP}`)
     .action(async (name: string, options: { reason: string; overturned: string[]; json?: boolean }) => {
       const global = program.opts<GlobalOptions>();
       try {

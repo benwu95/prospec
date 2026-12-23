@@ -12,19 +12,13 @@ Announce the actual path (normally an independent fresh reviewer) and scope (def
 
 ## CLI Prerequisite (required)
 
-> The prospec CLI is a required file for this skill — its deterministic steps call `prospec`
-> commands. Probe BEFORE any other step; there is no manual fallback.
+> This skill's deterministic steps call `prospec`. Probe BEFORE any other step; there is no manual fallback.
 
-1. Run `prospec --version` (Bash).
-2. **Command not found / not executable** → STOP. Ask the user to install the prospec standalone
-   executable — the one-click installer script from the project README (macOS/Linux `install.sh`,
-   Windows `install.ps1`) or a release binary from GitHub Releases; prospec is NOT published to
-   npm. Then re-run this skill.
-3. **Version older than 2.14.1** → STOP. Report the installed vs required version
-   and ask the user to upgrade, then re-run this skill.
+1. Run `prospec --version`.
+2. **Not found / not executable** → STOP. Ask the user to install the standalone executable — the README's installer script (`install.sh`, Windows `install.ps1`) or a GitHub Releases binary; prospec is NOT on npm — then re-run this skill.
+3. **Older than 2.14.1** → STOP. Report the installed vs required version, ask the user to upgrade, then re-run this skill.
 
-Hand-executing a CLI-owned mutation is NEVER the fallback — that re-introduces the
-nondeterministic serialization this contract exists to remove.
+Hand-executing a CLI-owned mutation is NEVER the fallback.
 
 Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
 
@@ -128,15 +122,14 @@ Later input edits stale `review-provenance` and require a fresh review.
 
 ## Escalation Decision (CLI-Owned)
 
-- Present CLI trigger/lifetime ordinal/exits/recommendation; stop.
-- Only human `Manual override: <reason>` composed WARN grants one event/station attempt; observations/report warnings grant none. Replay consumes none; resolution expires grants; tests independent.
-- Re-scope keeps amendment gates/status, no unlock. PASS retains history/prose/fences.
+On `ESCALATE_TO_HUMAN`, present the CLI block — it carries the exits and handling rules — and stop.
+
+- Only the human's `Manual override: <reason>` grants an attempt; never self-authorize.
+- PASS retains override history, prose and fences.
 
 ### Abandon an attempt
 
-`prospec change abandon <name> --reason <text>` → `archiveDir` (main worktree `.prospec/abandoned/`). `--overturned`: disproved leaves. Save work → stage metadata → verify/publish → clean source; inspect partial paths; no auto-unlock.
-
-Report preservedFileCount: manifest entries, not gitlink pins; worktree not restored. Human decides keep/restore via preservation/version control. Restore requires explicit authorization; reuse prior decision.
+When the human abandons: `prospec change abandon <name> --reason <text>` (`--help` gives the order). Relay its output and use the paths it reports. Never restore abandoned work without the human's authorization.
 
 ## Output Contract
 
@@ -158,7 +151,7 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 
 ### Exit Gate (Constitution)
 
-Verify the output against this skill's **site-specific** Constitution rule (**dependency-direction/layering** — the spec-architecture lens's concern), not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only. When the rule carries RFC-2119 severity, grade by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (the grade vocabulary stays PASS/WARN/FAIL). A free-text Constitution falls back to judgment-based grading. For each accepted merge round, close the round with a `prospec-review` entry in `quality_log` per Review Provenance. Only after the clean baseline suggest `prospec-verify`.
+Verify the output against this skill's **site-specific** Constitution rule (**dependency-direction/layering** — the spec-architecture lens's concern) — not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only. Grade RFC-2119 severity by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (grades stay PASS/WARN/FAIL); a free-text Constitution falls back to judgment-based grading. For each accepted merge round, close the round with a `prospec-review` entry in `quality_log` per Review Provenance. Only after the clean baseline suggest `prospec-verify`.
 
 ## NEVER
 
@@ -179,7 +172,7 @@ Verify the output against this skill's **site-specific** Constitution rule (**de
 
 | Scenario | Action |
 |----------|--------|
-| metadata status is BEFORE `implemented` (`story`/`plan`/`tasks` — implementation unfinished) | Stop; point to `prospec-implement` to finish tasks first. A status at or past `implemented` — `verified` included — is NOT this scenario: the Entry Gate item is a floor |
+| metadata status is BEFORE `implemented` (`story`/`plan`/`tasks`) | Stop; point to `prospec-implement` to finish tasks first. `implemented` or later — `verified` included — is NOT this scenario: the Entry Gate item is a floor |
 | No change diff vs branch base | Report no diff and check scope before proceeding. Never bypass the evidence gate |
 | Sub-agent spawn fails at runtime | Use the runtime fallback in Harness Degradation subject to the delegation protocol. Never skip |
 | Fix repeatedly turns tests red | Roll back, leave the finding unresolved, escalate to the human |

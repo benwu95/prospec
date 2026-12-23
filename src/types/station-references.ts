@@ -643,6 +643,7 @@ export const STATION_REFERENCES: Readonly<Record<string, StationReferenceEntry>>
   'prospec-verify': {
     files: [
       { templateName: 'verify-backfill.hbs', outputName: 'verify-backfill.md', title: 'Backfill Verification Reference' },
+      { templateName: 'verify-quick.hbs', outputName: 'verify-quick.md', title: 'Quick Verification Reference' },
       { templateName: 'debug-recovery-format.hbs', outputName: 'debug-recovery-format.md', title: 'Debug & Recovery Triage Reference' },
       { templateName: 'drift-report-format.hbs', outputName: 'drift-report-format.md', title: 'Drift Report (prospec-report.json) Format' },
       // Shared with prospec-review deliberately: both stations delegate to a
@@ -660,6 +661,18 @@ export const STATION_REFERENCES: Readonly<Record<string, StationReferenceEntry>>
         target: { kind: 'reference', reference: 'drift-report-format.md' },
         purpose: 'where each machine verdict lives in prospec-report.json',
         loading: 'startup-dynamic',
+      },
+      {
+        // The quick branch's rules live in the reference so a standard change does not
+        // load them; like backfill, the read is declared by a routing blockquote.
+        id: 'startup-verify-quick',
+        phase: 'Startup Loading',
+        site: 'Startup Loading',
+        target: { kind: 'reference', reference: 'verify-quick.md' },
+        purpose: 'the lighter route a quick change verifies under',
+        loading: 'startup-conditional',
+        scales: ['quick'],
+        conditionHint: 'metadata.scale is quick — read it before Phase 1',
       },
       {
         // Required before Phase 1 under backfill, but declared by a routing

@@ -18,19 +18,13 @@ When triggered, briefly describe:
 Write each generated document in the language the Constitution's Language Policy rule assigns to **its path** — change artifacts and their archived summaries in the project's artifact language, the trust zone (Knowledge base, Feature Specs, index) in English. One skill run may write both. Free text you pass the CLI that lands in a change artifact follows the artifact language too, leaving its paths, commands, enum values and the fixed prefixes the CLI matches untranslated. Keep code, identifiers, technical terms, and git commit messages in English.
 ## CLI Prerequisite (required)
 
-> The prospec CLI is a required file for this skill — its deterministic steps call `prospec`
-> commands. Probe BEFORE any other step; there is no manual fallback.
+> This skill's deterministic steps call `prospec`. Probe BEFORE any other step; there is no manual fallback.
 
-1. Run `prospec --version` (Bash).
-2. **Command not found / not executable** → STOP. Ask the user to install the prospec standalone
-   executable — the one-click installer script from the project README (macOS/Linux `install.sh`,
-   Windows `install.ps1`) or a release binary from GitHub Releases; prospec is NOT published to
-   npm. Then re-run this skill.
-3. **Version older than 2.14.1** → STOP. Report the installed vs required version
-   and ask the user to upgrade, then re-run this skill.
+1. Run `prospec --version`.
+2. **Not found / not executable** → STOP. Ask the user to install the standalone executable — the README's installer script (`install.sh`, Windows `install.ps1`) or a GitHub Releases binary; prospec is NOT on npm — then re-run this skill.
+3. **Older than 2.14.1** → STOP. Report the installed vs required version, ask the user to upgrade, then re-run this skill.
 
-Hand-executing a CLI-owned mutation is NEVER the fallback — that re-introduces the
-nondeterministic serialization this contract exists to remove.
+Hand-executing a CLI-owned mutation is NEVER the fallback.
 
 ## Startup Loading
 
@@ -118,7 +112,7 @@ Emit one line: `Met N/M | Unmet: <items> | Overall: PASS|WARN|FAIL | Next: <one-
 
 ### Exit Gate (Constitution)
 
-Verify the output against this skill's **site-specific** rule (**promotion-approval discipline** — nothing reaches the team playbook or Constitution without explicit human approval), not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only. When a rule carries RFC-2119 severity, grade by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (the grade vocabulary stays PASS/WARN/FAIL). A free-text Constitution falls back to judgment-based grading. Record any WARN/FAIL (e.g. a promotion blocked, an unresolved conflict) to the change's `metadata.yaml` `quality_log` (`skill: prospec-learn` / `date` / `result` / `warnings`). Advisory — surface issues, do not hard-block.
+Verify the output against this skill's **site-specific** rule (**promotion-approval discipline** — nothing reaches the team playbook or Constitution without explicit human approval) — not the full Constitution; the every-principle audit is `prospec-verify` V3/5 only. Grade RFC-2119 severity by weight — MUST→FAIL, SHOULD→WARN, MAY→informational (grades stay PASS/WARN/FAIL); a free-text Constitution falls back to judgment-based grading. Record any WARN/FAIL (e.g. a promotion blocked, an unresolved conflict) to the change's `metadata.yaml` `quality_log` (`skill: prospec-learn` / `date` / `result` / `warnings`). Advisory — surface issues, do not hard-block.
 
 ## NEVER
 

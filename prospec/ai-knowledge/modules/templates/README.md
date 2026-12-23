@@ -1,6 +1,6 @@
 # Template Library
 
-> Handlebars template library — 78 `.hbs` files across skills, references, agent-configs, change, init/knowledge.
+> Handlebars template library — 80 `.hbs` files across skills, references, agent-configs, change, init/knowledge.
 <!-- prospec:module-readme-format 2026-09-01 -->
 
 <!-- prospec:auto-start -->
@@ -53,7 +53,7 @@
 
 - `_premise.hbs` is the shared pending proposal mapping. Proposal-format owns the contract; new-story/ff ground confirmed Why in traceable evidence, and explore hands missing evidence to new-story in the same context to update the same proposal, keeping status/scenarios. `source` remains the original origin after verification. Interactive prompts ask only for missing decisions, reusing supplied name, scale and tracker inputs.
 
-- `_escalation-guidance.hbs` is the shared CLI-owned escalation instruction for plan/tasks/review/verify/ff/archive and the cascade-protocol/circuit-breaker references. Its abandon section reports the manifest count and unrestored work tree, presents the human restoration choice and requires explicit authorization, reusing a prior decision. A report warning never authorizes a retry; only an explicit human reason can grant one event/station attempt. Keep the rubric, cascade and metadata descriptions aligned.
+- `_escalation-guidance.hbs` is the shared CLI-owned escalation instruction for plan/tasks/review/verify/ff/archive and the cascade-protocol/circuit-breaker references. It keeps a pointer to the CLI block plus the standing rules (human-only grant, no self-authorization, no unauthorized restore); operating rules arrive in the CLI's escalation and abandon output. `_exit-gate.hbs` is the one Exit Gate text for seven skills (`scope`, `log`, `three_state`, `full`, or a block tail).
 
 - Stage new inputs before Knowledge stamps and evidence. Tracked edits need no staging. Follow `agent-configs/entry.md.hbs`. Implement and promote-backfill sync Knowledge, counts and generated assets before recording tests. Gate scoped command guidance on `{{#if scoped_test_command}}` and full-run reuse guidance on `{{#if full_run_reuse}}`. Verify Step 0 may reuse certified, target-enumerated full `test_evidence` under Knowledge exclusion, `reuse_full_run` or change scope. Keep full context checks, V4 scoped Knowledge grading and pre-merge CI. Reassess after stamping. Explicit record-tests always executes when runnable. Align lifecycle, cascade and backfill guidance with S/A stamp checks.
 - Keep implement and review on CLI test gates and `project-test-runner` queues. Use `reviewLimits` defaults and `review-format` for focused eligibility and failure metrics. Review, ff and cascade stop at the first clean full or focused round after gates. Fix all open minors in a required batch. Merge records counts, `change log` closes and audits. Only clean review stamps the baseline. Implement routes overturned scope to `scope-change`.

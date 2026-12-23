@@ -93,8 +93,13 @@ const CEILING_ANCHORS: Record<string, number> = {
   // continue-context-by-request-scope: the Next-Step Handoff's request-scope clause (+24 chars, +6 tokens in each
   // including skill; non-advance and terminal text frozen). Measured standard-ui 16_411 → 16_429; ceiling raised,
   // not earned: 16_426 → 16_429. Other routes stay within their bounds.
-  quick: 16_575, 'standard-ui': 16_429, 'proven-backfill': 23_826, 'equivalent-commit': 12_794,
-  'reverify-c': 15_678, 'missing-receipt': 6_807, 'stale-delta': 13_232, 'multi-change': 12_794,
+  // lower-skill-context-cost (#536): the escalation guidance and CLI probe partials shrank, the seven
+  // Exit Gate copies became one partial and verify lost its duplicated narrative and quick-only blocks.
+  // Every route LOWERED to its measurement, earned: quick 16_575 → 15_894, standard-ui 16_429 →
+  // 15_894, proven-backfill 23_826 → 22_344, equivalent-commit and multi-change 12_794 → 12_441,
+  // reverify-c 15_678 → 14_417, missing-receipt 6_807 → 6_346, stale-delta 13_232 → 12_742.
+  quick: 15_894, 'standard-ui': 15_894, 'proven-backfill': 22_344, 'equivalent-commit': 12_441,
+  'reverify-c': 14_417, 'missing-receipt': 6_346, 'stale-delta': 12_742, 'multi-change': 12_441,
 };
 
 describe('scenario mandatory context closure (REQ-TEMPLATES-081, REQ-TESTS-116)', () => {
