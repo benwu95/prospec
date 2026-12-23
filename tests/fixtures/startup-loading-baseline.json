@@ -163,7 +163,7 @@
         "{{constitution_path}}"
       ],
       "mandatory": 0,
-      "mandatory_context_tokens": 9589
+      "mandatory_context_tokens": 9553
     }
   },
   "paths": {
@@ -178,7 +178,7 @@
         "prospec-verify",
         "prospec-archive"
       ],
-      "mandatory_context_tokens": 51294
+      "mandatory_context_tokens": 51258
     }
   },
   "cli_guidance": {
@@ -198,20 +198,20 @@
     "delegated-evidence-format": 3305,
     "delegation-protocol": 2947,
     "delta-spec-format": 2061,
-    "drift-report-format": 2885,
+    "drift-report-format": 2887,
     "feature-boundary-criteria": 917,
     "feature-spec-format": 1206,
     "human-decision": 1679,
     "implementation-guide": 1021,
-    "metadata-format": 3950,
+    "metadata-format": 3951,
     "plan-format": 3048,
     "plan-verifier-rubric": 2835,
     "product-spec-format": 1189,
-    "project-test-runner": 916,
+    "project-test-runner": 903,
     "promotion-format": 1765,
     "proposal-format": 1214,
     "review-format": 2611,
-    "review-lenses-content": 3394,
+    "review-lenses-content": 3403,
     "scope-change": 891,
     "spec-graduation": 945,
     "tasks-format": 1467,

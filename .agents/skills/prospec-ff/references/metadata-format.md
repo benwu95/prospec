@@ -85,9 +85,9 @@ test_attempt:
 
 The CLI prewrites running. PASS requires provable equal before/after snapshots linked by attempt_id to the latest passed attempt. Nonzero test_provenance survives later unavailable/timeout/unprovable attempts. Review also carries fingerprint_version/scope. Revalidate legacy, unknown or changed identities. Reuse preserves records.
 
-### Opt-in test identity
+### Knowledge-exclusion test identity
 
-With `test_evidence.exclude_knowledge: true`, both `test_attempt` and `test_provenance` carry:
+Unless `test_evidence.exclude_knowledge: false`, repository scope gives `test_attempt` and `test_provenance`:
 
 ```yaml
 fingerprint_version: test-inputs-v1
@@ -97,7 +97,7 @@ test_policy:
   excluded_path: prospec/ai-knowledge
 ```
 
-This excludes the resolved project-relative Knowledge directory from tests alone.
+Only tests exclude this resolved project-relative path.
 
 With `test_evidence.scope: change`, review (`change-review-v1`) and tests (`change-test-v1`) use `change-inputs-v1` and `scope_digest`. Proven test captures add `test_policy: {version: 2, scope_digest: <same digest>}`. Running markers carry no digest.
 

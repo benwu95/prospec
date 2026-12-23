@@ -341,17 +341,21 @@ describe('change inputs', () => {
   });
 });
 
-it('exposes opted-in Git anchors separately from ordinary identities', () => {
+it('exposes Git anchors separately from ordinary identities unless merge reuse is off', () => {
   const head = git('rev-parse', 'HEAD');
   git('rm', 'shared');
   const ctx = context();
+  ctx.config.test_evidence!.reuse_after_merge = false;
   const ordinary = capture(ctx);
   expect(ordinary.mergeBasis).toBeUndefined();
+  expect(ordinary.replay).toBeUndefined();
+  delete ctx.config.test_evidence!.reuse_after_merge;
+  const withMergeBasis = capture(ctx);
   ctx.config.test_evidence!.reuse_after_merge = true;
-  const opted = capture(ctx);
-  expect(opted.mergeBasis).toEqual({ head, tip: head, ancestor: head, paths: ['shared'] });
-  expect(opted.forChange!('x', [])).toEqual(ordinary.forChange!('x', []));
-  expect(opted.replay!('x', [], ['src/a.ts'])).not.toEqual(opted.forChange!('x', []));
+  expect(capture(ctx).mergeBasis).toEqual(withMergeBasis.mergeBasis);
+  expect(withMergeBasis.mergeBasis).toEqual({ head, tip: head, ancestor: head, paths: ['shared'] });
+  expect(withMergeBasis.forChange!('x', [])).toEqual(ordinary.forChange!('x', []));
+  expect(withMergeBasis.replay!('x', [], ['src/a.ts'])).not.toEqual(withMergeBasis.forChange!('x', []));
 });
 
 it('shares projection and byte framing with historical members', () => {

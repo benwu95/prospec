@@ -20,7 +20,7 @@ const put = (file: string, content: string) => {
 };
 const read = (file: string) => readFileSync(path.join(cwd, file), 'utf8');
 const meta = '.prospec/changes/x/metadata.yaml';
-const policy = 'test_evidence: {scope: change, base: refs/heads/trunk, dependencies: [shared], reuse_after_merge: true}';
+const policy = 'test_evidence: {scope: change, base: refs/heads/trunk, dependencies: [shared]}';
 const target = (name = 'x') => ({ cwd, change: name, quiet: true });
 const commit = () => { git('add', '.'); git('commit', '-qm', 'fixture'); };
 const head = () => git('rev-parse', 'HEAD');
@@ -185,8 +185,10 @@ it('keeps independent blockers, missing proofs, scoped runs and failed attempts 
   expect(read(meta)).toBe(baseline);
 });
 
-it.each(['repository', 'change'])('does not expand %s policy without opt-in', async scope => {
-  put('.prospec.yaml', read('.prospec.yaml').replace(policy, scope === 'repository' ? '' : policy.replace(', reuse_after_merge: true', '')));
+it.each(['repository', 'change'])('carries no merge proof under %s scope with reuse off', async scope => {
+  const off = policy.replace('}', ', reuse_after_merge: false}');
+  expect(off).not.toBe(policy);
+  put('.prospec.yaml', read('.prospec.yaml').replace(policy, scope === 'repository' ? '' : off));
   await certify();
   expect(read(meta)).not.toContain('merge_proof');
   const oid = merge();
@@ -211,10 +213,11 @@ it('adjudicates named batch members separately', async () => {
   expect(actual.mergeDecisions?.y?.test.reused).toBe(true);
 });
 
-it('publishes distinct review and full test proofs alongside their accepted records', async () => {
+it.each(['', ', reuse_after_merge: true'])('publishes distinct review and full test proofs alongside their accepted records, key "%s"', async key => {
+  put('.prospec.yaml', read('.prospec.yaml').replace(policy, policy.replace('}', `${key}}`)));
   await certify();
   const record = parse(read(meta));
-  const proof = { version: 1, head: head(), tip: head(), ancestor: head(), paths: ['feature', 'old'] };
+  const proof = { version: 1, head: head(), tip: head(), ancestor: head(), paths: [...(key ? ['.prospec.yaml'] : []), 'feature', 'old'] };
   expect(record.review_provenance.merge_proof).toMatchObject(proof);
   expect(record.test_provenance.merge_proof).toMatchObject(proof);
   expect(record.review_provenance.merge_proof.binding).not.toBe(record.test_provenance.merge_proof.binding);

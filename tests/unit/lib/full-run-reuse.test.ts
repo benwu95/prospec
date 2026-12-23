@@ -16,8 +16,8 @@ import {
 import { formatTestEvidenceReuse, formatTestGateWarning } from '../../../src/cli/formatters/test-gate-output.js';
 
 // REQ-LIB-119 / REQ-TYPES-121 / REQ-CLI-068: a passing gate attaches the full-run
-// reuse payload only under the opt-in, only for a full run, only with the same
-// command — and every other decision is the decision without the key.
+// reuse payload only when the facts carry full-run reuse, only for a full run, only
+// with the same command — and every other decision is the decision without that fact.
 const passed = { id: 'a1', outcome: 'passed', command: 'pnpm test', exitCode: 0, beforeDigest: 'CUR', afterDigest: 'CUR', date: '2026-12-18' };
 const facts = (over: Partial<TestEvidenceFacts> = {}): TestEvidenceFacts => ({
   changeName: 'c1',
@@ -43,7 +43,7 @@ const without = (f: TestEvidenceFacts): TestEvidenceFacts => {
 };
 
 describe('full-run reuse (REQ-LIB-119)', () => {
-  it('attaches the full-run payload naming the original run when the opt-in, tier, date and command all hold', () => {
+  it('attaches the full-run payload naming the original run when the reuse fact, tier, date and command all hold', () => {
     const decision = evaluateChangeTestEvidence(facts());
     expect(decision).toEqual({
       verdict: 'pass',
@@ -60,7 +60,7 @@ describe('full-run reuse (REQ-LIB-119)', () => {
     expect(TestEvidenceReuseSchema.safeParse(decision.verdict === 'pass' && decision.reuse).success).toBe(true);
   });
 
-  it('without the opt-in every decision is the decision before the key existed', () => {
+  it('without the reuse fact every decision is the decision before the key existed', () => {
     expect(evaluateChangeTestEvidence(without(facts()))).toEqual({ verdict: 'pass', attemptId: 'a1' });
   });
 
@@ -94,7 +94,7 @@ describe('full-run reuse (REQ-LIB-119)', () => {
     ['a running attempt', { latestAttempt: { ...passed, id: 'a2', outcome: 'running', exitCode: undefined } }],
     ['an uncertified attempt (unlinked id)', { latestAttempt: { ...passed, id: 'a2' } }],
     ['a durable failure', { recordedExitCode: 1 }],
-  ])('refuses %s exactly as without the opt-in — no older PASS is revived', (_n, over) => {
+  ])('refuses %s exactly as without the reuse fact — no older PASS is revived', (_n, over) => {
     const decision = evaluateChangeTestEvidence(facts(over));
     expect(decision.verdict).toBe('refuse');
     expect(decision).toEqual(evaluateChangeTestEvidence(without(facts(over))));

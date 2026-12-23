@@ -878,7 +878,7 @@ quality_log:
         expect(initial.exitCode, initial.stderr).toBe(0);
         expect(initial.stdout).not.toContain('configured=');
         enableScope();
-        const labels = 'configured=change · review=repository-inputs-v2 · test=repository-inputs-v2';
+        const labels = 'configured=change · review=repository-inputs-v2 · test=repository-inputs-without-knowledge-v1';
         const status = await runCli(['status']);
         expect(status.stdout).toContain(labels);
         expect(status.stdout).not.toContain('Reused test evidence');

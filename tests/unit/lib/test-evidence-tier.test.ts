@@ -109,7 +109,7 @@ describe('evaluateChangeTestEvidence — tier policy (REQ-LIB-118)', () => {
     }
   });
 
-  it('an opt-in project gets the tier reason, not an identity mismatch (tier precedes identity)', () => {
+  it('a Knowledge-exclusion project gets the tier reason, not an identity mismatch (tier precedes identity)', () => {
     const policy = { version: 1, excluded_path: 'prospec/ai-knowledge' };
     const identity = { fingerprintVersion: TEST_FINGERPRINT_VERSION, scope: TEST_EVIDENCE_SCOPE, testPolicy: policy };
     const decision = evaluateChangeTestEvidence(scoped({

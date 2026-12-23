@@ -24,7 +24,7 @@ When triggered, briefly describe:
 
 Hand-executing a CLI-owned mutation is NEVER the fallback.
 
-Default evidence uses `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits preserve evidence when scope and effective inputs stay provably unchanged. Revalidate legacy records once.
+Review, and tests keeping Knowledge, use `snapshot-v2` / `repository-inputs-v2` with working-tree content of git index members. Staging and commits keep evidence if scope and inputs stay provably equal. Revalidate legacy records once.
 
 ## Startup Loading
 
@@ -104,12 +104,11 @@ Read each gate command's whole output before the next step — circuit-breaker, 
 
 Stage intended new files with `git add`; tracked edits need no staging.
 
-Choose exactly one path **after the Entry Gate** and final Knowledge/count/generated-asset sync:
+Take this path **after the Entry Gate** and final Knowledge/count/generated-asset sync:
 
-1. **Default** — Unless `test_evidence.exclude_knowledge: true`, `test_evidence.reuse_full_run: true` or `test_evidence.scope: change`, execute below.
-2. **Opt-in assessment** — Run `prospec check --json`; read fresh `prospec-report.json`, not stdout. Find `test-provenance` in `structural.checks[]`: omit execution only when the target is enumerated in `subjects` and has certified `test_evidence[<name>]` for the compatible full-suite run. Otherwise execute below. Missing, incompatible, skipped or exempt evidence never qualifies. Report the scope and original ID/date/command/exit code/policy/reason in 5/5 without rewriting records.
+**Assessment** — Run `prospec check --json`; read fresh `prospec-report.json`, not stdout. Find `test-provenance` in `structural.checks[]`: omit execution only when the target is enumerated in `subjects` and has certified `test_evidence[<name>]` for the compatible full-suite run. Otherwise execute below. Missing, incompatible, skipped or exempt evidence never qualifies. Report the scope and original ID/date/command/exit code/policy/reason in 5/5 without rewriting records.
 
-**Execution and refresh** — For default or uncertified opt-in, run `prospec check --record-tests --change <name>` once, then **re-run `prospec check --json` and re-read the report**. Certified reuse keeps the fresh assessment report. Explicit `--record-tests` never reuses certified evidence; on busy nothing ran — re-run it before reading the report.
+**Execution and refresh** — Without certified reuse, run `prospec check --record-tests --change <name>` once, then **re-run `prospec check --json` and re-read the report**. Certified reuse keeps the fresh assessment report. Explicit `--record-tests` never reuses certified evidence; on busy nothing ran — re-run it before reading the report.
 
 Keep the configured review scope, full verification context, Knowledge checks, document review and pre-merge CI.
 

@@ -360,7 +360,9 @@ describe('assessCurrentTestEvidence — narrow target assessment with live reche
     'name: x\ncreated_at: today\nstatus: tasks\nscale: full\n' +
     `test_provenance:\n  fingerprint_version: snapshot-v2\n  scope: repository-inputs-v2\n  attempt_id: a1\n  command: node -e 0\n  exit_code: 0\n  digest: ${digest}\n  date: "2026-09-01"\n` +
     `test_attempt:\n  id: a1\n  outcome: passed\n  command: node -e 0\n  exit_code: 0\n  before_digest: ${digest}\n  after_digest: ${digest}\n`;
-  const withCommand = `version: "1.0"\nproject:\n  name: t\ntech_stack:\n  test_command: ${process.execPath} -e 0\n`;
+  // The fixtures record under the repository-input identity with no reuse payload, so both are explicit.
+  const withCommand = `version: "1.0"\nproject:\n  name: t\ntech_stack:\n  test_command: ${process.execPath} -e 0\n`
+    + 'test_evidence:\n  exclude_knowledge: false\n  reuse_full_run: false\n';
 
   it('certifies fresh green from live facts, rechecks true, and never spawns the suite or the full collector set', async () => {
     write('.prospec.yaml', withCommand);
@@ -392,7 +394,7 @@ describe('assessCurrentTestEvidence — narrow target assessment with live reche
   });
 
   describe('scoped evidence (REQ-LIB-118)', () => {
-    const scopedConfig = withCommand + 'test_evidence:\n  scoped_command: node -e 2\n';
+    const scopedConfig = withCommand + '  scoped_command: node -e 2\n';
     const scopedMetadata = (digest: string) => freshMetadata(digest)
       .replace('test_provenance:\n', 'test_provenance:\n  tier: scoped\n')
       .replace('test_attempt:\n', 'test_attempt:\n  tier: scoped\n');
@@ -583,7 +585,7 @@ describe('Knowledge-excluded assessment scope', () => {
     }
   });
 
-  it('shares one Git inventory for opt-in full assessment', async () => {
+  it('shares one Git inventory for full assessment with Knowledge excluded', async () => {
     baseline();
     gitCalls.count = 0;
     await assessCurrentDrift(root);

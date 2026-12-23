@@ -7,7 +7,7 @@ const stations = [
   ['implement', '### Phase 6: Move to Next Task', 'prospec-knowledge-update'],
   ['knowledge-update', '#### 3e: Stamp Knowledge Freshness (`prospec knowledge verify`)', 'After README review, run'],
   ['review', '### Review Provenance (machine gate)', '2. **At loop convergence**'],
-  ['verify', '### Step 0: Record the test run (before reading the report)', 'Choose exactly one path'],
+  ['verify', '### Step 0: Record the test run (before reading the report)', 'Take this path'],
 ] as const;
 
 function section(text: string, heading: string): string {

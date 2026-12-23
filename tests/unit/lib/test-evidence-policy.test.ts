@@ -17,11 +17,18 @@ const config = (baseDir?: string) => {
 };
 
 describe('resolveTestEvidencePolicy', () => {
-  it('requires explicit opt-in without inspecting an unsafe unused path', () => {
-    for (const policy of [undefined, { exclude_knowledge: false }]) {
+  it('applies no policy when the exclusion is off, without inspecting an unsafe unused path', () => {
+    for (const policy of [{ exclude_knowledge: false }, { scope: 'change' as const, base: 'refs/heads/trunk' }]) {
       const value = config('../outside');
       value.test_evidence = policy;
       expect(resolveTestEvidencePolicy(value, root)).toBeUndefined();
+    }
+  });
+  it('resolves the same policy when the key is omitted under repository scope', () => {
+    for (const policy of [undefined, {}, { scope: 'repository' as const }]) {
+      const value = config('docs');
+      value.test_evidence = policy;
+      expect(resolveTestEvidencePolicy(value, root)).toEqual({ version: 1, excluded_path: 'docs/ai-knowledge' });
     }
   });
   it('resolves the default and base_dir Knowledge paths', () => {

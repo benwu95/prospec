@@ -159,7 +159,7 @@
     </div>
 
     <div class="hero__facts">
-      <span data-i18n="hero.facts.tests"><b>11,250</b> total tests</span><span class="sep" aria-hidden="true">·</span>
+      <span data-i18n="hero.facts.tests"><b>11,292</b> total tests</span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.skills"><b>16</b> skills</span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.principles">configurable <b>Constitution</b></span><span class="sep" aria-hidden="true">·</span>
       <span data-i18n="hero.facts.mcp">read-only <b>MCP</b> server</span><span class="sep" aria-hidden="true">·</span>
@@ -207,12 +207,12 @@
       <article class="piece">
         <span class="pk" data-i18n="v2.c2.k">Review</span>
         <h3 data-i18n="v2.c2.h">Avoid repeating work</h3>
-        <p data-i18n="v2.c2.p">Configure targeted tests for review fixes. Final verification requires a full suite. You can opt to reuse a passing full run for the same change if the inputs and command still match.</p>
+        <p data-i18n="v2.c2.p">Configure targeted tests for review fixes. Final verification requires a full suite. Prospec reuses a passing full run for the same change while the test inputs and command still match.</p>
       </article>
       <article class="piece">
         <span class="pk" data-i18n="v2.c3.k">Archive</span>
         <h3 data-i18n="v2.c3.h">Archive when you’re ready</h3>
-        <p data-i18n="v2.c3.p">Preview verified changes and check for conflicts before selecting a batch. With post-merge reuse enabled when you record evidence, Prospec can check which reviews and full test results still apply after a merge.</p>
+        <p data-i18n="v2.c3.p">Preview verified changes and check for conflicts before selecting a batch. With change-scoped evidence, Prospec can check which reviews and full test results still apply after a merge.</p>
       </article>
     </div>
     <p class="note reveal" data-i18n="v2.upgrade.note">These Skills require CLI 2.14.1 or later. Update the CLI, then run <code>prospec upgrade</code>. <a href="https://github.com/benwu95/prospec/blob/main/docs/guides/upgrading.md">Upgrade guide</a> · <a href="https://github.com/benwu95/prospec/releases/tag/2.14.1">Release notes</a></p>
@@ -334,7 +334,7 @@
     <p class="flow__hint" data-i18n="how.hint">The gold stages — <b>Knowledge Update · Review · Verify · Archive · Learn</b> — turn evidence into project memory. The gold arrows are the loop: each change's results feed into the next. <span class="aside">Scroll the diagram sideways on a narrow screen.</span></p>
 
     <div class="compound__note reveal">
-      <p data-i18n="how.compound"><b>Scale-aware:</b> a <code>quick</code> change skips Plan (<code>story → tasks</code>), whether selected autonomously in Draft-First, confirmed in interactive mode, or assigned by auto-draft. Proven backfill follows <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>; code review is optional for proven backfill. Forward-change scales keep TDD, adversarial review, and Constitution audits. Knowledge Update runs before review. By default, review and test evidence include Knowledge. Projects can exclude it from test inputs or limit both checks to the change’s scope.</p>
+      <p data-i18n="how.compound"><b>Scale-aware:</b> a <code>quick</code> change skips Plan (<code>story → tasks</code>), whether selected autonomously in Draft-First, confirmed in interactive mode, or assigned by auto-draft. Proven backfill follows <code>backfill → Promote → Knowledge Sync → final Verify → archive</code>; code review is optional for proven backfill. Forward-change scales keep TDD, adversarial review, and Constitution audits. Knowledge Update runs before review. By default, review evidence includes Knowledge and test evidence leaves it out. Projects whose tests read Knowledge set <code>exclude_knowledge: false</code>. Both checks can also be limited to the change’s scope.</p>
     </div>
 
     <div class="principles reveal" aria-label="Six core principles" data-i18n-aria-label="how.principlesAria">

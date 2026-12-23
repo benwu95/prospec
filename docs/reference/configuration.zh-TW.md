@@ -88,18 +88,20 @@ Skill 與 reference 預算隨 Prospec 版本提供：**每個 skill 為 12,500 t
 | 欄位 | 型別 | 預設／必填 | 說明 |
 | --- | --- | --- | --- |
 | `test_evidence.scope` | string | `repository` | 控制 review 與測試證據的輸入範圍。可選 `repository` 或 `change`。 |
-| `test_evidence.exclude_knowledge` | boolean | `false` | 僅在 `repository` 模式且測試不讀取 Knowledge 時才可啟用。只影響測試。 |
+| `test_evidence.exclude_knowledge` | boolean | `repository` 模式為 `true` | 測試輸入不含 Knowledge，只改 Knowledge 時既有的測試證據仍有效。測試會讀取 Knowledge 時請設為 `false`。只影響測試；`change` 模式不接受 `true`。 |
 | `test_evidence.base` | string | 僅 `change` 模式可用且必填 | 指向 commit 的完整直接 ref，位於 `refs/heads/` 或 `refs/remotes/` 下。 |
 | `test_evidence.dependencies` | string[] | 僅 `change` 模式可用，預設 `[]` | 以專案相對 POSIX 路徑逐一列出 git index 內的共用檔案。不可使用 glob、目錄或 Prospec 工作流程記錄檔。 |
 | `test_evidence.scoped_command` | string | 不設定 | 只跑變更影響到的測試的指令。`prospec check --record-tests --scoped` 會執行它並記錄 `tier: scoped`，`prospec review merge` 接受這筆紀錄。`implemented`、`test-provenance` 與 verify 仍要求以 `tech_stack.test_command` 跑全套。設定時不可為空字串。 |
-| `test_evidence.reuse_full_run` | boolean | `false` | 在預設 repository 範圍內，若輸入（包含 Knowledge）和解析出的命令都不變，verify 可直接引用本 change 已認證的全套結果。局部測試不符合條件。 |
-| `test_evidence.reuse_after_merge` | boolean | `false` | 僅 `change` 模式適用。在記錄證據前啟用，歸檔時可用 `--merged` 分別檢查 review 與全套測試是否仍有效。 |
+| `test_evidence.reuse_full_run` | boolean | `true` | 在 repository 模式且 `exclude_knowledge: false` 時，若輸入（包含 Knowledge）和解析出的命令都不變，verify 可直接引用本 change 已認證的全套結果。若要每次都重跑，須同時將此 key 與 `exclude_knowledge` 設為 `false`。局部測試不符合條件。 |
+| `test_evidence.reuse_after_merge` | boolean | `true` | 僅 `change` 模式適用。啟用期間記錄的證據，歸檔時可用 `--merged` 分別檢查 review 與全套測試是否仍有效。設為 `false` 可關閉。 |
 
 在兩種 scope 下，只有明確指定 `--scoped` 才會執行局部測試。局部測試使用相同的測試佇列及同一筆 `test_attempt`／`test_provenance`。即使局部測試通過並取代了先前的全套失敗紀錄，仍須以可解析的 `tech_stack.test_command` 通過全套測試才能完成 verify。
 
-在預設 repository 範圍內，`reuse_full_run` 沿用 `snapshot-v2` 身分，不寫入任何新欄位。最新的全套 attempt 與 provenance 相連、日期相同，且紀錄的、執行的與目前解析出的命令都相同時，通過的閘門會另外回報 `test_policy: {version: 1, reuse: "full-run"}`。`.prospec.yaml` 本身也是 repository 輸入，所以開啟或關閉這個 key 都會讓既有紀錄過期——切換後的第一次 verify 仍會跑全套。紀錄不包含工具鏈版本（Node、全域工具）。這些改變後請以 `--record-tests` 重跑，pre-merge CI 也照常執行。
+在 repository 模式且 `exclude_knowledge: false` 時，測試證據沿用 `snapshot-v2` 身分，`reuse_full_run` 不寫入任何新欄位。最新的全套 attempt 與 provenance 相連、日期相同，且紀錄的、執行的與目前解析出的命令都相同時，通過的閘門會另外回報 `test_policy: {version: 1, reuse: "full-run"}`。`.prospec.yaml` 本身也是 repository 輸入，所以更改這個 key 會讓既有紀錄過期——切換後的第一次 verify 仍會跑全套。紀錄不包含工具鏈版本（Node、全域工具）。這些改變後請以 `--record-tests` 重跑，pre-merge CI 也照常執行。
 
-預設使用整個儲存庫的輸入。若只希望在 Knowledge 變更後重用測試結果，設定 `exclude_knowledge: true`。排除範圍固定為 `{paths.base_dir}/ai-knowledge`。既存的上層目錄須為可讀取的一般目錄，不能是 symlink。路徑不安全或無法確認時，CLI 會拒絕認證。Review 仍涵蓋 Knowledge。
+在 repository 模式下，除非 `exclude_knowledge` 設為 `false`，測試輸入不含 `{paths.base_dir}/ai-knowledge`，只改 Knowledge 時可重用測試結果。既存的上層目錄須為可讀取的一般目錄，不能是 symlink。路徑不安全或無法確認時，CLI 會拒絕認證；未設定此 key 且整個儲存庫的輸入仍可認證時，拒絕原因會指出可改設 `exclude_knowledge: false`。Review 仍涵蓋 Knowledge。
+
+測試會讀取 Knowledge 時，請設定 `exclude_knowledge: false`。測試證據會涵蓋整個儲存庫的輸入，Knowledge 變更後需要重新跑全套。兩種設定都不改變實際執行的測試，也不取代 pre-merge CI。
 
 若要依 change 限定兩種證據的範圍，請改用下列設定，並填入專案實際的基準與共用檔案。
 
@@ -112,9 +114,9 @@ test_evidence:
 
 請使用完整 Git 歷史，確保 `HEAD` 和 `base` 有唯一的 merge base。同一工作樹的所有 change 共用從該基準到工作樹的 Git diff。Prospec 會再納入目標明確宣告的 `related_modules` 路徑與上述相依檔案。沒有相關模組時請明示 `[]`。若無法確認範圍或找不到相依檔案，CLI 不會認證。
 
-若要在 Git merge 後歸檔，請在上方的 `test_evidence` 加入 `reuse_after_merge: true`。有效 diff 非空時，符合條件的 review 與全套測試各自記錄 `merge_proof`。啟用後無法追補舊紀錄。只有具名歸檔搭配 `--merged <name>=<full-oid>` 才會使用證明。一般檢查與 repository 模式維持原判定。
+若要在 Git merge 後歸檔，除非 `reuse_after_merge` 設為 `false`，在 change 模式記錄的證據已帶有歸檔所需的資料。有效 diff 非空時，符合條件的 review 與全套測試各自記錄 `merge_proof`。沒有這份資料的舊紀錄無法追補。只有具名歸檔搭配 `--merged <name>=<full-oid>` 才會使用證明。一般檢查與 repository 模式維持原判定。
 
-確認解析出的命令會執行全套測試。範圍外未宣告的輸入可能影響測試結果，卻不會使證據失效。範圍、設定內容或選取的輸入改變後，請重新驗證。`scope: change` 使用自己的重用政策，即使同時啟用 `reuse_full_run` 也一樣。所有模式都只能重用目標已認證的全套測試結果。明確執行 `--record-tests` 不會重用結果，較新的失敗或未完成紀錄也不會恢復舊 PASS。請維持完整的驗證上下文、Knowledge 檢查與文件審查，並獨立執行完整的 pre-merge CI。詳見 [CLI 證據參考](./cli-reference.zh-TW.md#審查與測試證據)。
+確認解析出的命令會執行全套測試。範圍外未宣告的輸入可能影響測試結果，卻不會使證據失效。範圍、設定內容或選取的輸入改變後，請重新驗證。不論 `reuse_full_run` 的設定為何，`scope: change` 都使用自己的重用政策。所有模式都只能重用目標已認證的全套測試結果。明確執行 `--record-tests` 不會重用結果，較新的失敗或未完成紀錄也不會恢復舊 PASS。請維持完整的驗證上下文、Knowledge 檢查與文件審查，並獨立執行完整的 pre-merge CI。詳見 [CLI 證據參考](./cli-reference.zh-TW.md#審查與測試證據)。
 
 ## Workflow
 

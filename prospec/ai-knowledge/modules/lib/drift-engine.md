@@ -35,7 +35,7 @@
 
 ## Pitfalls
 
-- Default tests share the full snapshot. Knowledge exclusion binds config and command to `test-inputs-v1`. Change scope combines merge-base diff, modules and dependencies via `forChange`. Git matches nested roots in temporary indexes. Bind declarations, members, links, bytes and config, plus command for tests.
+- Tests bind config and command to `test-inputs-v1`; `exclude_knowledge: false` shares the full snapshot. Change scope combines merge-base diff, modules and dependencies via `forChange`. Git matches nested roots in temporary indexes. Bind declarations, members, links, bytes and config, plus command for tests.
 - Named archive can supply `merged-evidence.ts` projections independently for review and full tests. Check bindings and first-parent chains. `git-tree-inputs.ts` isolates indexes and checks spelling, attribute blobs and external checkout rules. Use `gitConfigEnv` for effective Git settings. Compare the feature parent, merge result and live selection including new diff paths. Keep ordinary inputs on any uncertainty. Recheck anchors and the original gates before transfer.
 
 - Drift findings are codepoint-sorted (`localeCompare` breaks byte-identity, tie-breaks included); an unavailable source → `skipped`, never a vacuous pass (`import-direction`: JS/TS ESM only). Import files come from the snapshot's inventory via `inventoryFileSource` and one shared `createProjectFileSelector` per run; without an inventory the collector captures one. Index members only, sensitive/config exclusions applied, literal project-root paths skipped. Sparse/unmerged/non-UTF-8 inventory makes the source unavailable. canonical-doc-drift never throws (per-doc try/skip; an absent doc is skipped).

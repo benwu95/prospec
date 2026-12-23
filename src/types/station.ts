@@ -274,7 +274,7 @@ export interface TestEvidenceFacts {
   currentIdentity?: TestEvidenceIdentity;
   currentCommand?: string | null;
   snapshotReason?: string;
-  /** The current config opts into full-run reuse (REQ-TYPES-121); absent otherwise. */
+  /** The current config allows full-run reuse (REQ-TYPES-121); absent otherwise. */
   fullRunReuse?: true;
   /** Durable `test_provenance` — the last certified run, pass or fail. */
   recordedDigest: string | null;

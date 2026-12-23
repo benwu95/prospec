@@ -34,6 +34,23 @@ prospec-upgrade                 # Step 2: AI agent migrates drifted doc formats,
 > - **Legacy File Cleanup**: If upgrading from an older pre-1.0 Prospec layout, remove the now-unused legacy files and directories after re-syncing: `GEMINI.md`, `.gemini/skills/`, `.codex/skills/`, `.github/copilot-instructions.md`, and `.github/instructions/`.
 > - **Configuration Version & Triggers**: `.prospec.yaml` `version` tracks the prospec version the project last upgraded to. To localize missing entries manually, save the output of `prospec agent triggers`, translate the values, run `prospec agent triggers --write <file>`, then run `prospec agent sync`.
 
+## Upgrade to 2.15.0
+
+Update the binary before running `prospec upgrade`. Three `test_evidence` defaults change, and the new binary applies them to every project that leaves the keys unset.
+
+**Behavior change.** Under repository scope, test evidence now leaves Knowledge out unless `exclude_knowledge` is `false`, so a Knowledge-only edit no longer requires a new full run. If your tests read Knowledge, add this to `.prospec.yaml` before recording evidence:
+
+```yaml
+test_evidence:
+  exclude_knowledge: false
+```
+
+With that setting, verify cites this change's certified full run while the inputs and command are unchanged; set `reuse_full_run: false` to re-run every time. Under change scope, new records carry what named archive needs for `--merged` unless `reuse_after_merge` is `false`.
+
+Test evidence recorded before the upgrade needs one new run. Any edit to `.prospec.yaml` makes it stale, including the version that `prospec upgrade` writes. Under repository scope with `exclude_knowledge` unset it is also refused as incompatible. Run `prospec check --record-tests --change <name>` once for each in-progress change. These settings do not change which tests run and do not replace pre-merge CI. See [Test evidence](../reference/configuration.md#test-evidence).
+
+Run `prospec status` and `prospec check --strict` after upgrading.
+
 ## Upgrade to 2.14.1
 
 Update the CLI to 2.14.1 or later before running `prospec upgrade`. The synced Skills use `--from-backfill-draft` to promote a reviewed draft in its original directory. No configuration change is required.

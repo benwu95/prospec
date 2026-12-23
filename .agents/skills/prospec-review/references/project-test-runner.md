@@ -7,7 +7,7 @@ change-and-restore, external services or ignored dependencies.
 
 ## Test Evidence Policy
 
-The default repository scope covers all evidence inputs. Only when tests never read Knowledge may you set `test_evidence.exclude_knowledge: true`. The CLI excludes `{paths.base_dir}/ai-knowledge` from tests alone. Unsafe paths fail closed. Both records carry `test-inputs-v1` / `repository-inputs-without-knowledge-v1` and `test_policy`.
+Under default repository scope, the CLI excludes `{paths.base_dir}/ai-knowledge` from tests alone; set `test_evidence.exclude_knowledge: false` when tests read it. Unsafe paths fail closed. Both records carry `test-inputs-v1` / `repository-inputs-without-knowledge-v1` and `test_policy`.
 
 Alternatively, `test_evidence.scope: change` requires a direct full branch or remote-tracking `base` ref and explicit `related_modules` (possibly empty). Review and tests cover the working-tree diff from the unique merge base with HEAD, shared across changes, plus those module paths and exact indexed `dependencies` files. Declare shared inputs and ensure the resolved command runs the full suite. Undeclared inputs may affect results undetected.
 
