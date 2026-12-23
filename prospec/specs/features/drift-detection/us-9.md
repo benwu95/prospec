@@ -41,14 +41,14 @@ so that verify's test dimension is a machine verdict instead of an agent's self-
 - WHEN a current test record lacks a recognized fingerprint version/scope or its linked latest passed attempt, THEN require normal revalidation; legacy records remain readable and known non-zero failures are never suppressed
 - WHEN an actual non-zero result was persisted and a later attempt is running, unavailable, timed out or unprovable, THEN the durable failed test_provenance still yields FAIL before any skip or old PASS; only a later certified stable successful run supersedes that failure
 - WHEN lifecycle entry gates adjudicate a target, THEN they call the shared status-independent single-change policy directly; the normal drift evaluator retains PROVENANCE_AUDITED_STATUSES and its existing backfill and skipped output mapping.
-- WHEN a compatible opt-in target and an unavailable sibling are both enumerated, THEN retain the target's certified test evidence and PASS adjudication while marking the sibling in subject_skips; without certified reuse preserve the existing whole-check skip mapping.
+- WHEN a compatible Knowledge-exclusion target and an unavailable sibling are both enumerated, THEN retain the target's certified test evidence and PASS adjudication while marking the sibling in subject_skips; without certified reuse preserve the existing whole-check skip mapping.
 - WHEN the policy is reused by a station, THEN an explicit exemption is surfaced as not-adjudicated rather than certified green, while known non-zero failures still take precedence.
 - WHEN collecting target facts for a station outside Git, THEN validate metadata and command policy before deciding an explicit exemption; unavailable required observations are not silently converted into a no-command fact.
 - WHEN the Knowledge exclusion policy is enabled, THEN collect and compare the test-specific effective-input identity defined by REQ-TYPES-115; the full repository digest remains separate, and both normal drift and target gates use the same record mapping and certification predicate.
-- WHEN opt-in evidence has a compatible identity and its latest linked passed attempt has exit zero and equal before/after/recorded/current test digests, THEN return certified reuse with the original attempt id, date, command, result and policy reason without mutating either run record.
+- WHEN Knowledge-exclusion evidence has a compatible identity and its latest linked passed attempt has exit zero and equal before/after/recorded/current test digests, THEN return certified reuse with the original attempt id, date, command, result and policy reason without mutating either run record.
 - WHEN a retained symlink resolves into excluded Knowledge or excluded topology contains a symlink/gitlink, THEN the test capture is unprovable; full inventory and integrity failures are not hidden by exclusion.
 - WHEN a retained directory symlink resolves to a directory that contains excluded Knowledge, THEN the test capture is unprovable.
-- WHEN opt-in identity is missing, unknown or incompatible, THEN no reuse PASS is produced; recognized snapshot-v2 evidence remains usable under the default policy, with the existing failure and exemption precedence unchanged.
+- WHEN the Knowledge-exclusion identity is missing, unknown or incompatible, THEN no reuse PASS is produced; recognized snapshot-v2 evidence remains usable under the repository-input policy, with the existing failure and exemption precedence unchanged.
 - WHEN the runner reports that a signal interrupted the run, THEN `TestRunResult` carries that signal, no exit code and `timed_out: false`
 - WHEN change scope applies, THEN collect the REQ-LIB-120 test identity per target. Require matching recognized version, scope, scope_digest and policy on current capture, provenance and linked attempt, matching original dates and commands on both records, the current resolved command, and all existing successful-run checks. The tier rules in REQ-LIB-118 still apply. A scoped command may satisfy review merge only and cannot certify full-run reuse. The change policy identifies eligible full runs even when reuse_full_run is also enabled.
 - WHEN change scope is unprovable, THEN withhold reuse while preserving known-failure precedence, target-specific reasons and existing exemptions.
@@ -96,23 +96,25 @@ A `windows-smoke` job (`windows-latest`) makes the shim gate's Windows behavior 
 
 ---
 
-#### REQ-TYPES-115: Opt-in Knowledge test input policy
-The optional boolean `test_evidence.exclude_knowledge` enables a fixed Knowledge exclusion for test evidence only. Under repository scope, absence or false retains the existing repository-input policy. With the exclusion enabled, the project declares that its tests do not consume the excluded Knowledge tree.
+#### REQ-TYPES-115: Knowledge test input policy
+The optional boolean `test_evidence.exclude_knowledge` controls a fixed Knowledge exclusion for test evidence only. Under repository scope the exclusion is enabled when the key is omitted or `true`, and `false` retains the repository-input policy that keeps Knowledge among the test inputs. With the exclusion enabled, the project's tests are taken not to consume the excluded Knowledge tree.
 - WHEN enabled, THEN derive the excluded root from `resolveBasePaths(config, cwd).knowledgePath`, identify it by a normalized project-relative path using the filesystem identity of existing ordinary ancestors and policy version, and bind the test fingerprint to that descriptor, the raw config bytes and resolved test command.
 - WHEN the root is not a provably safe strict project descendant, covers the config, crosses symlink or gitlink boundaries, or its required observations are unreadable, THEN test inputs are unprovable rather than a successful exclusion; same-prefix sibling directories remain included.
 - WHEN a missing Knowledge tree has provably safe existing ancestors and an unchanged normalized scope, THEN its absence or recreation as ordinary directories does not itself change the policy identity; recreated unsafe topology refuses capture.
 - WHEN policy, resolved scope, command, config bytes or fingerprint version differ from a baseline's identity, THEN that incompatible baseline cannot certify current inputs; old formats are never upgraded by rewriting their digest.
-- WHEN enabling the policy is documented, THEN explain its declaration prerequisite, custom base paths, explicit test execution, and that it does not replace pre-merge CI or exempt tests that consume Knowledge; Prospec's own configuration remains disabled.
-- WHEN test_evidence.scope is omitted or repository, THEN keep the repository policy, including the existing optional Knowledge exclusion, without injecting new settings. The change-only base and dependencies fields require change scope.
+- WHEN the policy is documented, THEN explain that it is the default under repository scope, that `exclude_knowledge: false` restores the repository-input policy, custom base paths, explicit test execution, and that it does not replace pre-merge CI or exempt tests that consume Knowledge; Prospec's own configuration sets `exclude_knowledge: false`.
+- WHEN test_evidence.scope is omitted or repository, THEN keep the repository policy with the Knowledge exclusion resolved by REQ-LIB-124, without writing new settings into the configuration. The change-only base and dependencies fields require change scope.
 - WHEN scope is change, THEN require base naming a direct, valid full refs/heads/ or refs/remotes/ ref and reject exclude_knowledge true. Optional dependencies defaults to an empty list of exact project-relative POSIX file names. Reject blank names, absolute or drive paths, backslashes, NUL, empty or dot segments, wildcard syntax and excluded bookkeeping. Reject unsupported scopes.
 - WHEN scope is change, THEN use REQ-LIB-120 for both evidence kinds. The project identifies its full suite via the existing command and lists shared dependencies explicitly. Undeclared inputs outside the selection may affect results.
+- WHEN scope is change and exclude_knowledge is omitted, THEN validation passes and no Knowledge exclusion applies.
+- WHEN the key is omitted, the repository inputs are provable and the exclusion policy or its path checks leave the test inputs unprovable, THEN the test input state's reason, which `prospec check --record-tests` reports, names `test_evidence.exclude_knowledge: false` as the way to use the repository-input policy; with an explicit `true` the reason is unchanged.
 
 ---
 
 
 #### REQ-TESTS-137: Knowledge test evidence reuse regression coverage
-Real-Git fixtures exercise the opt-in policy through the shared assessment and normal service/CLI entry points, with invocation counters and original run-record comparisons.
-- WHEN only eligible Knowledge files change after a compatible successful baseline, THEN the opt-in test assessment passes without another suite invocation or changes to the original test attempt/provenance fields; the default policy becomes stale and review evidence still becomes stale in both modes.
+Real-Git fixtures exercise the Knowledge-exclusion policy through the shared assessment and normal service/CLI entry points, with invocation counters and original run-record comparisons.
+- WHEN only eligible Knowledge files change after a compatible successful baseline, THEN the Knowledge-exclusion test assessment passes without another suite invocation or changes to the original test attempt/provenance fields; the repository-input policy (`exclude_knowledge: false`) becomes stale and review evidence still becomes stale in both modes.
 - WHEN indexed source, tests, dependency manifests/lockfiles or test configuration changes in committed, staged or unstaged form, THEN refuse reuse; ordinary untracked additions preserve identity until added to the index, and equivalent staging/commits with unchanged members preserve compatible identity.
 - WHEN testing a custom paths.base_dir, THEN cover segment-prefix siblings, missing/deleted/recreated roots, retained links into excluded inputs, gitlinks, unreadable inputs and policy/config changes.
 - WHEN root/external targets or symlink ancestors are tested, THEN `resolveTestEvidencePolicy` unit tests supply the config object directly, because `readConfig` refuses those paths (REQ-SETUP-011).
@@ -131,3 +133,29 @@ Real Git fixtures compare repository and change policy outcomes and record per-t
 - WHEN delivering, THEN build before subprocess tests and pass unit, contract, integration, e2e, coverage of at least 80%, lint, typecheck, counts, agent sync, Knowledge sync and strict drift checks.
 
 ---
+
+#### REQ-LIB-124: Single resolution of the test evidence settings
+`resolveTestEvidenceSettings(config)` in `lib/config` returns the effective test evidence settings as `scope`, `knowledgeExclusion` (`off`, `explicit` or `default`), `fullRunReuse`, `mergeReuse` and `reuseAssessable`. `resolveTestEvidencePolicy`, the evidence state capture, the merged-evidence assessment and the agent-sync template context read the three boolean settings through it.
+- WHEN `scope` is omitted or `repository`, THEN `scope` resolves to `repository`; `exclude_knowledge` omitted yields `knowledgeExclusion: default`, `true` yields `explicit` and `false` yields `off`
+- WHEN `scope` is `change` and `exclude_knowledge` is omitted, THEN `knowledgeExclusion` is `off`
+- WHEN `scope` resolves to `repository`, `knowledgeExclusion` is `off` and `reuse_full_run` is not `false`, THEN `fullRunReuse` is true; otherwise it is false
+- WHEN `scope` is `change` and `reuse_after_merge` is not `false`, THEN `mergeReuse` is true; otherwise it is false
+- WHEN `scope` is `change`, `knowledgeExclusion` is not `off` or `fullRunReuse` is true, THEN `reuseAssessable` is true; otherwise it is false
+- WHEN evidence states are captured without a configuration context, THEN the capture applies no Knowledge exclusion and no full-run reuse
+
+---
+
+
+#### REQ-TESTS-179: Default test evidence settings regression coverage
+Tests pin the REQ-LIB-124 resolution for each combination of `scope` and the three boolean settings, and exercise the unset configuration through the real CLI.
+- WHEN a full run is recorded with no `test_evidence` key and only a Knowledge file then changes, THEN `test-provenance` passes for the change and the test command's invocation count stays at one
+- WHEN the same steps run with `exclude_knowledge: false`, THEN the test evidence is refused until the test command runs again
+- WHEN a record written under the repository-input identity is assessed with no `test_evidence` key, THEN the decision refuses it and the reason reports an incompatible test evidence policy or run identity
+- WHEN `exclude_knowledge: false` is set, `reuse_full_run` is omitted and a full run is followed by `prospec check --json` on unchanged inputs, THEN the report certifies full-run reuse and the invocation count does not increase
+- WHEN eligible review and successful full-test provenance are recorded under change scope with `reuse_after_merge` omitted and a nonempty effective diff, THEN each record carries a `merge_proof`; with `reuse_after_merge: false` neither does
+- WHEN evidence is recorded under repository scope, THEN neither record carries a `merge_proof`
+- WHEN a Knowledge file changes after a review is recorded with no `test_evidence` key, THEN the review evidence is stale
+- WHEN `prospec-verify` is rendered for a project with no `test_evidence` key and for one with `exclude_knowledge: false` and `reuse_full_run: false`, THEN Step 0 takes the assessment path in the first and the direct-execution path in the second
+
+---
+

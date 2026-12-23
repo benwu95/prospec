@@ -242,9 +242,11 @@ The archive skill uses pending diagnostics and confirms an explicit target set b
 ---
 
 #### REQ-TYPES-123: Optional merge replay inputs
-The optional boolean test_evidence.reuse_after_merge enables merge replay only for change scope. Existing defaults and repository evidence retain their original semantics.
+The optional boolean test_evidence.reuse_after_merge controls merge replay for change scope only: omitted or true enables it and false disables it. Repository evidence retains its original semantics.
 - WHEN recording eligible review and successful full-test provenance with the option enabled, THEN each may carry its own versioned merge_proof linking the change, kind, attempt, original scope and content identities, observed HEAD, base tip, unique merge base and nonempty effective diff paths including deletions. The scope identity binds the base ref, module declarations and dependencies.
 - WHEN replay data is missing, malformed, unsupported or inconsistent, THEN deny that replay without invalidating otherwise usable ordinary evidence. Never synthesize historical proof for legacy records.
+- WHEN scope is change and reuse_after_merge is false, THEN records carry no merge_proof and a merge replay request reports that it is unavailable.
+- WHEN scope is repository, THEN records carry no merge_proof whatever the value of reuse_after_merge.
 
 ---
 
