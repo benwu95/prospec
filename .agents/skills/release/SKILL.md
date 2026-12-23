@@ -42,6 +42,9 @@ their language; write the artifacts in English.
    pnpm bundle
    ```
 
+   `pnpm versions:check` is absent from this list on purpose: it compares the package version and
+   `MINIMUM_CLI_VERSION` with the merge-base, so it fails on a release-preparation tree by design.
+
    `coverage/` and `vitest-report.json` on disk may be stale; only figures from this invocation are
    release evidence. `knowledge:check` may honestly skip when the release-only diff touches no
    module-owned source — report that result rather than manufacturing work. Capture the numbers for

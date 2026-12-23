@@ -99,7 +99,7 @@ Sections in order, separated by `---`:
    `**機制**` (the behavior). An alternative the issue rejects gets one sentence saying why.
 5. **`## 驗收標準 (Acceptance Criteria)`** — `- [ ] **AC-N (Label)**：…`, each independently
    checkable. For code issues the final AC is the standing gates line: Contract / Unit / e2e 與
-   `prospec check`、`counts:check`、`agents:check`、`knowledge:check` 全數通過。
+   `prospec check`、`counts:check`、`agents:check`、`knowledge:check`、`versions:check` 全數通過。
 6. **`## 開發模型建議 (Development Model Routing)`** — optional, established by #203–#208: the
    生成端 vs 判斷端 executor recommendation plus any issue-specific trap notes for the implementing
    session.

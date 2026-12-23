@@ -149,7 +149,7 @@ export function renderOutcome(outcome: GateOutcome, base: string): GateRender {
   };
 }
 
-function git(args: string[]): string {
+export function git(args: string[]): string {
   return execFileSync('git', args, { cwd: REPO_ROOT, stdio: 'pipe', encoding: 'utf-8' }).trim();
 }
 
@@ -162,7 +162,7 @@ function insideWorkTree(): boolean {
   }
 }
 
-function resolveBase(): string | null {
+export function resolveBase(): string | null {
   for (const ref of BASE_CANDIDATES) {
     try {
       return git(['merge-base', ref, 'HEAD']);

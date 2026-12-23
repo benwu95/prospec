@@ -63,8 +63,8 @@ modules:
       - MCP 契約
       - 模組分類
     rationale: Leaf module with zero internal deps — all others import from here
-    last_verified: 2026-12-20T17:10:15.657Z
-    source_digest: source-v1:07918f7ff859c2ce2fc1f13b6d9409fafa7b41a32b316c5bd0f0b9d9f705c43e
+    last_verified: 2026-12-23T06:14:09.144Z
+    source_digest: source-v1:af50529ff3fd71246aaba72b745f6630d7db5266c5fd3d577b87c162ba62a417
   - name: lib
     description: Shared stateless utilities — config, file I/O, Handlebars
       rendering, scanning, token estimation and cost arithmetic, the drift
@@ -310,10 +310,10 @@ modules:
       - 複雜度適配
       - CI 閘門
     rationale: Pure resources — no logic, consumed by lib/template.ts
-    last_verified: 2026-12-20T15:56:49.742Z
+    last_verified: 2026-12-23T06:14:09.144Z
     source_digest: source-v1:25c28d5e7e50ac3b7f16dbd24d0e72ae9f30e65a9235619bd7cf163277ab0538
   - name: tests
-    description: 4-layer test suite — 398 files, 11,193 tests (unit 7793 + contract
+    description: 4-layer test suite — 399 files, 11,222 tests (unit 7822 + contract
       2528 + integration 402 + e2e 470). Covers format, public docs, CLI probes,
       station commands, drift, scoped evidence, workflow gates, Lean replay, TLC
       models and in-memory MCP. Real worktrees test publication faults, origin
@@ -361,5 +361,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-20T17:10:15.657Z
-    source_digest: source-v1:8699555b3695cfc3d1d013f32c007eb2c849baabe7df3755fcc2746f2872ef7f
+    last_verified: 2026-12-23T06:14:09.144Z
+    source_digest: source-v1:bf115c24f4e40990b703bb8d26b4fd843399c5b8edb33e81efddc5aa85362bb2
