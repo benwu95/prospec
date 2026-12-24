@@ -143,8 +143,8 @@ modules:
       - 漂移檢查
       - 知識讀取
     rationale: Foundational infrastructure shared across services and benchmark scripts
-    last_verified: 2026-12-23T11:35:10.155Z
-    source_digest: source-v1:d41304997d35e8740f386283d266c3e620d51eeb0239ad682d8807289b7fbde9
+    last_verified: 2026-12-24T06:50:43.193Z
+    source_digest: source-v1:9dab3f6ac2e3396b107cf8d28a8e8f3ca5b5fc1678921d2549ccb371fe454380
   - name: services
     description: Commands — init / quickstart / upgrade, knowledge init + update,
       change story / plan / tasks / direction / log / status / scale / progress,
@@ -313,8 +313,8 @@ modules:
     last_verified: 2026-12-23T11:35:10.155Z
     source_digest: source-v1:17f282174b105cadb6d5fdd65623b1c17d68539e2f863c94727bce4ab591ea7e
   - name: tests
-    description: 4-layer test suite — 401 files, 11,292 tests (unit 7866 + contract
-      2545 + integration 407 + e2e 474). Covers format, public docs, CLI probes,
+    description: 4-layer test suite — 403 files, 11,345 tests (unit 7873 + contract
+      2591 + integration 407 + e2e 474). Covers format, public docs, CLI probes,
       station commands, drift, scoped evidence, workflow gates, Lean replay, TLC
       models and in-memory MCP. Real worktrees test publication faults, origin
       isolation and bundle retention.
@@ -361,5 +361,5 @@ modules:
       - 驗證
       - vitest
     rationale: Quality gate — validates all layers with pyramid coverage
-    last_verified: 2026-12-23T11:35:10.155Z
-    source_digest: source-v1:eca7f8a177e88f4dafcf9c2ee028faba6cac385ad2d03b407f75d6c6a6716a88
+    last_verified: 2026-12-24T06:50:43.193Z
+    source_digest: source-v1:ea24aa8ddb8a42631ca2afa65e0dc108d1d0fc3f97278e9100b0b9182e1d1174

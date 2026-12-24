@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import Handlebars from 'handlebars';
-import { readTemplateSource, renderTemplate } from '../../src/lib/template.js';
+import { readTemplateSource, renderTemplate, renderTemplateSource } from '../../src/lib/template.js';
 import { planningVerifierContext } from '../../src/services/agent-sync.service.js';
 
 // REQ-TEMPLATES-283: the scoped review-round guidance renders only where the
@@ -33,7 +32,7 @@ describe('scoped test guidance rendering (REQ-TEMPLATES-283)', () => {
     // Every scoped reference sits inside its block — nothing leaks into the default rendering.
     expect(source.replace(BLOCK, '')).not.toMatch(/scoped_test_command|--scoped/);
     const unset = renderTemplate(template, context(false));
-    const baseline = Handlebars.compile(source.replace(BLOCK, ''), { noEscape: true })(context(false));
+    const baseline = renderTemplateSource(source.replace(BLOCK, ''), context(false));
     expect(unset).toBe(baseline);
     expect(unset).not.toContain('--scoped');
   });
@@ -64,7 +63,7 @@ describe('scoped test guidance rendering (REQ-TEMPLATES-283)', () => {
     expect(source.match(INLINE) ?? []).toHaveLength(1);
     expect(source.replace(INLINE, '')).not.toMatch(/scoped_test_command|scoped run/);
     const unset = renderTemplate(template, context(false));
-    expect(unset).toBe(Handlebars.compile(source.replace(INLINE, ''), { noEscape: true })(context(false)));
+    expect(unset).toBe(renderTemplateSource(source.replace(INLINE, ''), context(false)));
     const line = renderTemplate(template, context(true)).split('\n').find((l) => l.includes('Run the full suite after each fix'));
     expect(line).toContain('Run the full suite after each fix and roll back failing fixes. In a review fix round, the scoped run per `project-test-runner` stands in for the full suite.');
   });
