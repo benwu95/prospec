@@ -1,9 +1,9 @@
 ---
 feature: agent-integration
 status: active
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 story_count: 26
-req_count: 116
+req_count: 118
 ---
 
 # Agent Integration
@@ -183,6 +183,7 @@ The repository's English and Traditional Chinese root READMEs are an equivalent 
 
 | Date | Change | Impact | Stories/REQs |
 |------|--------|--------|-------------|
+| 2026-12-24 | decouple-template-test-order | ADDED REQ-LIB-125; ADDED REQ-TESTS-180 | REQ-LIB-125, REQ-TESTS-180 |
 | 2026-12-23 | guard-release-owned-versions | MODIFIED REQ-TEMPLATES-160 | REQ-TEMPLATES-160 |
 | 2026-12-11 | continue-context-by-request-scope | MODIFIED REQ-TEMPLATES-194 | REQ-TEMPLATES-194 |
 | 2026-12-10 | mark-station-context-boundaries | MODIFIED REQ-TEMPLATES-194 | REQ-TEMPLATES-194 |

@@ -60,7 +60,7 @@ feature change leaves both untouched — `pnpm versions:check` fails a pull requ
 # Watch mode (recompile on change)
 pnpm run dev
 
-# Run all tests (11292 total)
+# Run all tests (11345 total)
 pnpm test
 
 # Run tests in watch mode
@@ -102,9 +102,9 @@ pnpm versions:check
 
 Passed and skipped counts depend on the host environment; consult the test run or CI report for execution results. Static counts below describe the test inventory.
 
-**Test Coverage**: 11292 total tests across 4 categories:
-- Unit tests (types + lib + services + cli): 7866 tests
-- Contract tests (CLI output + Skill format): 2545 tests
+**Test Coverage**: 11345 total tests across 4 categories:
+- Unit tests (types + lib + services + cli): 7873 tests
+- Contract tests (CLI output + Skill format): 2591 tests
 - Integration tests: 407 tests
 - E2E tests: 474 tests
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { DEFAULT_KNOWLEDGE_TOKEN_BUDGET, ProspecConfigSchema } from '../../../src/types/config.js';
 
@@ -27,9 +27,9 @@ vi.mock('node:fs', async () => {
 
 import { vol } from 'memfs';
 import * as path from 'node:path';
-import Handlebars from 'handlebars';
 import {
   renderTemplate,
+  renderTemplateSource,
   registerPartial,
   registerHelper,
   registerPartialFromFile,
@@ -40,20 +40,13 @@ import { TemplateError } from '../../../src/types/errors.js';
 const TEMPLATES_ROOT = path.resolve(__dirname, '../../../src/templates');
 
 /**
- * Render a raw Handlebars template body through the singleton Handlebars
- * instance the source module registers helpers onto. Triggering any exported
- * render first guarantees ensureInitialized() has registered the helpers.
+ * Render a raw Handlebars template body with the helpers and partials the
+ * source module registers — `renderTemplateSource` registers them itself, so no
+ * earlier render is needed.
  */
 function renderInline(body: string, ctx: Record<string, unknown> = {}): string {
-  return Handlebars.compile(body, { noEscape: true })(ctx);
+  return renderTemplateSource(body, ctx);
 }
-
-beforeEach(() => {
-  // The fs mock factory already seeded the real templates into memfs once.
-  // Trigger helper registration via a real render before each test so inline
-  // renders below exercise the source-registered helpers.
-  renderTemplate('init/prospec.yaml.hbs', { project_name: 'init', agents: [] });
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

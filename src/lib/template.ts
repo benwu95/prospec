@@ -205,14 +205,42 @@ export function renderTemplate(
   const source = readTemplateSource(templatePath);
 
   try {
-    const compiled = Handlebars.compile(source, { noEscape: true });
-    return compiled(context);
+    return renderTemplateSource(source, context);
   } catch (err) {
     throw new TemplateError(
       templatePath,
       err instanceof Error ? err.message : String(err),
     );
   }
+}
+
+/** Compile options of {@link renderTemplateSource}. */
+export interface RenderTemplateSourceOptions {
+  /** `false` applies Handlebars' HTML escaping. Defaults to `true`, as `renderTemplate` compiles. */
+  noEscape?: boolean;
+}
+
+/**
+ * Render a template source string with the built-in helpers and partials.
+ *
+ * The entry for a caller that holds template SOURCE rather than a template path
+ * — a test rendering an edited copy of a shipped template as its baseline. It
+ * registers before it compiles, so the result does not depend on an earlier
+ * render having happened in the process.
+ *
+ * @param source - Handlebars template source
+ * @param context - Data to pass to the template
+ * @returns Rendered string
+ * @throws the Handlebars error as-is — there is no template path to name
+ */
+export function renderTemplateSource(
+  source: string,
+  context: Record<string, unknown>,
+  options: RenderTemplateSourceOptions = {},
+): string {
+  ensureInitialized();
+  ensureBuiltinPartials();
+  return Handlebars.compile(source, { noEscape: options.noEscape ?? true })(context);
 }
 
 /**

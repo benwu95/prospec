@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import Handlebars from 'handlebars';
 import BASELINE from '../../fixtures/station-reference-baseline.json' with { type: 'json' };
-import { registerHelper } from '../../../src/lib/template.js';
+import { renderTemplateSource } from '../../../src/lib/template.js';
 import {
   isUseApplicable,
   renderStationReferenceSlot,
@@ -215,11 +214,8 @@ describe('map slot rendering reproduces the pre-migration prose (REQ-TEMPLATES-2
  * every SKILL.md the day a caller compiles without `noEscape`.
  */
 describe('the template helper emits the map unescaped (REQ-TEMPLATES-232)', () => {
-  /** Registering any helper initializes the shared instance the skill templates use. */
-  const compile = (source: string) => {
-    registerHelper('stationReferencesTestProbe', () => '');
-    return Handlebars.compile(source)({});
-  };
+  /** Escaping ON — the default a caller gets without `noEscape` — so only a SafeString survives. */
+  const compile = (source: string) => renderTemplateSource(source, {}, { noEscape: false });
 
   it('renders the same text renderStationReferenceSlot produces, escaping nothing', () => {
     const rendered = compile('{{stationReferences "prospec-tasks" "startup-tasks-format"}}');
